@@ -128,9 +128,13 @@ iam:
   # appId: app01
   # Seconds to wait for AGT IAM before a sign-in fails (1 to 30).
   # timeoutSeconds: 10
-  # The role of a member whose AGT permission tier roleMap does not list:
-  # Editor or Moderator. Tiers NOACCESS and NONE can never sign in.
+  # The role of an authorized member whose AGT permission tier roleMap does
+  # not list: Editor or Moderator.
   # defaultRole: Editor
   # AGT permission tier (applicationAuthorization.permissionAssigned) to role,
-  # applied at every sign-in, for example { Moderator: Moderator }.
+  # matched exactly as AGT IAM sends it and applied at every sign-in. The tiers
+  # AGT IAM admins assign are NOACCESS (always refused), READ, WRITE, SUBADMIN1,
+  # SUBADMIN2 and ADMIN; an ADMIN tier never makes anyone the installation
+  # Admin. For example:
+  # { WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }
   # roleMap: {}

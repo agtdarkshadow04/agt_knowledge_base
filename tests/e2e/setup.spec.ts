@@ -5,7 +5,7 @@ import { admin, auth, createArticle, createTag, csrf, editor, moderator } from '
 /**
  * First run through the UI (AUTH-5, TEST-6): the setup project creates the
  * Admin with the setup password, creates two members (with their security
- * levels, #70) in the Users tab, signs
+ * levels, #70) in the Members tab, signs
  * each of them in at /?view=login, and saves the signed-in states the other
  * projects use.
  */
@@ -30,7 +30,7 @@ test('first-run setup creates the Admin, and the Admin creates the members', asy
     await expect(page.getByLabel('Security level').first()).toHaveValue('0');
     await page.getByLabel('Security level').first().selectOption(level);
     await page.getByLabel('Initial password').fill(member.password);
-    await page.getByRole('button', { name: 'Create user' }).click();
+    await page.getByRole('button', { name: 'Create member' }).click();
     await expect(page.getByRole('status').filter({ hasText: `“${member.username}”` })).toBeVisible();
   }
   await page.context().storageState({ path: auth.admin });

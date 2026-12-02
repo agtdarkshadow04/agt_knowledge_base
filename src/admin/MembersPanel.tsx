@@ -7,8 +7,8 @@ import { LoadingState } from '../components/States';
 import { parseAdminPasswordWrite, parseAdminUserCreate, parseAdminUserUpdate, validate } from '../lib/validation';
 import type { Role, SecurityLevel } from '../lib/api';
 import { agtVisibilityOptions } from '../lib/visibility';
-import { createUser, deleteUser, listUsers, setUserPassword, updateUser } from './api';
-import type { LocalUser, LocalUserListResponse } from './types';
+import { createMember, deleteMember, listMembers, setMemberPassword, updateMember } from './api';
+import type { LocalUser } from './types';
 
 const roleOptions: Role[] = ['Editor', 'Moderator'];
 
@@ -59,7 +59,8 @@ function UserEditor({ account, busy, onChanged, onDelete }: {
     setErrors(formErrors(checked, t));
     if (!checked.ok) return;
     try {
-      await updateUser(account.id, { ...input, role: input.role as Role, securityLevel: input.securityLevel as SecurityLevel, email: input.email.trim() || undefined });
+      // An empty email removes the address (spec MEM-7 lets the app add fields; left-out ones keep their value).
+      await updateMember(account.id, { ...input, role: input.role as Role, securityLevel: input.securityLevel as SecurityLevel, email: input.email.trim() });
       setNotice(a.users.saved);
       await onChanged();
     } catch (cause) {
@@ -74,7 +75,7 @@ function UserEditor({ account, busy, onChanged, onDelete }: {
     setPasswordErrors(formErrors(checked, t));
     if (!checked.ok) return;
     try {
-      await setUserPassword(account.id, password);
+      await setMemberPassword(account.id, password);
       setPassword('');
       setNotice(a.users.passwordChanged);
       await onChanged();
@@ -141,8 +142,8 @@ function AgtUserEditor({ account, busy, onChanged, onDelete }: {
     setNotice('');
     const isActive = new FormData(event.currentTarget).get('isActive') === 'on';
     try {
-      // Everything but isActive is sent unchanged; the server refuses any other change.
-      await updateUser(account.id, { username: account.username, displayName: account.displayName, email: account.email, role: account.role, isActive });
+      // Only isActive can change; the role is sent as it is, and the server refuses any other change (IAM-8).
+      await updateMember(account.id, { role: account.role, isActive });
       setErrors(noFormErrors);
       setNotice(a.users.saved);
       await onChanged();
@@ -178,23 +179,38 @@ function AgtUserEditor({ account, busy, onChanged, onDelete }: {
   );
 }
 
-/** Member accounts: Editors and Moderators. The Admin account is not listed here. */
-export function UsersPanel() {
-  const { t, a, number, error: describe } = useAdminI18n();
-  const [users, setUsers] = useState<LocalUserListResponse | null>(null);
+/** The members page size: the list grows by this many with Load more (API-8). */
+const pageSize = 25;
+
+/** The Members tab (spec MEM-7): Editors and Moderators, newest first. The Admin account is not listed here. */
+export function MembersPanel() {
+  const { t, a, error: describe } = useAdminI18n();
+  const [users, setUsers] = useState<{ items: LocalUser[]; nextCursor: string | null } | null>(null);
   const [search, setSearch] = useState('');
   const [role, setRole] = useState<'all' | Role>('all');
   const [active, setActive] = useState<'all' | 'active' | 'inactive'>('all');
-  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createErrors, setCreateErrors] = useState(noFormErrors);
   const [pendingDelete, setPendingDelete] = useState<LocalUser | null>(null);
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setUsers(await listUsers({ search, role, active, page }, signal));
-  }, [active, page, role, search]);
+  // Reloading after a change keeps as many members on screen as were loaded.
+  const load = useCallback(async (signal?: AbortSignal, keep = pageSize) => {
+    setUsers(await listMembers({ q: search, role, active, limit: Math.min(200, Math.max(pageSize, keep)) }, signal));
+  }, [active, role, search]);
+
+  async function loadMore() {
+    if (!users?.nextCursor) return;
+    setLoadingMore(true);
+    try {
+      const next = await listMembers({ q: search, role, active, limit: pageSize, cursor: users.nextCursor });
+      setUsers({ items: [...users.items, ...next.items], nextCursor: next.nextCursor });
+    } catch (cause) {
+      setError(describe(cause));
+    } finally { setLoadingMore(false); }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -223,7 +239,7 @@ export function UsersPanel() {
     if (!checked.ok) return;
     setBusy(true);
     try {
-      await createUser({ ...input, role: input.role as Role, securityLevel: input.securityLevel as SecurityLevel, email: input.email.trim() || undefined });
+      await createMember({ ...input, role: input.role as Role, securityLevel: input.securityLevel as SecurityLevel, email: input.email.trim() || undefined });
       form.reset();
       setNotice(formatTranslation(a.users.created, { username: checked.value.username }));
       await load();
@@ -237,7 +253,7 @@ export function UsersPanel() {
     setError('');
     setNotice('');
     try {
-      await deleteUser(account.id);
+      await deleteMember(account.id);
       setNotice(formatTranslation(a.users.deleted, { username: account.username }));
       await load();
     } catch (cause) {
@@ -272,15 +288,14 @@ export function UsersPanel() {
         <section className="admin-panel admin-user-list" aria-labelledby="users-title">
           <h2 id="users-title">{a.users.listTitle}</h2>
           <div className="admin-filters">
-            <label className="field"><span>{a.users.search}</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></label>
-            <label className="field"><span>{a.users.role}</span><select value={role} onChange={(event) => { setRole(event.target.value as typeof role); setPage(1); }}>
+            <label className="field"><span>{a.users.search}</span><input value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+            <label className="field"><span>{a.users.role}</span><select value={role} onChange={(event) => setRole(event.target.value as typeof role)}>
               <option value="all">{a.users.all}</option>
               {roleOptions.map((option) => <option key={option} value={option}>{t.roles[option]}</option>)}
             </select></label>
-            <label className="field"><span>{a.users.status}</span><select value={active} onChange={(event) => { setActive(event.target.value as typeof active); setPage(1); }}><option value="all">{a.users.all}</option><option value="active">{a.users.active}</option><option value="inactive">{a.users.inactive}</option></select></label>
+            <label className="field"><span>{a.users.status}</span><select value={active} onChange={(event) => setActive(event.target.value as typeof active)}><option value="all">{a.users.all}</option><option value="active">{a.users.active}</option><option value="inactive">{a.users.inactive}</option></select></label>
           </div>
           {!users && !error && <LoadingState message={a.users.loading} />}
-          {users && <p className="field-help">{formatTranslation(a.users.count, { count: number(users.total) })}</p>}
           {users?.items.map((account) => {
             const Editor = account.authSource === 'agt_iam' ? AgtUserEditor : UserEditor;
             return (
@@ -288,12 +303,14 @@ export function UsersPanel() {
                 key={`${account.id}-${account.updatedAt}`}
                 account={account}
                 busy={busy}
-                onChanged={async () => { setBusy(true); try { await load(); } finally { setBusy(false); } }}
+                onChanged={async () => { setBusy(true); try { await load(undefined, users.items.length); } finally { setBusy(false); } }}
                 onDelete={() => setPendingDelete(account)}
               />
             );
           })}
-          {users && users.totalPages > 1 && <nav className="pagination" aria-label={a.users.pages}><button className="button button-secondary" disabled={users.page <= 1} onClick={() => setPage((current) => current - 1)}>{a.users.previous}</button><span>{formatTranslation(a.users.page, { page: number(users.page), pages: number(users.totalPages) })}</span><button className="button button-secondary" disabled={users.page >= users.totalPages} onClick={() => setPage((current) => current + 1)}>{a.users.next}</button></nav>}
+          {users?.nextCursor && (
+            <button className="button button-secondary" type="button" disabled={loadingMore} onClick={() => void loadMore()}>{a.users.loadMore}</button>
+          )}
         </section>
       </div>
       {pendingDelete && (

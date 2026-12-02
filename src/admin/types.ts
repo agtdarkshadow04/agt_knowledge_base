@@ -30,12 +30,14 @@ export interface LocalUser {
   updatedAt: string;
 }
 
-export interface LocalUserListResponse {
+export interface MemberListResponse {
   items: LocalUser[];
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
+  nextCursor: string | null;
+}
+
+export interface MemberResult {
+  member: LocalUser;
+  notices: unknown[];
 }
 
 export interface AdminStats {

@@ -5,6 +5,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import pg from 'pg';
 import { connectionParameters } from '../db.js';
 import { closeTestServers, createTestServer, testDatabaseUrl, type TestServer } from './postgres.js';
+import { assertMatches } from './helpers.js';
 
 /**
  * AGT sign-in end to end (issue #30): the app on a real PostgreSQL database
@@ -41,8 +42,13 @@ const iam = http.createServer((request, response) => {
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { identifier: string; password: string; appId: string };
     calls.push({ ...body, key: request.headers['x-api-key'] as string | undefined });
     if (hold) await hold;
-    const traveller = travellers.find((candidate) => candidate.name === body.identifier);
     response.setHeader('content-type', 'application/json');
+    // AGT IAM refuses email addresses before it looks anyone up (spec IAM-5).
+    if (body.identifier.includes('@')) {
+      response.writeHead(400).end(JSON.stringify({ error: 'INVALID_IDENTIFIER_FORMAT', message: 'Email addresses are not accepted.' }));
+      return;
+    }
+    const traveller = travellers.find((candidate) => candidate.name === body.identifier);
     if (!traveller || traveller.password !== body.password) {
       response.writeHead(401).end(JSON.stringify({ error: traveller ? 'ERR_INVALID_CREDENTIALS' : 'ERR_IDENTITY_NOT_FOUND' }));
       return;
@@ -53,7 +59,7 @@ const iam = http.createServer((request, response) => {
       token: 'iam-token',
       traveller: { travellerName: traveller.name, agtTravellerId: traveller.id, agtStatus: 'Active', securityLevel: 'securityLevel' in traveller ? traveller.securityLevel : '2' },
       applicationAuthorization: { requestedAppId: body.appId, permissionAssigned: traveller.permission, isAuthorized: traveller.isAuthorized ?? true, accessNotes: '' },
-      metadata: { issuer: 'AGT-IAM', expiresIn: traveller.expiresIn ?? '24h', timestamp: new Date().toISOString() },
+      metadata: { issuer: 'AGT-IAM', expiresIn: traveller.expiresIn ?? '86400s (24h)', timestamp: new Date().toISOString() },
     }));
   });
 });
@@ -77,7 +83,7 @@ after(async () => {
 
 beforeEach(() => {
   travellers = [
-    { id: 'AGT-1001', name: 'Atlas Walker', password: agtPassword, permission: 'Moderator' },
+    { id: 'AGT-1001', name: 'Atlas Walker', password: agtPassword, permission: 'SUBADMIN1' },
     { id: 'AGT-1002', name: 'Nada', password: 'nada-pass', permission: 'NOACCESS' },
   ];
   calls = [];
@@ -86,7 +92,7 @@ beforeEach(() => {
 
 async function server(iamConfig: string, options: { iamApiKey?: string } = { iamApiKey: apiKey }) {
   const created = await createTestServer({
-    config: `iam:\n  baseUrl: ${iamUrl}\n  appId: kb-app\n  timeoutSeconds: 5\n  roleMap:\n    Moderator: Moderator\n${iamConfig}`,
+    config: `iam:\n  baseUrl: ${iamUrl}\n  appId: kb-app\n  timeoutSeconds: 5\n  roleMap:\n    SUBADMIN1: Moderator\n${iamConfig}`,
     ...options,
   });
   servers.push(created);
@@ -161,7 +167,8 @@ describe('AGT sign-in (issue #30)', () => {
     const first = await agtSignIn(target, 'Atlas Walker', agtPassword);
     assert.equal(first.statusCode, 200, first.body);
     const member = JSON.parse(first.body);
-    assert.deepEqual({ ...member, sub: undefined }, { sub: undefined, username: 'Atlas Walker', displayName: 'Atlas Walker', role: 'Moderator', securityLevel: 2, authSource: 'agt_iam' });
+    assert.equal(member.sub, member.id, 'the deprecated sub repeats id');
+    assert.deepEqual({ ...member, id: undefined, sub: undefined }, { id: undefined, sub: undefined, username: 'Atlas Walker', displayName: 'Atlas Walker', role: 'Moderator', securityLevel: 2, authSource: 'agt_iam' });
     assert.deepEqual(calls, [{ identifier: 'Atlas Walker', password: agtPassword, appId: 'kb-app', key: apiKey }]);
     // The session ends no later than session.ttlHours (12 h here) and IAM's own token.
     assert.match(cookieFrom(first, 'agt_knowledge_base_member_session'), /Max-Age=43[12]\d\d; HttpOnly; SameSite=Strict/);
@@ -173,7 +180,7 @@ describe('AGT sign-in (issue #30)', () => {
     assert.equal(row.username, null);
     assert.equal(row.password_hash, null);
     assert.equal(row.iam_traveller_id, 'AGT-1001');
-    assert.equal(row.iam_permission, 'Moderator');
+    assert.equal(row.iam_permission, 'SUBADMIN1');
     assert.equal(row.security_level, 2);
     assert.ok(!JSON.stringify(await query(target, 'SELECT * FROM local_users')).includes(agtPassword));
 
@@ -192,7 +199,7 @@ describe('AGT sign-in (issue #30)', () => {
     assert.ok(!JSON.stringify(await query(target, 'SELECT * FROM logs.server_log')).includes(apiKey));
 
     // A new tier in IAM changes the role at the next sign-in and ends the older sessions (AUTH-4).
-    travellers[0].permission = 'Contributor';
+    travellers[0].permission = 'WRITE';
     travellers[0].expiresIn = '1h';
     const second = await agtSignIn(target, 'Atlas Walker', agtPassword);
     assert.equal(second.statusCode, 200, second.body);
@@ -243,7 +250,7 @@ describe('AGT sign-in (issue #30)', () => {
     const denied = await agtSignIn(target, 'Nada', 'nada-pass');
     assert.equal(denied.statusCode, 403);
     assert.equal(JSON.parse(denied.body).error, 'app_access_denied');
-    travellers.push({ id: 'AGT-1003', name: 'Unlisted', password: 'unlisted', permission: 'Moderator', isAuthorized: false });
+    travellers.push({ id: 'AGT-1003', name: 'Unlisted', password: 'unlisted', permission: 'SUBADMIN1', isAuthorized: false });
     assert.equal(JSON.parse((await agtSignIn(target, 'Unlisted', 'unlisted')).body).error, 'app_access_denied');
     assert.equal((await query(target, 'SELECT count(*)::int AS count FROM local_users'))[0].count, 0);
   });
@@ -256,7 +263,7 @@ describe('AGT sign-in (issue #30)', () => {
       assert.equal(JSON.parse(reply.body).error, 'validation_failed');
     }
     // 42 code points are fine, even where each takes two UTF-16 units.
-    travellers.push({ id: 'AGT-1004', name: '🚀'.repeat(42), password: '🔑'.repeat(42), permission: 'Editor' });
+    travellers.push({ id: 'AGT-1004', name: '🚀'.repeat(42), password: '🔑'.repeat(42), permission: 'WRITE' });
     const long = await agtSignIn(target, '🚀'.repeat(42), '🔑'.repeat(42));
     assert.equal(long.statusCode, 200);
     assert.equal(calls.length, 1);
@@ -281,7 +288,7 @@ describe('AGT sign-in (issue #30)', () => {
     assert.deepEqual({ ...user, id: undefined, createdAt: undefined, updatedAt: undefined }, {
       id: undefined, createdAt: undefined, updatedAt: undefined,
       username: 'Atlas Walker', displayName: 'Atlas Walker', role: 'Moderator', securityLevel: 2, isActive: true,
-      authSource: 'agt_iam', agtTravellerId: 'AGT-1001', iamPermission: 'Moderator',
+      authSource: 'agt_iam', agtTravellerId: 'AGT-1001', iamPermission: 'SUBADMIN1',
     });
     const update = (changes: Record<string, unknown>) => target.app.inject({
       method: 'PUT', url: `/api/admin/users/${user.id}`, headers: { ...csrf, cookie: admin },
@@ -311,6 +318,56 @@ describe('AGT sign-in (issue #30)', () => {
     const again = await agtSignIn(target, 'Atlas Walker', agtPassword);
     assert.equal(again.statusCode, 200, again.body);
     assert.notEqual(JSON.parse(again.body).sub, user.id);
+  });
+
+  it('keeps an AGT member to activation, deactivation and deletion on the Members routes, and away from passwords (MEM-6, IAM-8)', async () => {
+    const target = await server('  enabled: true\n');
+    const admin = await setUpAdmin(target);
+    const cookie = await signedIn(target);
+    const list = JSON.parse((await target.app.inject({ method: 'GET', url: '/api/admin/members', headers: { cookie: admin } })).body);
+    const [member] = list.items;
+    assert.equal(list.nextCursor, null);
+    assertMatches(member, { username: 'Atlas Walker', authSource: 'agt_iam', agtTravellerId: 'AGT-1001', iamPermission: 'SUBADMIN1', role: 'Moderator' });
+
+    const update = (payload: Record<string, unknown>) => target.app.inject({
+      method: 'PUT', url: `/api/admin/members/${member.id}`, headers: { ...csrf, cookie: admin }, payload,
+    });
+    for (const payload of [{ role: 'Editor', isActive: true }, { role: 'Moderator', isActive: true, securityLevel: 5 }, { role: 'Moderator', isActive: true, displayName: 'Renamed' }]) {
+      const reply = await update(payload);
+      assert.equal(reply.statusCode, 409, JSON.stringify(payload));
+      assert.equal(JSON.parse(reply.body).error, 'managed_by_iam');
+    }
+    const kept = await update({ role: 'Moderator', isActive: true });
+    assert.equal(kept.statusCode, 200, kept.body);
+    assert.deepEqual(JSON.parse(kept.body).notices, []);
+    assert.equal((await session(target, cookie)).statusCode, 200);
+
+    const adminPassword = await target.app.inject({ method: 'POST', url: `/api/admin/members/${member.id}/password`, headers: { ...csrf, cookie: admin }, payload: { password: 'New-Password-123!' } });
+    assert.equal(adminPassword.statusCode, 409);
+    assert.equal(JSON.parse(adminPassword.body).error, 'managed_by_iam');
+    const ownPassword = await target.app.inject({ method: 'POST', url: '/api/member/password', headers: { ...csrf, cookie }, payload: { currentPassword: agtPassword, password: 'New-Password-123!' } });
+    assert.equal(ownPassword.statusCode, 409);
+    assert.equal(JSON.parse(ownPassword.body).error, 'managed_by_iam');
+
+    // IAM-6: the audit entry says "AGT sign-in" and nothing more.
+    const audit = (await target.context.logs.listAudit({}, null, 50)).find((entry) => entry.action === 'createMemberIamSession');
+    assert.ok(audit);
+    assert.deepEqual(audit.details, { signIn: 'AGT sign-in' });
+
+    const deactivated = await update({ role: 'Moderator', isActive: false });
+    assert.equal(JSON.parse(deactivated.body).member.isActive, false);
+    assert.equal((await session(target, cookie)).statusCode, 401);
+    assert.equal((await target.app.inject({ method: 'DELETE', url: `/api/admin/members/${member.id}`, headers: { 'x-agt-request': '1', cookie: admin } })).statusCode, 204);
+  });
+
+  it('answers 400 with the email_not_allowed field code when IAM refuses an email address (IAM-5)', async () => {
+    const target = await server('  enabled: true\n');
+    const reply = await agtSignIn(target, 'atlas@example.com', agtPassword);
+    assert.equal(reply.statusCode, 400, reply.body);
+    const body = JSON.parse(reply.body);
+    assert.equal(body.error, 'validation_failed');
+    assert.deepEqual(body.fields.map((field: { field: string; code: string }) => [field.field, field.code]), [['travellerName', 'email_not_allowed']]);
+    assert.equal(calls.length, 1, 'only AGT IAM decides what counts as an email address');
   });
 
   it('switching iam.enabled off in the dashboard ends every AGT session at once, and local members keep theirs', async () => {

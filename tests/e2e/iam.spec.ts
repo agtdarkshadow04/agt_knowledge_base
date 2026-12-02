@@ -33,14 +33,15 @@ async function setAgtSignIn(browser: Browser, on: boolean) {
 }
 
 async function chooseAgt(page: Page) {
-  const tabs = page.getByRole('tablist', { name: 'Sign-in method' });
-  await expect(tabs.getByRole('tab')).toHaveText(['Local account', 'AGT account']);
-  await expect(tabs.getByRole('tab', { name: 'Local account' })).toHaveAttribute('aria-selected', 'true');
-  // The arrow keys move between the methods (A11Y-4).
-  await tabs.getByRole('tab', { name: 'Local account' }).focus();
+  // IAM-10: a labelled radio group, Local account first and chosen.
+  const group = page.getByRole('group', { name: 'Sign-in method' });
+  await expect(group.getByRole('radio')).toHaveCount(2);
+  await expect(group.getByRole('radio', { name: 'Local account' })).toBeChecked();
+  // The arrow keys move between the choices (A11Y-4).
+  await group.getByRole('radio', { name: 'Local account' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(tabs.getByRole('tab', { name: 'AGT account' })).toHaveAttribute('aria-selected', 'true');
-  await expect(tabs.getByRole('tab', { name: 'AGT account' })).toBeFocused();
+  await expect(group.getByRole('radio', { name: 'AGT account' })).toBeChecked();
+  await expect(group.getByRole('radio', { name: 'AGT account' })).toBeFocused();
 }
 
 test.afterAll(async ({ browser }) => {
@@ -53,7 +54,7 @@ test.afterAll(async ({ browser }) => {
 test('shows only the local sign-in while AGT sign-in is off', async ({ page }) => {
   await page.goto('/?view=login');
   await expect(page.getByLabel('Username or email')).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('radio')).toHaveCount(0);
 });
 
 test('signs a traveller in with their AGT account once the Admin switches it on', async ({ browser, page }) => {
@@ -68,7 +69,11 @@ test('signs a traveller in with their AGT account once the Admin switches it on'
   await page.getByLabel('Traveller Name').fill('A'.repeat(43));
   await page.getByLabel('Password').fill('x');
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByText('Traveller Name must be at most 42 characters.')).toBeVisible();
+  await expect(page.getByLabel('Traveller Name')).toHaveAttribute('maxlength', '42');
+  // An email address: only AGT IAM decides, and its answer has its own message (IAM-5).
+  await page.getByLabel('Traveller Name').fill('vega@example.com');
+  await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Enter your Traveller Name, not an email address.')).toBeVisible();
 
   await page.getByLabel('Traveller Name').fill(traveller.name);
   await page.getByLabel('Password').fill('wrong');
@@ -78,13 +83,17 @@ test('signs a traveller in with their AGT account once the Admin switches it on'
   await page.getByLabel('Password').fill(traveller.password);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Settings' });
-  await expect(dialog.getByText(traveller.name, { exact: true })).toBeVisible();
+  // MEM-8: the account button shows the Traveller Name and role, and opens the account dialog.
+  await page.getByRole('button', { name: `${traveller.name} · Moderator` }).click();
+  const dialog = page.getByRole('dialog', { name: 'Account' });
   await expect(dialog.getByText('AGT account', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Moderator', { exact: true })).toBeVisible();
   // The security level comes from AGT IAM (#70).
   await expect(dialog.getByText('1 – Private', { exact: true })).toBeVisible();
+  // IAM-10: the password belongs to the AGT account, so there is no form.
+  await expect(dialog.getByText('You signed in with your AGT account: change your password there.')).toBeVisible();
+  await expect(dialog.getByLabel('Current password')).toHaveCount(0);
+  await expectAccessible(page, 'AGT member account dialog');
 });
 
 test('tells a traveller whose AGT account has no access to the Knowledge Base', async ({ page }) => {
@@ -116,7 +125,7 @@ test('shows the AGT member to the Admin with only activation and deletion', asyn
     expect(cardBox.x + cardBox.width - (box.x + box.width), 'right padding').toBeGreaterThanOrEqual(12);
   }
   await expect(card.getByRole('checkbox', { name: 'Active' })).toBeChecked();
-  await expectAccessible(page, 'AGT member in the Users tab');
+  await expectAccessible(page, 'AGT member in the Members tab');
   await page.context().close();
 });
 
@@ -131,6 +140,6 @@ test('signs every AGT member out when the Admin switches AGT sign-in off', async
   await setAgtSignIn(browser, false);
   await page.goto('/?view=login');
   await expect(page.getByLabel('Username or email')).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('radio')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });

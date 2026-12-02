@@ -4,10 +4,11 @@ import { routeHref } from '../lib/routes';
 import { useAppSettings } from './AppSettingsContext';
 import { useAuth } from './AuthContext';
 import { useI18n } from './I18n';
-import { BookOpenIcon, LogInIcon, LogOutIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TagsIcon } from './Icons';
+import { BookOpenIcon, LogInIcon, LogOutIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TagsIcon, UserRoundIcon } from './Icons';
 import { MaintenanceNotice } from './MaintenanceNotice';
 import { Link, useNavigation } from './Navigation';
 import { loginHref } from './RequireAuth';
+import { AccountDialog } from './AccountDialog';
 import { SettingsModal } from './SettingsModal';
 
 /**
@@ -20,6 +21,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { settings } = useAppSettings();
   const { route, navigate } = useNavigation();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const main = useRef<HTMLElement>(null);
   const { t } = useI18n();
 
@@ -51,11 +53,33 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
 
           <nav className="header-actions" aria-label={t.layout.mainNavigation}>
+            {/* MEM-8: the account button shows the username and role and opens the account dialog. */}
             {user && (
-              <span className={`identity-badge ${isModerator ? 'moderator' : ''}`}>
+              <button
+                type="button"
+                className={`identity-badge ${isModerator ? 'moderator' : ''}`}
+                onClick={() => setAccountOpen(true)}
+                title={t.account.title}
+                aria-haspopup="dialog"
+                aria-expanded={accountOpen}
+              >
                 {isModerator && <ShieldCheckIcon />}
-                <span>{user.displayName} · {t.roles[user.role]}</span>
-              </span>
+                <span>{user.username} · {t.roles[user.role]}</span>
+              </button>
+            )}
+            {/* The same button as an icon where the header has no room for the username (UI-12). */}
+            {user && (
+              <button
+                type="button"
+                className="button button-icon account-icon-button"
+                onClick={() => setAccountOpen(true)}
+                aria-label={t.account.title}
+                title={t.account.title}
+                aria-haspopup="dialog"
+                aria-expanded={accountOpen}
+              >
+                <UserRoundIcon />
+              </button>
             )}
             <Link to="/" className="button button-icon" aria-label={t.layout.browse} title={t.layout.browse} aria-current={route.page === 'home' ? 'page' : undefined}>
               <BookOpenIcon />
@@ -111,6 +135,9 @@ export function Layout({ children }: { children: ReactNode }) {
         <p>{formatTranslation(t.layout.copyright, { year: new Date().getUTCFullYear(), alliance: COMMON_TRANSLATIONS.alliance })}</p>
       </footer>
       {settingsOpen && <SettingsModal user={user} onClose={() => setSettingsOpen(false)} />}
+      {accountOpen && user && (
+        <AccountDialog user={user} onClose={() => setAccountOpen(false)} onSignOut={() => { setAccountOpen(false); void handleSignOut(); }} />
+      )}
     </div>
   );
 }

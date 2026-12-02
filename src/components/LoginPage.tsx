@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { parseCredentials, parseIamCredentials, validate } from '../lib/validation';
 import { useAppSettings } from './AppSettingsContext';
 import { useAuth } from './AuthContext';
@@ -9,8 +9,6 @@ import { useNavigation } from './Navigation';
 
 type Method = 'local' | 'agt';
 const methods: Method[] = ['local', 'agt'];
-const tabId = (method: Method) => `login-method-${method}`;
-const panelId = 'login-method-panel';
 
 export function LoginPage() {
   const { user, signIn, signInWithAgt } = useAuth();
@@ -31,15 +29,6 @@ export function LoginPage() {
   function choose(next: Method) {
     setChosen(next);
     setErrors(noFormErrors);
-  }
-
-  function chooseWithKeys(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const moves: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: methods.length - 1 };
-    if (!(event.key in moves)) return;
-    event.preventDefault();
-    const target = methods[(moves[event.key] + methods.length) % methods.length];
-    choose(target);
-    document.getElementById(tabId(target))?.focus();
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -74,7 +63,7 @@ export function LoginPage() {
   const form = (
     <form key={method} onSubmit={handleSubmit} className="stack-form" noValidate>
       {method === 'agt' ? (
-        <TextField label={t.login.travellerName} name="travellerName" autoComplete="username" required error={errors.fields.travellerName} />
+        <TextField label={t.login.travellerName} name="travellerName" autoComplete="username" required maxLength={42} error={errors.fields.travellerName} />
       ) : (
         <TextField label={t.login.username} name="username" autoComplete="username" required error={errors.fields.username} />
       )}
@@ -96,27 +85,19 @@ export function LoginPage() {
         <LockKeyholeIcon className="auth-icon" />
         <p className="eyebrow">{t.login.eyebrow}</p>
         <h1 id="login-title">{t.login.title}</h1>
+        {/* IAM-10: a labelled radio group, Local account first, while AGT sign-in is available. */}
         {settings.iam.signIn && (
-          <div className="auth-methods" role="tablist" aria-label={t.login.methods}>
-            {methods.map((option, index) => (
-              <button
-                key={option}
-                id={tabId(option)}
-                type="button"
-                role="tab"
-                className="button"
-                aria-selected={method === option}
-                aria-controls={panelId}
-                tabIndex={method === option ? 0 : -1}
-                onClick={() => choose(option)}
-                onKeyDown={(event) => chooseWithKeys(event, index)}
-              >
-                {option === 'agt' ? t.login.agtTab : t.login.localTab}
-              </button>
+          <fieldset className="auth-methods">
+            <legend>{t.login.methods}</legend>
+            {methods.map((option) => (
+              <label key={option} className="auth-method">
+                <input type="radio" name="login-method" value={option} checked={method === option} onChange={() => choose(option)} />
+                <span>{option === 'agt' ? t.login.agtTab : t.login.localTab}</span>
+              </label>
             ))}
-          </div>
+          </fieldset>
         )}
-        <div className="auth-method-panel" {...(settings.iam.signIn ? { role: 'tabpanel', id: panelId, 'aria-labelledby': tabId(method) } : {})}>
+        <div className="auth-method-panel">
           <p>{method === 'agt' ? t.login.agtText : t.login.text}</p>
           {errors.form && <p className="error-note" role="alert">{errors.form}</p>}
           {form}

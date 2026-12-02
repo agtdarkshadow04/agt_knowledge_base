@@ -17,7 +17,7 @@ export function HomePage() {
   const { user } = useAuth();
   const { settings } = useAppSettings();
   const { t, number, error: describe } = useI18n();
-  const viewerSub = user?.sub;
+  const viewerId = user?.id;
   const { params: searchParams, navigate } = useNavigation();
   const setSearchParams = useCallback((next: URLSearchParams) => {
     navigate(routeHref({ page: 'home' }, next));
@@ -52,7 +52,7 @@ export function HomePage() {
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      if (!viewerSub && !settings.access.allowPublicBrowsing) {
+      if (!viewerId && !settings.access.allowPublicBrowsing) {
         setResult(null);
         setLoading(false);
         return;
@@ -61,7 +61,7 @@ export function HomePage() {
       setError('');
       setMoreError('');
       try {
-        setResult(await listArticles(params, controller.signal, Boolean(viewerSub)));
+        setResult(await listArticles(params, controller.signal, Boolean(viewerId)));
       } catch (cause) {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
         setError(describe(cause));
@@ -71,12 +71,12 @@ export function HomePage() {
     }
     void load();
     return () => controller.abort();
-  }, [params, reloadKey, settings.access.allowPublicBrowsing, viewerSub]);
+  }, [params, reloadKey, settings.access.allowPublicBrowsing, viewerId]);
 
   useEffect(() => {
     const controller = new AbortController();
     async function loadTagCatalog() {
-      if (!viewerSub && !settings.access.allowPublicBrowsing) {
+      if (!viewerId && !settings.access.allowPublicBrowsing) {
         setTags([]);
         setTagsLoading(false);
         return;
@@ -84,7 +84,7 @@ export function HomePage() {
       setTagsLoading(true);
       setTagsError('');
       try {
-        setTags(await listTags('', controller.signal, Boolean(viewerSub)));
+        setTags(await listTags('', controller.signal, Boolean(viewerId)));
       } catch (cause) {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
         setTagsError(describe(cause));
@@ -94,7 +94,7 @@ export function HomePage() {
     }
     void loadTagCatalog();
     return () => controller.abort();
-  }, [settings.access.allowPublicBrowsing, tagsReloadKey, viewerSub]);
+  }, [settings.access.allowPublicBrowsing, tagsReloadKey, viewerId]);
 
   const updateParam = useCallback((key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -109,7 +109,7 @@ export function HomePage() {
     setLoadingMore(true);
     setMoreError('');
     try {
-      const next = await listArticles({ ...params, cursor: result.nextCursor }, undefined, Boolean(viewerSub));
+      const next = await listArticles({ ...params, cursor: result.nextCursor }, undefined, Boolean(viewerId));
       setResult((current) => current && { ...next, items: [...current.items, ...next.items] });
     } catch (cause) {
       setMoreError(describe(cause));

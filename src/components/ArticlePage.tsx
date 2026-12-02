@@ -29,7 +29,7 @@ export function ArticlePage({ id }: { id: string }) {
   const { navigate } = useNavigation();
   const { user } = useAuth();
   const { t, dateTime, error: describe } = useI18n();
-  const viewerSub = user?.sub;
+  const viewerId = user?.id;
   const articleBodyRef = useRef<HTMLElement>(null);
   const [article, setArticle] = useState<Article | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,10 +43,10 @@ export function ArticlePage({ id }: { id: string }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    try { setArticle(await getArticle(id, undefined, Boolean(viewerSub))); }
+    try { setArticle(await getArticle(id, undefined, Boolean(viewerId))); }
     catch (cause) { setError(describe(cause)); }
     finally { setLoading(false); }
-  }, [describe, id, viewerSub]);
+  }, [describe, id, viewerId]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {

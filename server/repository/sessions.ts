@@ -158,6 +158,17 @@ export async function deleteIamMemberSessions(sql: Sql) {
   await sql.query(`DELETE FROM member_sessions WHERE user_id IN (SELECT id FROM local_users WHERE auth_source = 'agt_iam')`);
 }
 
+/** An active member and their password hash, locked for a password change. */
+export async function activeMemberForUpdate(sql: Sql, memberId: string): Promise<MemberRow | undefined> {
+  return (await sql.query<MemberRow>(
+    `SELECT ${memberColumns}, member.password_hash
+     FROM local_users member
+     WHERE member.id = $1 AND member.is_active
+     FOR UPDATE`,
+    [memberId],
+  )).rows[0];
+}
+
 export async function updateMemberPassword(sql: Sql, memberId: string, passwordHash: string) {
   assertDataWrite();
   await sql.query('UPDATE local_users SET password_hash = $2, updated_at = now() WHERE id = $1', [memberId, passwordHash]);

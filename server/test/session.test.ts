@@ -220,6 +220,7 @@ describe('member sign-in and sessions (AUTH-1 deviation)', () => {
     const session = await members('session:\n  ttlHours: 2\n').login(' Traveller ', 'Permanent123!');
 
     assert.deepEqual(session.identity, {
+      id: '10000000-0000-4000-8000-000000000001',
       sub: '10000000-0000-4000-8000-000000000001',
       username: 'traveller',
       displayName: 'Traveller',
@@ -264,7 +265,7 @@ describe('member sign-in and sessions (AUTH-1 deviation)', () => {
 
   dataWriteIt('accepts only an unexpired session of an active member, and revokes it on sign-out', async () => {
     database.query.mock.mockImplementationOnce(async () => ({ rows: [{ id: 'u1', username: 'traveller', display_name: 'Traveller', email: null, role: 'Moderator', security_level: 4, auth_source: 'local', iam_traveller_name: null }] }));
-    assert.deepEqual(await members().session('token'), { sub: 'u1', username: 'traveller', displayName: 'Traveller', email: undefined, role: 'Moderator', securityLevel: 4, authSource: 'local' });
+    assert.deepEqual(await members().session('token'), { id: 'u1', sub: 'u1', username: 'traveller', displayName: 'Traveller', email: undefined, role: 'Moderator', securityLevel: 4, authSource: 'local' });
     const [sql, params] = database.query.mock.calls[0].arguments;
     assert.ok(sql.includes('FROM member_sessions session'));
     assert.ok(sql.includes('session.expires_at > now()'));

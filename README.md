@@ -258,7 +258,7 @@ Once setup is complete, remove the setup password and restart; until then the se
 - **Docker Compose:** delete the `AGT_KNOWLEDGE_BASE_SETUP_PASSWORD` line from `.env`, then `docker compose up -d`.
 - **Local installation:** delete it from `/etc/agt-knowledge-base/.env`, then `sudo systemctl restart agt-knowledge-base`.
 
-Then create member accounts under **Users** in the admin panel. Members sign in to the knowledge base with the header's sign-in button (`/?view=login`).
+Then create member accounts under **Members** in the admin panel. Members sign in to the knowledge base with the header's sign-in button (`/?view=login`).
 
 ## Configuration reference
 
@@ -328,7 +328,7 @@ With Docker Compose, `.env.db` holds `POSTGRES_PASSWORD`, the database superuser
 
 The admin panel is a separate page reachable only by visiting `/admin` directly; nothing in the knowledge base links to it, and its code is not part of the member app. It has its own sign-in and session, independent of member sign-in: signing in or out of one never affects the other. Its gear button sets the language, time zone and text size, as in the knowledge base. Its tabs:
 
-- **Users** creates, updates, deactivates, resets passwords for, and deletes member accounts (Editor or Moderator), and sets each local member's [security level](#roles-and-editing-rules) (Public by default). Members who sign in with their AGT account are marked **AGT account**, with their AGT traveller ID and permission tier; AGT IAM sets their name, role and security level, so they can only be deactivated or deleted here.
+- **Members** lists member accounts newest first (with **Load more**), and creates, updates, deactivates, resets passwords for, and deletes them (Editor or Moderator), and sets each local member's [security level](#roles-and-editing-rules) (Public by default). Members who sign in with their AGT account are marked **AGT account**, with their AGT traveller ID and permission tier; AGT IAM sets their name, role and security level, so they can only be deactivated or deleted here.
 - **Data** shows archive statistics and the inventory of every article at every visibility level.
 - **Settings** edits the [dashboard-editable keys](#dashboard-editable-keys). Settings defined in `config.yaml` are shown read-only, marked "Set in the configuration file". The **AGT sign-in** section switches [AGT sign-in](#agt-sign-in) on or off and says what the server still needs for it.
 - **Backup & restore** downloads and restores backups (see [Backup & restore](#backup--restore)).
@@ -378,7 +378,7 @@ The legacy text values keep their own colours and are stored as text, as before.
 
 Who sets a member's level:
 
-- **Local members:** a new account starts at Public (0). The Admin sets the level in the **Users** tab when creating
+- **Local members:** a new account starts at Public (0). The Admin sets the level in the **Members** tab when creating
   or editing the account.
 - **AGT members:** the level is the one AGT IAM sends at every sign-in. It replaces the stored value whenever the two
   differ, and the Admin cannot change it.
@@ -395,7 +395,10 @@ and existing Moderators level 5, so nobody's access changes until the Admin chan
 
 A Moderator at a low security level moderates only the articles that level lets them read.
 
-Editors and Moderators are member accounts that sign in from the sign-in button in the header (`/?view=login`). The
+Editors and Moderators are member accounts that sign in from the sign-in button in the header (`/?view=login`). Once
+signed in, the account button in the header shows their username and role; it opens the **Account** dialog with their
+details, **Sign out** and, for local members, **Change password** (the current password is needed, and every other
+session of theirs is signed out). Members who sign in with their AGT account change their password there. The
 **Admin** is not a member role: it is the single installation account, which signs in only at `/admin` and manages
 member accounts, settings, statistics, and backups. It cannot sign in to the knowledge base or write articles; use a
 separate member account for that. Its inventory in the **Data** tab shows every article at every level. No API call
@@ -409,21 +412,23 @@ Besides their local account, members can sign in with their AGT account (Travell
 
 To set it up:
 
-1. Register the Knowledge Base as an app in AGT IAM, with the `auth:verify` capability, and note its App ID and API access key.
-2. In `config.yaml`, set `iam.baseUrl` (for example `https://iam.nms-agt.com`) and `iam.appId`, and map the AGT permission tiers to roles with `iam.roleMap` (for example `{ Moderator: Moderator }`; other authorized tiers get `iam.defaultRole`, `Editor` by default).
+1. Register the Knowledge Base as an app in AGT IAM, with the `auth:verify` capability and **without** `census:update`, and note its App ID and API access key. In AGT IAM, give the travellers who should use the Knowledge Base a permission tier for this app.
+2. In `config.yaml`, set `iam.baseUrl` (for example `https://iam.nms-agt.com`) and `iam.appId`, and map the AGT permission tiers to roles with `iam.roleMap`.
+   The tiers AGT IAM admins assign are `NOACCESS` (always refused), `READ`, `WRITE`, `SUBADMIN1`, `SUBADMIN2` and `ADMIN`, matched exactly as AGT IAM sends them. For example `{ WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }`; other authorized tiers (here `READ`) get `iam.defaultRole`, `Editor` by default. An `ADMIN` tier never makes anyone the installation Admin.
 3. In `.env`, set `AGT_KNOWLEDGE_BASE_IAM_API_KEY` to the API access key, then restart.
 4. In the admin panel, **Settings** → **AGT sign-in**: tick "Let members sign in with their AGT account" and save. The section says "AGT IAM is configured" once nothing is missing.
 
-The sign-in page then offers **Local account** and **AGT account**. What happens at an AGT sign-in:
+The sign-in page then offers a choice between **Local account** and **AGT account**. What happens at an AGT sign-in:
 
-- The server sends the Traveller Name, the password and the App ID to `POST <iam.baseUrl>/api/v1/auth/verify` with the API key, and nowhere else. It never stores, caches or logs the password, and never retries. This is the only outbound request the server makes (a deviation from the AGT spec's SEC-14, recorded in `AGENTS.md`).
-- A traveller AGT IAM does not authorize for this app (tier `NOACCESS` or `NONE`) is refused with a message saying so; nothing is created.
+- The server sends the Traveller Name, the password and the App ID to `POST <iam.baseUrl>/api/v1/auth/verify` with the API key, and nowhere else. It never stores, caches or logs the password, and never retries. This is the only outbound request the server makes (spec §9.5). AGT IAM's token is never stored either, and from its error answers only the error code is read.
+- A traveller AGT IAM does not authorize for this app (not authorized, or the tier `NOACCESS`) is refused with a message saying so; nothing is created. An email address entered as the Traveller Name gets its own message: AGT IAM accepts only Traveller Names.
+- What is stored about an AGT member: the AGT traveller ID, the Traveller Name, the last permission tier and when it was last refreshed, the role and the security level. No other traveller field is stored, and no traveller field is ever logged.
 - The first sign-in creates a member account linked to the AGT traveller ID, without a local password; the Traveller Name becomes its name. Every sign-in sets its role from the permission tier and its [security level](#roles-and-editing-rules) from the traveller's `securityLevel` (`"0"` to `"5"`) again, replacing what is stored; a changed role or level signs its other sessions out. A sign-in whose `securityLevel` is missing or invalid is refused ("The AGT sign-in service answered unexpectedly") and the server log says why.
-- The session lasts `session.ttlHours`, or until AGT IAM's own token expires if that is sooner. Then the member signs in again.
+- The session lasts `session.ttlHours`, or until AGT IAM's own token expires if that is sooner (its `expiresIn`, such as `86400s (24h)`). Then the member signs in again.
 - The Admin can deactivate or delete an AGT member like any member, but not rename it, change its role or security level, or set a password: AGT IAM owns those.
 - Switching `iam.enabled` off signs every AGT member out at once. Their accounts and articles stay, and they can sign in again once it is back on. Local accounts are never affected.
 
-Traveller Names and passwords may be up to 42 characters and may contain any character except control characters such as line breaks; quotes, commas, `+` and `\` are sent exactly as typed. If AGT IAM refuses the app itself (wrong API key or App ID, an inactive app, a missing capability), members see "AGT sign-in is unavailable" and the server log says why, without the key.
+Traveller Names and passwords may be up to 42 characters and may contain any character except control characters such as line breaks; quotes, commas, `+` and `\` are sent exactly as typed. If AGT IAM refuses the app itself (wrong API key or App ID, an inactive app, a missing capability), or the App ID is missing, members see "AGT sign-in is unavailable" and the server log says why, without the key.
 
 ## Using the knowledge base
 
@@ -517,7 +522,7 @@ The server keeps two logs in the `logs` schema of its database, shown in the adm
 
 ## Development
 
-Development needs Node.js 26 and npm 11.20 or newer within npm 11, and a PostgreSQL 18 server (a container is enough). Read [`AGENTS.md`](AGENTS.md) for the conventions and change checklists, which apply to human contributors too, and the pinned [AGT Web Application Specification](docs/agt-webapp-spec.md) (v6.0.1) the app follows. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+Development needs Node.js 26 and npm 11.20 or newer within npm 11, and a PostgreSQL 18 server (a container is enough). Read [`AGENTS.md`](AGENTS.md) for the conventions and change checklists, which apply to human contributors too, and the pinned [AGT Web Application Specification](docs/agt-webapp-spec.md) (v7.0.0) the app follows. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 1. Install dependencies and create local configuration:
 
@@ -545,7 +550,7 @@ Development needs Node.js 26 and npm 11.20 or newer within npm 11, and a Postgre
    npm run dev
    ```
 
-   Open `http://localhost:5173/admin` and complete first-run setup with the setup password from `.env.local`, then create member accounts under **Users**. Vite proxies `/api` to the API on `127.0.0.1:8081`, so the browser sees a single origin, as in production. Rerun `npm run dev:server` after changing server code.
+   Open `http://localhost:5173/admin` and complete first-run setup with the setup password from `.env.local`, then create member accounts under **Members**. Vite proxies `/api` to the API on `127.0.0.1:8081`, so the browser sees a single origin, as in production. Rerun `npm run dev:server` after changing server code.
 
 4. The server tests and the browser tests run against a real PostgreSQL 18, through a role that may create databases and is used only by tests (TEST-3). Without it, `npm run check` fails. With the development database above:
 
@@ -593,7 +598,7 @@ Look at the **Server log** tab first: startup problems, warnings and every unexp
   - *A failed restore*: see [Recovering from a failed restore](#recovering-from-a-failed-restore).
   - Cannot connect to the database: check `database.*` and `AGT_KNOWLEDGE_BASE_DB_PASSWORD`, and with Compose that `db` is healthy (`docker compose ps`).
 - **The setup password is missing.** `/admin` refuses setup while `AGT_KNOWLEDGE_BASE_SETUP_PASSWORD` is unset: set it in `.env` and restart (see [First run](#first-run)). Once the Admin exists, the variable is ignored; remove it.
-- **A member is locked out.** The Admin resets their password or reactivates them under **Users**.
+- **A member is locked out.** The Admin resets their password or reactivates them under **Members**.
 - **The Admin is locked out.** Delete the Admin account and its sessions, then run setup again:
 
   ```bash
@@ -636,7 +641,7 @@ The app never clears the failed state by itself because a file is missing: if on
 
 ## Credits
 
-The AGT logo and the fonts come unmodified from the [AGT Web Application Specification](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v6.0.1/assets/README.md) (v6.0.1). The logo is © Alliance of Galactic Travellers, all rights reserved, and is used only in AGT apps.
+The AGT logo and the fonts come unmodified from the [AGT Web Application Specification](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.0.0/assets/README.md) (v7.0.0). The logo is © Alliance of Galactic Travellers, all rights reserved, and is used only in AGT apps.
 
 - **NMS Futura** (`public/NMSFuturaProBook_Kerned.ttf`), the interface font: by No Man's Sky Community Developers & Designers (NMSCD), designer Blend3rman (licence notice © 2020 Hector Javier Gonzalez Rivera), based on the typeface of Hello Games' No Man's Sky. Licensed under the [SIL Open Font License 1.1](public/fonts/NMSFuturaProBook-OFL.txt). Source: [NMSCD/No-Mans-Sky-Universal-Font](https://github.com/NMSCD/No-Mans-Sky-Universal-Font/blob/master/assets/font/NMSFuturaProBook_Kerned/Web-TT/NMSFuturaProBook_Kerned.ttf).
 - **Twemoji Country Flags** (`public/fonts/TwemojiCountryFlags.woff2`), which shows flag emoji in articles: flag artwork by Twitter, Inc. and other contributors (Twemoji), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); font packaging © 2022 TalkJS, MIT ([licence file](public/fonts/TwemojiCountryFlags-LICENSE.md)). Source: [talkjs/country-flag-emoji-polyfill](https://github.com/talkjs/country-flag-emoji-polyfill) 0.1.10.

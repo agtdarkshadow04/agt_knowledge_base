@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| **Spec version** | 6.0.1 |
+| **Spec version** | 7.0.0 |
 | **Status** | Normative. 6.0.0 is the first production-ready version; earlier versions were development releases, and apps that follow one should move to 6.0.0 (SPEC-3) |
 | **Audience** | AI coding agents that design, build, review or maintain AGT web applications |
 | **Source** | [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification), released as tags `vX.Y.Z` (SPEC-1) |
 | **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `AGENTS.md` |
-| **Reference version** | AGT Event Calendar 2.2.0, commit [`ba223a786c7eb58e3f42f83e4b51ab5e84fb8160`](https://github.com/agtdarkshadow04/agt_event_calendar/tree/ba223a786c7eb58e3f42f83e4b51ab5e84fb8160) (not yet tagged; becomes the tag `v2.2.0` once it exists) |
-| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v6.0.1/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
+| **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), the first version that follows this spec, member accounts (§9.4) and AGT sign-in (§9.5) included |
+| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.0.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
 | **Owner** | Alliance of Galactic Travellers; maintained by [`agtdarkshadow04`](https://github.com/agtdarkshadow04) |
 | **Release date and approval** | The date of this version's section in `CHANGELOG.md`. A version is approved when the owner merges its release PR and creates the annotated tag `vX.Y.Z` (SPEC-1); the tag's GitHub Release is the record |
 | **Security contact** | Report vulnerabilities in the spec or in an AGT app privately through the repository's **Security** tab → **Report a vulnerability** (GitHub private vulnerability reporting), never in a public issue |
@@ -47,9 +47,12 @@ change an existing one.
 - **SPEC-1** The source of truth is the `agt-webapp-spec.md` file in the
   [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification)
   repository. Each spec release is an annotated tag `vX.Y.Z` on its `main` branch, with an entry in that repository's
-  `CHANGELOG.md`. Released tags are never moved or deleted.
+  `CHANGELOG.md`. Released tags are never moved or deleted. While a version is still `Unreleased`, the maintainer
+  MAY tag release candidates `vX.Y.Z-rc.N` (N from 1) on `main`, so the reference implementation can build against
+  the version before it is released. A release candidate is never used on a live instance.
 - **SPEC-2** Every app keeps a **pinned copy** of the spec version it follows at `docs/agt-webapp-spec.md`,
-  byte-identical to `agt-webapp-spec.md` at that release tag. The app's `AGENTS.md` names the version and the tag
+  byte-identical to `agt-webapp-spec.md` at that release tag. An app MAY pin a release candidate (SPEC-1) only
+  while it builds towards that version, and MUST pin the released tag before its own next release. The app's `AGENTS.md` names the version and the tag
   (DOC-2). Never edit the copy: the app's differences go in its deviations table, and changes to the rules go to the
   spec repository as a PR. Agents read the pinned copy, not the spec repository's `main`, so they follow the rules
   the app has actually adopted.
@@ -68,8 +71,10 @@ change an existing one.
 ## 1. Principles
 
 1. **Self-hosted and self-contained.** An AGT app runs entirely on the operator's machine. No cloud services,
-   no third-party CDNs, no telemetry, no outbound requests from the server.
-2. **One operator, one admin.** Each instance has exactly one admin account, created on first run.
+   no third-party CDNs, no telemetry, no outbound requests from the server. The one exception is the optional AGT
+   sign-in ([§9.5](#95-agt-sign-in)), which is off by default.
+2. **One operator, one admin.** Each instance has exactly one admin account, created on first run. An app MAY
+   also have member accounts ([§9.4](#94-member-accounts)), which never administer the instance.
 3. **Secure by default.** Safe defaults that need no tuning; dangerous options do not exist.
 4. **Config file wins.** What the operator writes in `config.yaml` cannot be overridden from the UI, the API,
    a restore or a migration.
@@ -91,7 +96,7 @@ change an existing one.
   | GitHub repository | `agt_<app_snake>` |
   | npm package `name` | `agt-<app>` |
   | Environment variables | `AGT_<APP>_*` |
-  | Session cookie | `agt_<app_snake>_session` |
+  | Session cookie | `agt_<app_snake>_session`; members: `agt_<app_snake>_member_session` (MEM-4) |
   | `localStorage` keys | `agt_<app_snake>_*` (e.g. `agt_<app_snake>_settings`) |
   | Docker Compose service / named volume | `<app>` / `<app>-data` (and `<app>-db` for Postgres) |
   | Docker image | `agt-<app>:latest` |
@@ -111,6 +116,7 @@ Add a row (next free port) when you create an app.
 | --- | --- | --- | --- | --- |
 | `event-calendar` | AGT Event Calendar | `agtdarkshadow04/agt_event_calendar` | 8080 | SQLite |
 | `knowledge-base` | AGT Knowledge Base | `agtdarkshadow04/agt_knowledge_base` | 8081 | PostgreSQL |
+| `trivia` | AGT Galactic Trivia | `agtdarkshadow04/agt_trivia` | 8082 | SQLite |
 
 ## 3. Technology stack
 
@@ -208,6 +214,8 @@ agt_<app_snake>/
 │   ├── index.ts              # entry: load config, open DB, read env, listen, graceful shutdown
 │   ├── app.ts                # buildApp(context, options): plugins, headers, errors, public routes, static
 │   ├── adminRoutes.ts        # /api/admin/* (session + CSRF)
+│   ├── memberRoutes.ts       # (if members) /api/member/* and /api/admin/members (§9.4)
+│   ├── iam.ts                # (if AGT sign-in) IamClient, the only outbound request (§9.5)
 │   ├── openapi.ts            # @fastify/swagger registration and shared schemas
 │   ├── config.ts             # TypeBox config schema, defaults, EDITABLE_SETTINGS
 │   ├── context.ts            # AppContext, settings precedence helpers
@@ -277,8 +285,10 @@ agt_<app_snake>/
 ### 6.1 Paths and methods
 
 - **API-1** All API routes live under `/api/`. Public routes: `/api/<resources>`. Admin routes:
-  `/api/admin/<resources>`. Auth and setup: `/api/setup`, `/api/setup/status`, `/api/admin/login`,
-  `/api/admin/logout`, `/api/admin/session`. There is no version segment in the path (see API-12).
+  `/api/admin/<resources>`. Member routes (apps with members, §9.4): `/api/member/<resources>`. Auth and setup:
+  `/api/setup`, `/api/setup/status`, `/api/admin/login`, `/api/admin/logout`, `/api/admin/session`, and for members
+  `/api/member/login`, `/api/member/iam/login`, `/api/member/logout`, `/api/member/session` and
+  `/api/member/password` (MEM-6, IAM-6). There is no version segment in the path (see API-12).
 - **API-2** Resources are plural kebab-case nouns. Use the standard verbs:
 
   | Operation | Method and path | Success |
@@ -343,6 +353,7 @@ agt_<app_snake>/
   | `duplicate` | Must be unique and is not | — |
   | `mismatch` | Must equal another field and does not (e.g. password confirmation) | `{ other }` (field name) |
   | `same_as_setup_password` | The new admin password equals the setup password (AUTH-5) | — |
+  | `email_not_allowed` | An email address where AGT IAM needs a Traveller Name (IAM-5) | — |
 
   An app MAY add field codes for checks this table does not cover, in the same snake_case form; they are listed with
   the error codes in the `ErrorBody` schema description (below). Standard codes and statuses:
@@ -353,16 +364,22 @@ agt_<app_snake>/
   | 400 | `unknown_setting`, `invalid_setting` | Settings update with a key not in `EDITABLE_SETTINGS`, or an invalid value (CFG-8) |
   | 401 | `unauthorized`, `invalid_credentials`, `invalid_setup_password` | No/invalid session or wrong password |
   | 403 | `csrf`, `<feature>_closed` | Missing CSRF header; feature disabled by the admin |
+  | 403 | `forbidden` | A member's role is too low (MEM-1) |
+  | 403 | `iam_disabled`, `app_access_denied` | AGT sign-in is off; AGT IAM does not authorize the traveller for this app (IAM-5) |
   | 404 | `not_found` | Unknown route, unknown or invisible resource |
   | 409 | `defined_in_config`, `conflict` | Setting locked by `config.yaml`; state conflict |
+  | 409 | `managed_by_iam` | A change AGT IAM owns, to an AGT member (IAM-8) |
   | 410 | `setup_complete` | First-run setup after the admin exists |
   | 413 | `file_too_large`, `field_too_large` | Upload limit exceeded |
   | 415 | `multipart_required`, `image_rejected` | Wrong content type or rejected file |
   | 422 | `archive_rejected` | Backup/import archive failed checks |
   | 429 | `rate_limited` | Rate limit hit; message says when to retry |
   | 500 | `internal` | Unexpected error |
+  | 502 | `iam_bad_gateway` | AGT IAM failed or answered something the app does not understand (IAM-5) |
   | 503 | `setup_password_missing` | First run, but no setup password configured |
   | 503 | `maintenance` | A restore is running, or a write waited too long for a backup (BAK-8); sent with `Retry-After` |
+  | 503 | `iam_unavailable` | AGT sign-in is on but not configured, or AGT IAM refused this app (IAM-5) |
+  | 504 | `iam_timeout` | AGT IAM did not answer within `iam.timeoutSeconds` (IAM-5) |
 
   Error codes whose text needs a value send it in `params`:
 
@@ -420,8 +437,11 @@ agt_<app_snake>/
     | `POST /api/setup`, `POST /api/admin/login` | CSRF header, no session | `[{ csrfHeader: [] }]` |
     | Other admin reads (`GET`) | Session | `[{ sessionCookie: [] }]` |
     | Other admin writes (including `POST /api/admin/logout`) | Session and CSRF header | `[{ sessionCookie: [], csrfHeader: [] }]` |
+    | `POST /api/member/login`, `POST /api/member/iam/login` (§9.4) | CSRF header, no session | `[{ csrfHeader: [] }]` |
+    | Other member reads (`GET`) | Member session | `[{ memberSessionCookie: [] }]` |
+    | Other member writes (including `POST /api/member/logout`) | Member session and CSRF header | `[{ memberSessionCookie: [], csrfHeader: [] }]` |
 
-    Define these four values once (e.g. a `SECURITY` object in `server/openapi.ts`) and use them in every route.
+    Define these values once (e.g. a `SECURITY` object in `server/openapi.ts`) and use them in every route.
 
   Declare the security schemes once:
 
@@ -430,6 +450,8 @@ agt_<app_snake>/
     securitySchemes: {
       sessionCookie: { type: 'apiKey', in: 'cookie', name: 'agt_<app_snake>_session' },
       csrfHeader: { type: 'apiKey', in: 'header', name: 'x-agt-request', description: 'Must be "1".' },
+      // apps with members (MEM-10):
+      memberSessionCookie: { type: 'apiKey', in: 'cookie', name: 'agt_<app_snake>_member_session' },
     },
   }
   ```
@@ -542,7 +564,8 @@ agt_<app_snake>/
   | `NODE_ENV` | Dockerfile / systemd unit | `production` |
 
   **App-specific secrets.** An app MAY add environment variables only for secrets the operator supplies (SEC-8;
-  rare, because there are no outbound requests). Name them `AGT_<APP>_<NAME>`, put them in `.env`, and list each
+  rare, because the only outbound request is AGT sign-in). The one standard app secret is
+  `AGT_<APP>_IAM_API_KEY`, the AGT IAM API key of apps with AGT sign-in (IAM-1). Name them `AGT_<APP>_<NAME>`, put them in `.env`, and list each
   one in `.env.example` (DEP-4) and in the README's configuration reference, with what it is for.
 - **CFG-3** `config.yaml` is validated at startup against a TypeBox schema in `server/config.ts`. Every key is
   optional and has a default. Unknown keys and invalid values MUST stop the server with a message naming the
@@ -582,8 +605,15 @@ agt_<app_snake>/
   # altcha:                      # apps with anonymous writes; the HMAC key is generated (ALT-2), never configured
   #   cost: 5000
   #   challengeTtlSeconds: 600
+  # iam:                         # apps with AGT sign-in (§9.5); the API key is AGT_<APP>_IAM_API_KEY in .env
+  #   enabled: false             # also editable in the dashboard (IAM-1)
+  #   baseUrl:                   # https://…; http:// only to a loopback host (IAM-2)
+  #   appId:                     # the App ID AGT IAM registered for this installation
+  #   timeoutSeconds: 10         # 1-30
+  #   defaultRole: <least powerful role>   # role of a tier roleMap does not list
+  #   roleMap: {}                # AGT IAM tier -> role, e.g. { WRITE: Editor, SUBADMIN1: Moderator } (IAM-7)
   #
-  # Keys that can also be set in the dashboard
+  # Keys that can also be set in the dashboard (and iam.enabled above)
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
@@ -613,6 +643,7 @@ agt_<app_snake>/
   | `site.title` | `<App Name>` | 1–100 characters |
   | `site.supportUrl` | `https://www.nms-agt.com/support` | An absolute `http:` or `https:` URL |
   | `<feature>.enabled` | `true` | Boolean (ALT-5) |
+  | `iam.enabled` | `false` | Boolean; apps with AGT sign-in (IAM-1) |
   | `<feature>.rateLimit.max` | `5` | Integer 1–10000 (anonymous writes, SEC-7) |
   | `<feature>.rateLimit.windowMinutes` | `60` | Integer 1–1440 |
   | `uploads.maxImageBytes` | `10485760` | Integer 1024–10485760 (10 MB, SEC-9) |
@@ -632,15 +663,17 @@ agt_<app_snake>/
   path that writes `settings` (restore, import, bulk update) MUST skip locked keys and report them.
 - **CFG-9** The Settings tab shows locked keys read-only with the label "Set in the configuration file".
 - **CFG-10** Settings the public UI needs are exposed through `GET /api/settings/public`, which returns only
-  non-sensitive values (title, support URL, feature flags, limits).
+  non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
+  `iam: { signIn }` (IAM-1).
 
 ## 9. Authentication and first run
 
 ### 9.1 The admin account
 
 - **AUTH-1** There is exactly one admin account per instance, in an `admin` table constrained to one row
-  (`id INTEGER PRIMARY KEY CHECK (id = 1)` in SQLite; equivalent check in Postgres). There are no other
-  users, roles or self-registration. Public visitors are anonymous.
+  (`id INTEGER PRIMARY KEY CHECK (id = 1)` in SQLite; equivalent check in Postgres). The Admin always signs in with
+  its local password, never through AGT IAM. An app MAY add member accounts as §9.4 defines them; there are no
+  other users, and no self-registration. Public visitors are anonymous.
 - **AUTH-2** Passwords are hashed with Node's built-in scrypt: `N = 2^15, r = 8, p = 1`, 16-byte random salt,
   64-byte key, input normalized with NFKC, stored as `scrypt$N$r$p$<salt b64>$<hash b64>`. Plaintext passwords
   are never stored or logged. scrypt needs about `128 · r · (N + p + 2)` bytes, which for these parameters is
@@ -713,7 +746,303 @@ agt_<app_snake>/
   an expiry of `session.ttlHours`. Expired sessions are rejected and purged (e.g. whenever a new session is
   created). A backup never contains sessions.
 - **AUTH-9** All `/api/admin/*` routes except `login` require a valid session (`401 unauthorized`
-  otherwise), enforced by one `onRequest` hook in `adminRoutes.ts`, not per route.
+  otherwise), enforced by one `onRequest` hook in `adminRoutes.ts`, not per route. In apps with members, the same
+  hook authenticates member routes (MEM-5).
+
+### 9.4 Member accounts
+
+Member accounts are optional. An app without members skips this section and §9.5. An app with members MUST follow
+all of this section. Members sign in with a **local** account (a username and password the Admin creates), an **AGT**
+account ([§9.5](#95-agt-sign-in)), or either; the app chooses which, and its README says so. The Admin (AUTH-1) is
+never a member, and a member is never the Admin.
+
+- **MEM-1** **Members and roles.** Members live in one table (its name is the app's choice, e.g. `members`) with at
+  least: `id` (UUIDv4, DATA-6), `auth_source` (`local` or `agt_iam`), `username` (local members only), `password_hash`
+  (local members only, AUTH-2), `role`, `is_active`, `created_at` and `updated_at`, plus the AGT columns of IAM-7 when
+  the app has AGT sign-in. Roles are the app's own, an ordered list from least to most powerful (e.g. `Editor`,
+  `Moderator`), defined once in `src/lib/api.ts` with `roleAtLeast(role, minimum)`.
+  - The server authorizes every member route with `roleAtLeast()` and answers `403 forbidden` when the role is too
+    low. Hiding a control in the UI is never access control.
+  - There is no self-registration: the Admin creates local members (MEM-7), and AGT members are created by their
+    first authorized sign-in (IAM-7).
+- **MEM-2** **Security levels** (optional). An app that restricts what members read by AGT security level gives
+  every member a `security_level`, an integer 0–5. A member at level *N* reads content whose level is at most *N*;
+  visitors read at level 0. The levels have these names, translated in every locale (I18N-3):
+
+  | Level | Name |
+  | --- | --- |
+  | 0 | Public |
+  | 1 | Private |
+  | 2 | Restricted |
+  | 3 | Top Secret |
+  | 4 | SLT Restricted |
+  | 5 | SCC Restricted |
+
+  The Admin sets a local member's level (default 0). An AGT member's level comes from AGT IAM at every sign-in
+  (IAM-7), and the Admin cannot change it. A changed level ends the member's other sessions (MEM-7). Apps without
+  security levels never read or store them.
+- **MEM-3** **Local credentials.** A local username matches `^[a-z0-9_.-]{3,64}$` and is unique (`400
+  validation_failed` with field code `duplicate` otherwise). Sign-in trims the entered username and lowercases it,
+  then compares it with the stored one. An app that stores members' email addresses (unique, compared ignoring
+  case) MAY also accept the email address in the username field. Local members' passwords follow AUTH-2 (hashing and the stored-hash check)
+  and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and an AGT member
+  signing in with the local form all get the same `401 invalid_credentials`, and the server verifies against a dummy
+  hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
+- **MEM-4** **Sessions.** Member sessions follow AUTH-8, with their own cookie `agt_<app_snake>_member_session`
+  (same attributes as the Admin cookie) and their own table (`member_sessions`), holding only the SHA-256 of each
+  token, the member's ID and the expiry (`session.ttlHours`; for AGT members also IAM-7). A deactivated member's
+  sessions are refused.
+- **MEM-5** **Separation.** The one `onRequest` hook of AUTH-9 also authenticates members. Each route in the route
+  table declares `auth: 'none' | 'admin' | 'member'`:
+  - `auth: 'admin'` routes read only the Admin cookie, and `auth: 'member'` routes only the member cookie. One never
+    grants the other, and a request carrying both is judged by the route's mode alone.
+  - A member route without a valid member session answers `401 unauthorized`. No bearer token is accepted anywhere.
+  - Handlers read `request.admin` or `request.member` and never inspect cookies.
+- **MEM-6** **Member routes.** Member routes live under `/api/member/` (API-1):
+
+  | Route | Purpose |
+  | --- | --- |
+  | `POST /api/member/login` | `{ username, password }`: signs a local member in; `200` the member, sets the cookie |
+  | `POST /api/member/logout` | Ends the session; `204` |
+  | `GET /api/member/session` | The signed-in member |
+  | `POST /api/member/password` | `{ currentPassword, password }`: a local member changes their own password, which ends their other sessions; `200` the member. Required when the app has local members. An AGT member gets `409 managed_by_iam` |
+
+  A member in a response has at least `{ id, username, role, authSource }` (`authSource` is `local` or `agt_iam`;
+  an AGT member's `username` is their Traveller Name), plus `securityLevel` in apps with security levels (MEM-2).
+  Every non-GET member route, sign-in included, needs `x-agt-request: 1` (SEC-5). The sign-in and password routes
+  are rate limited with `rateLimits.login`, each route with its own counter (SEC-7). A sign-in that only creates a
+  session is not a data write; one that also changes member data (e.g. a last-sign-in time, or IAM-6) is (BAK-8).
+- **MEM-7** **The Members tab.** The admin dashboard has a **Members** tab (UI-8), backed by:
+
+  | Route | Purpose |
+  | --- | --- |
+  | `GET /api/admin/members` | Members, newest first, paginated (API-8: `limit`, `cursor`, and `q` to search usernames) |
+  | `POST /api/admin/members` | `{ username, role, password }` (plus `securityLevel`, MEM-2): creates a local member; `201 { member, notices }` |
+  | `PUT /api/admin/members/{id}` | `{ role, isActive }` (plus `securityLevel`): `200 { member, notices }` |
+  | `POST /api/admin/members/{id}/password` | `{ password }`: sets a local member's password; `200` the member |
+  | `DELETE /api/admin/members/{id}` | Deletes the member and their sessions; `204` |
+
+  Admin responses add `isActive`, `createdAt` and `updatedAt`, and for AGT members `agtTravellerId` and
+  `iamPermission` (IAM-7). An app MAY add fields (e.g. a display name). **Ending access (AUTH-4):** setting a
+  password, deactivating a member, and changing their role or security level delete all of that member's sessions
+  in the same transaction; deleting a member deletes them too. The app decides what happens to content a deleted
+  member created, and its README says so.
+- **MEM-8** **Member UI.** The public UI has a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
+  member is signed in, an account button in the header (UI-7) that shows the username and role and offers **Sign
+  out** and, for local members, **Change password**. Every member string is translated (I18N-3), and every member
+  error code has a string (I18N-6).
+- **MEM-9** **Backups.** The member table is data: it is backed up and restored with the database, password hashes
+  included (the README warns about this, BAK-2). Member sessions are handled exactly like `sessions`: never in a
+  backup (BAK-2) and emptied by every restore (BAK-4 step 6.1), so a restore signs every member out.
+- **MEM-10** **OpenAPI and logs.** Declare a third security scheme,
+  `memberSessionCookie: { type: 'apiKey', in: 'cookie', name: 'agt_<app_snake>_member_session' }`, and use it as
+  API-11's table shows. The audit log records member requests with `actor_type: member` and the username as
+  `actor` (LOG-10), and member 401 and 403 responses like admin ones (LOG-11).
+
+### 9.5 AGT sign-in
+
+AGT sign-in lets members sign in with their AGT account through **AGT IAM**, the AGT community's identity service.
+It is optional and needs member accounts (§9.4). It is **off by default**, and while it is off the app makes no
+outbound request. An app with AGT sign-in MUST follow all of this section. This section is also the contract of the
+one AGT IAM endpoint the apps use: AGT IAM's own documentation is not published, so a change on the IAM side is
+recorded here first.
+
+- **IAM-1** **Configuration.**
+  - `iam.enabled` is a dashboard setting (CFG-6), default `false`.
+  - `iam.baseUrl`, `iam.appId`, `iam.timeoutSeconds`, `iam.defaultRole` and `iam.roleMap` are set only in
+    `config.yaml` (CFG-5), because they decide where credentials go and what they grant.
+  - The App ID's API key is the secret `AGT_<APP>_IAM_API_KEY` in `.env` (CFG-2, SEC-8), never a config key.
+  - The IAM prompts' variable names (`AGT_IAM_API_URL`, `AGT_IAM_APP_ID`, `AGT_IAM_API_KEY`, `AGT_IAM_BASE_URL`,
+    `AGT_APP_ID`, `AGT_APP_API_KEY`, `APP_SESSION_SECRET`) are never used.
+
+  AGT sign-in is **available** while `iam.enabled` is on and `iam.baseUrl`, `iam.appId` and the API key are all set.
+  - While it is on but something is missing, the server logs one `warn` at startup (source `config`) naming each
+    missing item (`iam.baseUrl`, `iam.appId`, `AGT_<APP>_IAM_API_KEY`), never a value.
+  - The Admin's API returns AGT sign-in's status, `{ enabled, available, missing }`, where `missing` lists
+    `baseUrl`, `appId` or `apiKey`. It goes in one of two places:
+    - as an `iam` field of the `GET` and `PUT /api/admin/settings` responses, when those are an object;
+    - from `GET /api/admin/iam` (an admin read, API-11), when adding a field to those responses would change their
+      shape, for example because they are a plain array (a breaking change, VER-3).
+  - `GET /api/settings/public` returns `iam: { signIn }`, which is true while AGT sign-in is available (CFG-10).
+  - The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
+    the names above.
+- **IAM-2** **The IAM client.** `server/iam.ts` exports `IamClient`. It is the only code in the app that makes an
+  outbound request (the SEC-14 exception), built from the `AppContext` so tests can point it at a fake AGT IAM
+  (IAM-11).
+  - It uses Node's built-in `fetch`, so there is no new dependency (STACK-1).
+  - `iam.baseUrl` MUST be `https://`. `http://` is accepted only for a loopback host (`localhost`, `127.0.0.0/8`,
+    `::1`), for tests. A URL with credentials, a query or a fragment is refused at startup (CFG-3).
+  - Every request uses `redirect: 'error'` and `AbortSignal.timeout(iam.timeoutSeconds * 1000)`, reads at most
+    64 KiB of the answer, and is never retried.
+- **IAM-3** **The request.** One request per sign-in attempt:
+
+  ```http
+  POST <iam.baseUrl>/api/v1/auth/verify
+  content-type: application/json
+  accept: application/json
+  x-api-key: <AGT_<APP>_IAM_API_KEY>
+
+  { "identifier": "<Traveller Name>", "password": "<password>", "appId": "<iam.appId>" }
+  ```
+
+  - The key goes in `x-api-key`, never in `Authorization` (AGT IAM accepts both; the apps use one).
+  - `identifier` and `password` are the traveller's input, unchanged and untrimmed (IAM-6).
+  - `appId` is always `iam.appId`, never a value from the request.
+  - AGT IAM compares the Traveller Name ignoring case and refuses email addresses.
+- **IAM-4** **The `200` answer.** The app reads only these fields and ignores everything else:
+
+  | Field | Rule |
+  | --- | --- |
+  | `authenticated`, `verified` | Both MUST be `true`; anything else is a refused sign-in (`401 invalid_credentials`) |
+  | `traveller.agtTravellerId` | Required, a string of 1–200 characters: the member's key |
+  | `traveller.travellerName` | Required, trimmed, then cut to 42 code points; not empty |
+  | `traveller.securityLevel` | Only in apps with security levels (MEM-2): the string `"0"` to `"5"` (an integer 0–5 is accepted too); anything else refuses the sign-in |
+  | `applicationAuthorization.isAuthorized` | MUST be `true` |
+  | `applicationAuthorization.permissionAssigned` | The tier, trimmed: `NOACCESS` (in any case) or an empty tier is refused; any other tier is mapped by IAM-7 |
+  | `applicationAuthorization.requestedAppId` | When present, MUST equal `iam.appId` |
+  | `metadata.expiresIn` | Read the leading integer and its unit (`s`, `m`, `h` or `d`; none means seconds), so `"86400s (24h)"` is 86400 seconds. A number is seconds. A value that cannot be read is ignored |
+
+  Ignored: `token`, `traveller.agtStatus`, every other `traveller` field, `applicationAuthorization.accessNotes`,
+  the duplicate `metadata.expiresin`, `metadata.issuer`, `metadata.timestamp` and `censusSession`. Register AGT
+  apps in AGT IAM **without** the `census:update` capability, so IAM sends no `censusSession`. If one arrives
+  anyway, the app MUST NOT store, log or return it or its `censusToken`. An answer from the AGT IAM sandbox, with
+  personal values replaced:
+
+  ```json
+  {
+    "authenticated": true,
+    "verified": true,
+    "token": "<IAM token>",
+    "traveller": {
+      "travellerName": "ExampleTraveller",
+      "agtTravellerId": "00000000-A0B0-0000",
+      "agtStatus": "Active",
+      "securityLevel": "4",
+      "community": "Alliance of Galactic Travellers",
+      "primaryNMSPlatform": "PC - Steam",
+      "friendCode": "XXXX-XXXX-XXXXX",
+      "primaryDiscordHandle": "",
+      "surveyorTag": "Example01",
+      "earliestRecordedContactDate": "15-Feb-2022",
+      "censusRegistration": "Yes",
+      "censusDate": ""
+    },
+    "applicationAuthorization": {
+      "requestedAppId": "app02",
+      "permissionAssigned": "SUBADMIN1",
+      "isAuthorized": true,
+      "accessNotes": "Granted permission tier: SUBADMIN1"
+    },
+    "metadata": {
+      "issuer": "AGT-IAM",
+      "expiresIn": "86400s (24h)",
+      "expiresin": "86400s (24h)",
+      "timestamp": "2026-12-01T12:00:56.073Z"
+    }
+  }
+  ```
+
+- **IAM-5** **Error answers.** From any other answer the app reads only the `error` field, and only when it is an
+  upper-case code (`^[A-Z][A-Z0-9_]{0,63}$`). It MUST NOT log or return `message`, `travellerFound` (which confirms
+  that an account exists) or anything else in the body. An answer from the AGT IAM sandbox, with personal values
+  replaced:
+
+  ```json
+  {
+    "authenticated": false,
+    "error": "ERR_INVALID_CREDENTIALS",
+    "message": "Invalid password or security token for Traveller record.",
+    "travellerFound": "ExampleTraveller",
+    "timestamp": "2026-12-01T12:05:44.883Z"
+  }
+  ```
+
+  Each AGT IAM answer maps to one response (API-6):
+
+  | AGT IAM answer | Response |
+  | --- | --- |
+  | `401 ERR_IDENTITY_NOT_FOUND` or `ERR_INVALID_CREDENTIALS`, a `401` without a code, or a `200` whose `authenticated` or `verified` is not `true` | `401 invalid_credentials`, the same as a wrong local password |
+  | `200` with `isAuthorized` not `true`, or the tier `NOACCESS` or empty | `403 app_access_denied` |
+  | `400 MISSING_CREDENTIALS`, or another `400` | `400 validation_failed` |
+  | `400 INVALID_IDENTIFIER_FORMAT` (an email address) | `400 validation_failed` with the field error `{ field: 'travellerName', code: 'email_not_allowed' }` |
+  | `400 MISSING_APP_ID`, `401 UNAUTHORIZED_APP`, `INACTIVE_APP` or `INVALID_API_KEY`, or any `403` (`FORBIDDEN_SCOPE`) | `503 iam_unavailable`, with a server-log `error` (source `auth`) naming the status and IAM's code only |
+  | `429` (`RATE_LIMIT_EXCEEDED`) | `429 rate_limited`, with IAM's `Retry-After` in seconds (1–3600), or 60 when it sends none or a date |
+  | Any other status, an answer over 64 KiB or not JSON, a `200` missing a required field or with an invalid `securityLevel`, a different `requestedAppId`, or a network error | `502 iam_bad_gateway`, with a server-log `error` (source `auth`) |
+  | No answer within `iam.timeoutSeconds` | `504 iam_timeout`, with a server-log `error` (source `auth`) |
+
+  Only IAM decides what counts as an email address: neither the browser nor the server checks before calling IAM.
+- **IAM-6** **The sign-in route.** `POST /api/member/iam/login` with `{ travellerName, password }`: `auth: 'none'`,
+  `x-agt-request: 1` (SEC-5), its own counter on `rateLimits.login` (SEC-7), `writesData: true` (BAK-8).
+  - **Input:** each value is 1–42 code points. Any character is accepted except control characters (`\p{Cc}`),
+    so CR and LF are refused; quotes, commas, `+` and `\` are accepted. The values are sent to IAM unchanged and
+    are never trimmed. The browser checks the same rules with the shared validator (FE-6).
+  - **Order:**
+    1. `403 iam_disabled` while `iam.enabled` is off; `503 iam_unavailable` while it is on but not available
+       (IAM-1).
+    2. Call AGT IAM **before the data write and outside the write lock**, so a slow IAM never holds a backup or a
+       restore (BAK-8, BAK-12). How the app arranges this is its choice.
+    3. Inside the data write: find or create the member (IAM-7). Refuse a deactivated member with
+       `401 invalid_credentials` and change nothing.
+    4. Create the session and answer `200` with the member (MEM-6).
+  - **Audit:** the audit entry's `details` say "AGT sign-in" and nothing more (LOG-14).
+- **IAM-7** **AGT members.** An AGT member has `auth_source = 'agt_iam'`, no username and no password hash, and
+  these columns: `iam_traveller_id` (unique, `traveller.agtTravellerId`), `iam_traveller_name`, `iam_permission`
+  (the last tier) and `iam_synced_at`.
+  - **Created** by their first authorized sign-in, and found by traveller ID at every later one, which refreshes
+    the name. A member the Admin deleted is created again at their next sign-in.
+  - **Role:** set again at every sign-in. `iam.roleMap` maps a tier to one of the app's roles, matched exactly as
+    IAM sends it (after trimming), case included. A tier the map does not list gets `iam.defaultRole`, which
+    defaults to the app's least powerful role.
+    - The tiers AGT IAM admins can assign are `NOACCESS`, `READ`, `WRITE`, `SUBADMIN1`, `SUBADMIN2` and `ADMIN`.
+    - `config.example.yaml` shows a `roleMap` that uses these tier names, e.g.
+      `{ WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }`.
+    - An `ADMIN` tier never makes anyone the installation Admin (AUTH-1).
+  - **Security level:** in apps with security levels, set again at every sign-in from `traveller.securityLevel`
+    (MEM-2).
+  - A changed role or level deletes the member's other sessions (AUTH-4).
+  - **Session:** it ends at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). There is no
+    automatic re-sign-in: when a session ends, the traveller signs in again.
+  - **What is stored:** only these columns, the role and the security level. Any other traveller field needs a
+    stated purpose in the app's README and `AGENTS.md` (LOG-23), and no traveller field is ever logged.
+- **IAM-8** **The Admin and AGT members.**
+  - IAM owns an AGT member's name, role, security level and password. The Admin can only activate, deactivate or
+    delete them. A change to anything else, or setting a password, answers `409 managed_by_iam`.
+  - Turning `iam.enabled` off in the dashboard deletes every AGT member's sessions in the same write. While AGT
+    sign-in is not available, for whatever reason, AGT members' sessions are refused. Their accounts and content
+    stay, and they can sign in again once it is back.
+- **IAM-9** **Secrets.** The traveller's password, AGT IAM's `token`, the API key and any `censusSession` are never
+  stored, cached, logged or returned: not in the database, not in a cookie (encrypted or not), not in
+  `localStorage`, not in the client state. The password goes only to AGT IAM, once per attempt.
+- **IAM-10** **UI.**
+  - **Sign-in page:** while AGT sign-in is available and the app also has local members, a labelled radio group
+    (**Local account**, the default, and **AGT account**) sits above one form. For an AGT account the fields are
+    **Traveller Name** and **Password**, each with `maxLength` 42. With only one kind of account there is no choice
+    to show. While AGT sign-in is unavailable, the page shows only the local form, or, in an app with only AGT
+    accounts, a translated notice that sign-in is unavailable.
+  - **Account:** an AGT member's account menu says that their password is changed with their AGT account, and
+    shows no password form.
+  - **Members tab:** AGT members are marked, with their traveller ID and tier, and offer only activation,
+    deactivation and deletion.
+  - **Translations:** every error of IAM-5 has a string in every locale (I18N-6); `app_access_denied` says that the
+    AGT account is not authorized for this app.
+- **IAM-11** **Tests.** Tests never call a real AGT IAM. They start a **fake AGT IAM**, a small HTTP server on a
+  loopback port that answers like the IAM-4 and IAM-5 examples, and point `iam.baseUrl` at it.
+  - The server tests cover: the request sent (IAM-3); every row of IAM-5's table; the timeout, a redirect and an
+    oversized answer; the role map with its default; refused tiers; `expiresIn`; that nothing secret or personal
+    reaches the logs (IAM-9); and that IAM is called outside the write lock (a backup completes while the fake IAM
+    holds its answer).
+  - The browser tests (TEST-6) start the fake IAM as a second `webServer`. They cover: the sign-in page with and
+    without AGT sign-in, an AGT sign-in, a refused tier, the Admin's view of an AGT member, and switching
+    `iam.enabled` off.
+- **IAM-12** **README.** An **AGT sign-in** section covers:
+  - how to set it up: register an App ID in AGT IAM without `census:update`, assign tiers, set the `iam.*` keys and
+    `AGT_<APP>_IAM_API_KEY`, then turn it on;
+  - the role map;
+  - what is sent to AGT IAM and when, and what is stored;
+  - what turning it off does.
+
+  The self-hosting guarantees (DOC-1) say that the server makes no outbound request, **except** to AGT IAM while
+  AGT sign-in is on.
 
 ## 10. Security baseline
 
@@ -749,15 +1078,16 @@ agt_<app_snake>/
 
 ### 10.3 CSRF and CORS
 
-- **SEC-5** Every state-changing request to `/api/setup`, `/api/admin/*` (including login and logout) MUST
-  carry `x-agt-request: 1`, otherwise `403 csrf`. Combined with `SameSite=Strict` cookies and no CORS, this
+- **SEC-5** Every state-changing request to `/api/setup`, `/api/admin/*` and `/api/member/*` (including login and
+  logout) MUST carry `x-agt-request: 1`, otherwise `403 csrf`. Combined with `SameSite=Strict` cookies and no CORS, this
   blocks cross-site requests. The browser client adds the header automatically for non-GET requests.
 - **SEC-6** Never register `@fastify/cors` or send `Access-Control-Allow-*` headers.
 
 ### 10.4 Rate limits
 
 - **SEC-7** Register `@fastify/rate-limit` with `global: false` and apply per-route limits, configurable in
-  `config.yaml`: login and password change (10 / 15 min), setup (10 / 15 min), admin uploads (120 / 15 min),
+  `config.yaml`: login and password change (10 / 15 min; member sign-in, AGT sign-in and the member password
+  change each count separately with the same limits, MEM-6), setup (10 / 15 min), admin uploads (120 / 15 min),
   every anonymous write (default 5 / 60 min, dashboard-editable), captcha challenges (60 / min). Rate-limit
   responses use the error body with `429 rate_limited`. Limits are counted per client address: keep the plugin's
   default key, `request.ip`, which honours `server.trustProxy` (SEC-4). Behind a proxy, a missing or wrong
@@ -769,7 +1099,7 @@ agt_<app_snake>/
 
   | Location | Holds | In backups |
   | --- | --- | --- |
-  | `.env` | Operator-supplied secrets: `AGT_<APP>_SETUP_PASSWORD`, `AGT_<APP>_DB_PASSWORD`, other `AGT_<APP>_<NAME>` secrets (CFG-2) | No (BAK-2) |
+  | `.env` | Operator-supplied secrets: `AGT_<APP>_SETUP_PASSWORD`, `AGT_<APP>_DB_PASSWORD`, `AGT_<APP>_IAM_API_KEY` (IAM-1), other `AGT_<APP>_<NAME>` secrets (CFG-2) | No (BAK-2) |
   | `app_secrets` table (main database) | Generated secrets that belong to the data, e.g. the ALTCHA HMAC key (ALT-2), created at startup, never by a request (BAK-8) | Yes, as part of the database |
   | `log_meta` table (log store) | The IP-hash key only (LOG-12) | No (LOG-17) |
 
@@ -802,7 +1132,9 @@ agt_<app_snake>/
 ### 10.7 No outbound traffic
 
 - **SEC-14** The server MUST NOT make outbound network requests (no `fetch`, webhooks, update checks,
-  telemetry, avatar/image proxying, remote fonts). The client loads only same-origin files, except external
+  telemetry, avatar/image proxying, remote fonts). The one exception is AGT sign-in: while it is available
+  (IAM-1), `IamClient` sends one request to AGT IAM per sign-in attempt, under the rules of IAM-2 and IAM-3, and
+  nothing else. The client loads only same-origin files, except external
   images that authors put in Markdown where the app allows it (README must say that visitors' browsers load
   those directly).
 
@@ -848,8 +1180,9 @@ agt_<app_snake>/
 
   ```text
   manifest.json        # see below
-  database.sqlite      # SQLite apps: online-backup snapshot, sessions deleted, VACUUMed, journal_mode DELETE
+  database.sqlite      # SQLite apps: online-backup snapshot, sessions (and member_sessions, MEM-9) deleted, VACUUMed, journal_mode DELETE
   database.dump        # Postgres apps: pg_dump --format=custom --schema=public --no-owner --no-privileges --exclude-table-data=sessions
+                       #   (and --exclude-table-data=member_sessions in apps with members, MEM-9)
   uploads/<uuid>.<ext> # every stored upload
   config.yaml          # the current file, byte for byte, if one exists
   ```
@@ -1165,8 +1498,8 @@ agt_<app_snake>/
      database references exists in `uploads/`.
   6. Finish, in this order:
      1. **Commit** (part of the restore): in one database transaction on the restored data, delete the dashboard
-        settings whose keys `config.yaml` now locks (CFG-7) and every row of `sessions` (a backup has none, so this
-        only makes sure). If this transaction fails, the restore has failed: roll back (BAK-10).
+        settings whose keys `config.yaml` now locks (CFG-7) and every row of `sessions` and, in apps with members,
+        `member_sessions` (a backup has none, so this only makes sure). If this transaction fails, the restore has failed: roll back (BAK-10).
      2. **Clean up** (warnings only): delete the paths set aside in step 4. The restored data is live and checked by
         now, so a failure here does not roll back: the restore still succeeds, its report lists each path left
         behind as a warning, and a server log `warn` (source `backup`) names them. The operator deletes them by hand
@@ -1297,8 +1630,8 @@ records the outcome, the server log entry records the error. The two share the r
   | Field | Content |
   | --- | --- |
   | `id`, `at`, `last_at`, `count` | ID; first and last time; number of identical events (`count` is 1 unless coalesced, LOG-11) |
-  | `actor_type` | `admin` (valid session) or `anonymous` |
-  | `actor` | Admin: the username. Anonymous: an identifier the feature already collects (e.g. the submitter's AGT username), else null |
+  | `actor_type` | `admin` (valid session), `member` (valid member session, MEM-10) or `anonymous` |
+  | `actor` | Admin and member: the username (an AGT member's Traveller Name). Anonymous: an identifier the feature already collects (e.g. the submitter's AGT username), else null |
   | `ip_hash` | Pseudonymous client address (LOG-12). Never the raw IP |
   | `client` | `web` when the request came from the app's own UI (LOG-13), otherwise `api` |
   | `action` | The route's OpenAPI `operationId` (e.g. `createAdminEvent`, `login`, `submitEvent`) |
@@ -1313,7 +1646,7 @@ records the outcome, the server log entry records the error. The two share the r
   - every request to a non-GET `/api/` route, whatever the client and whatever the outcome; this includes
     successful and failed setup, login and logout, anonymous submissions, and every admin change;
   - GET routes marked `config: { audit: true }`: sensitive reads such as backup downloads and log exports;
-  - every 401 or 403 response from an `/api/admin/` route, and every 429 response from any route, including GET
+  - every 401 or 403 response from an `/api/admin/` or `/api/member/` route, and every 429 response from any route, including GET
     routes that are otherwise not audited.
 
   Ordinary reads (lists, details, health, the OpenAPI document) and unknown routes are not audited. Handlers add
@@ -1397,7 +1730,8 @@ records the outcome, the server log entry records the error. The two share the r
 ### 13.7 Privacy
 
 - **LOG-23** The README documents what both logs contain: the audit log holds pseudonymous IP hashes, admin
-  usernames and identifiers that anonymous features collect, for `logs.auditRetentionDays`. Public forms that write
+  usernames, member usernames (an AGT member's Traveller Name) and identifiers that anonymous features collect, for
+  `logs.auditRetentionDays`. Apps with AGT sign-in also list what they store about AGT members (IAM-7). Public forms that write
   to the audit log SHOULD say, in one translated sentence, that submissions are logged with a pseudonymous network
   identifier for abuse prevention.
 
@@ -1516,7 +1850,7 @@ All AGT apps MUST look like one family.
   (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Copy brand assets from the spec
   repository's `assets/` (UI-15); never hotlink them.
 - **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, and the base stylesheet (UI-16), come from
-  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v6.0.1/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
+  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.0.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
   Copy them unmodified, under the same file names, and check each file against the SHA-256 in `assets/README.md`.
   The fonts' licences make the next two points conditions of redistribution, so they are requirements:
   - **Licence files.** Apps MUST ship, unmodified, `public/fonts/NMSFuturaProBook-OFL.txt` (OFL 1.1 requires the
@@ -1542,12 +1876,13 @@ All AGT apps MUST look like one family.
 - **UI-7** Public layout: a `site-header` with the brand lockup (logo, "Alliance of Galactic Travellers"
   brand name, product name) and a row of round icon buttons on the right (each with `aria-label` and
   `title`), then `<main id="main-content">`, then a `site-footer`. Include a support link to
-  `site.supportUrl`, and a user settings button ([I18N-4](#17-internationalization)).
+  `site.supportUrl`, and a user settings button ([I18N-4](#17-internationalization)). Apps with members add the
+  account button of MEM-8.
 - **UI-8** Admin layout: `admin-shell` → `admin-header` (title, signed-in username, "View site" link, Sign
   out) → `admin-main` (max width 80 rem) → `admin-tabs` (a `role="tablist"` row of `.button`s;
   `aria-selected="true"` gets `--agt-red` border and a translucent red background; counts in `.admin-badge`)
   → one `admin-panel` per tab (`--surface`, `--line` border, `--radius`). Standard tabs, in order:
-  resource tabs, **Moderation queue** (if anonymous writes), **Settings**, **Server log**, **Audit log**
+  resource tabs, **Moderation queue** (if anonymous writes), **Members** (if members, MEM-7), **Settings**, **Server log**, **Audit log**
   ([§13.6](#136-admin-dashboard)), **Backup & restore**, **Account** (change password). Import/migration tabs, if
   any, go before Backup & restore.
 
@@ -1806,6 +2141,10 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
 
   # Postgres apps only: password of the agt_<app_snake> database role.
   # AGT_<APP>_DB_PASSWORD=
+
+  # Apps with AGT sign-in only: the API key AGT IAM gave this installation's App ID
+  # (README, AGT sign-in). Leave it out while AGT sign-in is off.
+  # AGT_<APP>_IAM_API_KEY=
   ```
 
 - **DEP-5** Upgrades (VER-13): read the CHANGELOG upgrade notes and download a backup, then
@@ -1952,6 +2291,11 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
     backup whose admin hash fails the check is rejected by the preview;
   - login, logout, session expiry, password change ends other sessions;
   - every admin route rejects requests without a session (401) and mutations without CSRF (403);
+  - members (if any, §9.4): every member route rejects requests without a member session (401) and mutations
+    without CSRF (403); the member cookie is refused on admin routes and the Admin cookie on member routes; roles
+    are enforced on the server (403); member sign-in, the dummy-hash path and the rate limit; every MEM-7 change
+    that ends access deletes the member's sessions; a backup has no member sessions and a restore empties them;
+  - AGT sign-in (if any): the tests of IAM-11;
   - config: unknown key and invalid value rejected; precedence; `409 defined_in_config`;
   - OpenAPI completeness (API-13);
   - security headers and CSP present on HTML and API responses;
@@ -2130,8 +2474,8 @@ Backups under concurrent writes and failures during a restore are covered by ser
 - **DOC-1** `README.md` MUST start with the title, the AI disclosure line, verbatim
   (`> **AI Disclosure:** This software was created using generative AI.`), with nothing added that claims human review
   or any other verification,
-  a one-paragraph description and the self-hosting guarantees (no cloud, no CDNs, no outbound requests,
-  where data lives). Then these sections, in order:
+  a one-paragraph description and the self-hosting guarantees (no cloud, no CDNs, no outbound requests except AGT
+  sign-in while it is on (IAM-12), where data lives). Then these sections, in order:
   1. **Contents**
   2. **Installation**: *Docker Compose* (§18.1) and *Local installation (Ubuntu/Debian)* (§18.2), both checking
      out a release tag, *TLS and reverse proxies*, *Upgrading* (read the upgrade notes in `CHANGELOG.md`, back up,
@@ -2140,7 +2484,8 @@ Backups under concurrent writes and failures during a restore are covered by ser
   4. **Configuration reference**: sources, precedence, table of config-file-only keys, table of
      dashboard-editable keys (key, default, description)
   5. **Admin dashboard**: one bullet per tab
-  6. App-specific sections (features, imports)
+  6. App-specific sections (features, imports), and **Members** (MEM-1) and **AGT sign-in** (IAM-12) when the app
+     has them
   7. **Backup & restore**, including restoring `config.yaml` by hand, and that logs are not in backups
   8. **Logs**: what the server log and the audit log contain, retention settings, export, and the privacy note
      of LOG-23
@@ -2308,8 +2653,14 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] `config.yaml` validated, read-only, documented; `.env` holds only secrets; env vars limited to CFG-2.
 - [ ] Settings tab with config-file-wins precedence enforced on the server (CFG-6..9).
 - [ ] Single admin; first-run setup with `AGT_<APP>_SETUP_PASSWORD`; operator told to remove it (AUTH-6).
+- [ ] Members (if any): their own cookie and session table, never accepted on admin routes; roles enforced on the
+      server; local usernames and passwords per MEM-3; Members tab; sessions ended on every loss of access; never
+      in backups (§9.4).
+- [ ] AGT sign-in (if any): off by default; one `IamClient`; the IAM-3 request and IAM-5 mapping; password, token
+      and API key never stored or logged; tested against a fake AGT IAM (§9.5).
 - [ ] Sessions, CSRF header, no CORS, rate limits, CSP and headers (SEC-1..7).
-- [ ] Uploads checked by magic bytes, no SVG; ZIPs read safely; Markdown rendered safely; no outbound requests.
+- [ ] Uploads checked by magic bytes, no SVG; ZIPs read safely; Markdown rendered safely; no outbound requests
+      except AGT sign-in (SEC-14).
 - [ ] ALTCHA + rate limit + moderation on every anonymous write (§11), or no anonymous writes.
 - [ ] Backup & restore with the BAK-2 manifest, preview re-run on restore, operation lock with draining (shared through `control.operation` for Postgres) and `503 maintenance`, consistent snapshot, pre-restore backup, atomic swap with health check and rollback, never writes `config.yaml` (§12).
 - [ ] Server log and audit log in a separate log store, shown in the admin dashboard with filters, export and the

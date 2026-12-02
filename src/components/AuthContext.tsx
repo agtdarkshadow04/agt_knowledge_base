@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { createAgtSession, createLocalSession, deleteLocalSession, getLocalSession } from '../lib/memberApi';
+import { changeMemberPassword, createAgtSession, createLocalSession, deleteLocalSession, getLocalSession } from '../lib/memberApi';
 import type { SessionUser } from '../lib/api';
 
 /**
@@ -14,6 +14,8 @@ interface AuthContextValue {
   /** Signs in with an AGT account through AGT IAM. */
   signInWithAgt(travellerName: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** A local member changes their own password; the renewed session replaces this one (spec MEM-6). */
+  changePassword(input: { currentPassword: string; password: string; passwordConfirmation?: string }): Promise<void>;
   refresh(): Promise<void>;
 }
 
@@ -53,9 +55,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const changePassword = useCallback(async (input: { currentPassword: string; password: string; passwordConfirmation?: string }) => {
+    setUser(await changeMemberPassword(input));
+  }, []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, signIn, signInWithAgt, signOut, refresh }),
-    [loading, refresh, signIn, signInWithAgt, signOut, user],
+    () => ({ user, loading, signIn, signInWithAgt, signOut, changePassword, refresh }),
+    [changePassword, loading, refresh, signIn, signInWithAgt, signOut, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

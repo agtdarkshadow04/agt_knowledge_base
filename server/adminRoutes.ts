@@ -1,4 +1,4 @@
-import { MemberRepository } from './repository/members.js';
+import { MemberRepository, duplicateField } from './repository/members.js';
 import { json, noContent, parseBody, pathId } from './api-response.js';
 import { ArticleService } from './article-service.js';
 import { requireAdminSession } from './auth.js';
@@ -19,6 +19,8 @@ import {
   parseAdminIamUserUpdate,
   parseAdminUserUpdate,
   parseListQuery,
+  parseMemberListQuery,
+  parseMemberUpdate,
   parseAuditLogQuery,
   parseExportFormat,
   parseServerLogQuery,
@@ -80,6 +82,7 @@ export function authenticationHook(options: AuthenticationHookOptions) {
  */
 
 const userId = (request: ApiRequest) => pathId(request, 'userId', 'user', 'INVALID_USER_ID');
+const memberId = (request: ApiRequest) => pathId(request, 'id', 'user', 'INVALID_USER_ID');
 
 function restoreAction(request: ApiRequest) {
   const action = request.upload?.action;
@@ -122,6 +125,39 @@ export function createAdminRequestHandler(
   return async function handleAdminRequest(request: ApiRequest): Promise<ApiResponse> {
     requireAdminSession(request);
     switch (request.routeKey) {
+      // The Members tab (spec MEM-7).
+      case 'GET /api/admin/members':
+        return json(200, await members.listMembers(parseMemberListQuery(request.query)));
+      case 'POST /api/admin/members': {
+        const member = await members.createUser(parseAdminUserCreate(parseBody(request))).catch(duplicateField);
+        return json(201, { member, notices: [] });
+      }
+      case 'PUT /api/admin/members/{id}': {
+        const id = memberId(request);
+        const input = parseMemberUpdate(parseBody(request));
+        const current = await members.getUser(id);
+        // A left-out field keeps its value; an empty email removes the address.
+        const email = input.email === undefined ? current.email : input.email || undefined;
+        const replacement = {
+          username: input.username ?? current.username,
+          displayName: input.displayName ?? current.displayName,
+          email,
+          role: input.role,
+          securityLevel: input.securityLevel,
+          isActive: input.isActive,
+        };
+        // AGT IAM owns an AGT member's name, role and security level; only isActive can change (IAM-8).
+        const member = current.authSource === 'agt_iam'
+          ? await members.updateIamUser(id, replacement)
+          : await members.updateUser(id, replacement).catch(duplicateField);
+        return json(200, { member, notices: [] });
+      }
+      case 'POST /api/admin/members/{id}/password':
+        return json(200, await members.setPassword(memberId(request), parseAdminPasswordWrite(parseBody(request)).password));
+      case 'DELETE /api/admin/members/{id}':
+        await members.deleteUser(memberId(request));
+        return noContent();
+      // The deprecated 2.x paths (VER-10), with their own responses.
       case 'GET /api/admin/users':
         return json(200, await members.listUsers(parseUserListQuery(request.query)));
       case 'POST /api/admin/users':

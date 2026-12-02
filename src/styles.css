@@ -27,6 +27,10 @@ img { max-width: 100%; }
 .identity-badge { display: inline-flex; max-width: 13rem; align-items: center; gap: 0.35rem; overflow: hidden; padding: 0.38rem 0.65rem; border: 1px solid #74706b; border-radius: 0.45rem; color: #d7d2cb; background: rgba(116, 112, 107, 0.1); font-family: ui-monospace, monospace; font-size: 0.66rem; letter-spacing: 0.06em; text-overflow: ellipsis; white-space: nowrap; }
 .identity-badge.moderator, .identity-badge.admin { border-color: var(--agt-orange); color: var(--agt-orange); background: rgba(255, 180, 81, 0.08); }
 .identity-badge svg { width: 0.8rem; }
+/* MEM-8: the badge is the account button; .account-icon-button replaces it on narrow screens. */
+button.identity-badge { cursor: pointer; }
+button.identity-badge:hover { border-color: var(--agt-orange); }
+.account-icon-button { display: none; }
 .main-content { flex: 1; }
 .page { width: min(100%, 92rem); margin-inline: auto; padding: clamp(2.5rem, 7vw, 6rem) clamp(1rem, 4vw, 3rem); }
 .hero { margin-bottom: 2rem; }
@@ -206,9 +210,11 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .auth-card { width: min(100%, 30rem); min-width: 0; overflow-wrap: break-word; hyphens: auto; padding: clamp(1.5rem, 5vw, 3rem); border: 1px solid var(--line); border-radius: 1rem; background: #121212; box-shadow: 0 2rem 5rem rgba(0, 0, 0, 0.45); }
 .auth-card h1 { font-size: 2.6rem; }
 .auth-card > p:not(.eyebrow), .auth-method-panel > p { color: #aaa39a; line-height: 1.6; }
-/* The sign-in methods (local account, AGT account) while AGT sign-in is on. */
-.auth-methods { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
-.auth-methods .button[aria-selected='true'] { color: #fff; border-color: var(--agt-red); background: rgba(255, 5, 0, 0.16); }
+/* The sign-in methods (local account, AGT account) while AGT sign-in is on: a radio group (spec IAM-10). */
+.auth-methods { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1rem 0 0; padding: 0; border: 0; min-width: 0; }
+.auth-methods legend { width: 100%; margin-bottom: 0.5rem; padding: 0; color: #d8d1c7; font-weight: 700; }
+.auth-method { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
+.auth-method input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--agt-red); }
 .auth-icon { width: 2rem; color: var(--agt-orange); }
 .stack-form { display: grid; gap: 1rem; margin-top: 1.5rem; }
 .editor-header { margin-bottom: 1.5rem; padding-bottom: 1.4rem; border-bottom: 1px solid var(--line); }
@@ -384,11 +390,12 @@ a.button:not(.button-icon) { display: inline-block; }
 .tag-color-swatch { width: 2.75rem; height: 2.75rem; flex: 0 0 auto; margin-top: 1.3rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
 .tag-management-panel { display: grid; gap: 1.5rem; }
 
-/* UI-12: the header fits from 300 px; the identity moves into the settings dialog on narrow screens. */
+/* UI-12: the header fits from 300 px; on narrow screens the account button is an icon. */
 .header-inner { flex-wrap: wrap; }
 .header-actions { flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 760px) {
   .header-actions .identity-badge { display: none; }
+  .header-actions .account-icon-button { display: inline-flex; }
 }
 @media (max-width: 520px) {
   .header-inner { justify-content: center; }

@@ -13,6 +13,7 @@ const serverRoutes = [
   'POST /api/member/iam/login',
   'POST /api/member/logout',
   'GET /api/member/session',
+  'POST /api/member/password',
   'GET /api/setup/status',
   'POST /api/setup',
   'POST /api/admin/login',
@@ -143,11 +144,13 @@ describe('route table', () => {
     }
   });
 
-  it('rate-limits member sign-in, AGT sign-in, Admin sign-in, setup, Admin password changes and backup uploads', () => {
+  it('rate-limits member sign-in, AGT sign-in, member password changes, Admin sign-in, setup, Admin password changes and backup uploads', () => {
     const rateLimit = (key: string) => apiRoutes.find((entry) => entry.routeKey === key)?.rateLimit;
     assert.equal(rateLimit('POST /api/member/login'), 'login');
     // AGT sign-in has its own counter (SEC-7), with the rateLimits.login limits.
     assert.equal(rateLimit('POST /api/member/iam/login'), 'iamLogin');
+    // So has a member's own password change (spec MEM-6).
+    assert.equal(rateLimit('POST /api/member/password'), 'memberPassword');
     assert.equal(rateLimit('POST /api/admin/login'), 'adminLogin');
     assert.equal(rateLimit('POST /api/setup'), 'setup');
     assert.equal(rateLimit('POST /api/admin/password'), 'adminPassword');
@@ -166,6 +169,7 @@ describe('route table', () => {
       'POST /api/admin/setup',
       'POST /api/member/iam/login',
       'POST /api/member/login',
+      'POST /api/member/password',
       'POST /api/setup',
       'PUT /api/admin/auth/password',
     ]);

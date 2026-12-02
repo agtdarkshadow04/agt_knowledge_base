@@ -58,15 +58,15 @@ function verified(overrides: { authorization?: Record<string, unknown>; travelle
     verified: true,
     token: 'iam-jwt-token',
     traveller: { travellerName: 'Atlas Walker', agtTravellerId: 'AGT-0042', agtStatus: 'Active', securityLevel: '2', ...overrides.traveller },
-    applicationAuthorization: { requestedAppId: 'app01', permissionAssigned: 'Moderator', isAuthorized: true, accessNotes: '', ...overrides.authorization },
-    metadata: { issuer: 'AGT-IAM', expiresIn: overrides.expiresIn ?? '24h', timestamp: '2026-11-17T12:00:00.000Z' },
+    applicationAuthorization: { requestedAppId: 'app01', permissionAssigned: 'SUBADMIN1', isAuthorized: true, accessNotes: '', ...overrides.authorization },
+    metadata: { issuer: 'AGT-IAM', expiresIn: overrides.expiresIn ?? '86400s (24h)', timestamp: '2026-11-17T12:00:00.000Z' },
   };
 }
 
 const log = { error: mock.fn((_message: string) => undefined), warn: mock.fn((_message: string) => undefined) };
 
 function client(extraConfig = '', key: string | null = apiKey) {
-  const config = parseConfig(`iam:\n  enabled: true\n  baseUrl: ${baseUrl}/iam\n  appId: app01\n  timeoutSeconds: 1\n  roleMap:\n    Moderator: Moderator\n${extraConfig}`);
+  const config = parseConfig(`iam:\n  enabled: true\n  baseUrl: ${baseUrl}/iam\n  appId: app01\n  timeoutSeconds: 1\n  roleMap:\n    SUBADMIN1: Moderator\n${extraConfig}`);
   return new IamClient({ config, iamApiKey: key }, log);
 }
 
@@ -85,7 +85,7 @@ beforeEach(() => {
 describe('IamClient', () => {
   it('posts the credentials, the App ID and the API key to <baseUrl>/api/v1/auth/verify', async () => {
     const traveller = await client().verify('Atlas Walker', password);
-    assert.deepEqual(traveller, { travellerId: 'AGT-0042', travellerName: 'Atlas Walker', permission: 'Moderator', role: 'Moderator', securityLevel: 2, expiresInSeconds: 86_400 });
+    assert.deepEqual(traveller, { travellerId: 'AGT-0042', travellerName: 'Atlas Walker', permission: 'SUBADMIN1', role: 'Moderator', securityLevel: 2, expiresInSeconds: 86_400 });
     assert.equal(received.length, 1);
     const [request] = received;
     assert.equal(request.method, 'POST');
@@ -96,9 +96,14 @@ describe('IamClient', () => {
     assert.deepEqual(request.body, { identifier: 'Atlas Walker', password, appId: 'app01' });
   });
 
-  it('maps the permission tier with iam.roleMap, else iam.defaultRole', async () => {
-    respond = reply(200, verified({ authorization: { permissionAssigned: 'Contributor' } }));
-    assert.equal((await client().verify('Atlas Walker', password)).role, 'Editor');
+  it('maps the permission tier with iam.roleMap, matched exactly, else iam.defaultRole (IAM-7)', async () => {
+    for (const tier of ['WRITE', 'subadmin1', 'NONE', 'ADMIN']) {
+      respond = reply(200, verified({ authorization: { permissionAssigned: tier } }));
+      assert.equal((await client().verify('Atlas Walker', password)).role, 'Editor', tier);
+    }
+    respond = reply(200, verified({ authorization: { permissionAssigned: ' SUBADMIN1 ' } }));
+    assert.equal((await client().verify('Atlas Walker', password)).role, 'Moderator', 'the tier is trimmed');
+    respond = reply(200, verified({ authorization: { permissionAssigned: 'READ' } }));
     assert.equal((await client('  defaultRole: Moderator\n').verify('Atlas Walker', password)).role, 'Moderator');
   });
 
@@ -107,16 +112,44 @@ describe('IamClient', () => {
       respond = reply(401, { error: code, message: 'Invalid credentials' });
       await rejectsMatching(client().verify('Atlas Walker', password), { statusCode: 401, error: 'invalid_credentials' });
     }
-    respond = reply(200, { authenticated: false });
+    respond = reply(401, { message: 'No code' });
     await rejectsMatching(client().verify('Atlas Walker', password), { statusCode: 401, error: 'invalid_credentials' });
+    // Both authenticated and verified must be true (IAM-4).
+    for (const answer of [{ authenticated: false }, { ...verified(), verified: false }, { ...verified(), verified: undefined }, { ...verified(), authenticated: 'true' }]) {
+      respond = reply(200, answer);
+      await rejectsMatching(client().verify('Atlas Walker', password), { statusCode: 401, error: 'invalid_credentials' });
+    }
+  });
+
+  it('never logs or returns IAM\'s message or travellerFound (IAM-5)', async () => {
+    respond = reply(401, { authenticated: false, error: 'ERR_INVALID_CREDENTIALS', message: 'Invalid password for Traveller record.', travellerFound: 'Hidden Traveller', timestamp: '2026-12-01T12:05:44.883Z' });
+    const error = await client().verify('Atlas Walker', password).catch((caught: unknown) => caught);
+    assert.ok(!JSON.stringify(error).includes('Hidden Traveller'));
+    assert.ok(!String((error as Error).message).includes('Traveller record'));
+    respond = reply(500, { error: 'INTERNAL', message: 'Stack trace for Hidden Traveller', travellerFound: 'Hidden Traveller' });
+    await rejectsMatching(client().verify('Atlas Walker', password), { statusCode: 502 });
+    assert.ok(!logged().includes('Hidden Traveller'));
+    assert.ok(!logged().includes('Stack trace'));
+  });
+
+  it('answers 400 validation_failed with email_not_allowed for an email address (IAM-5)', async () => {
+    respond = reply(400, { error: 'INVALID_IDENTIFIER_FORMAT', message: 'Email addresses are not accepted.' });
+    await rejectsMatching(client().verify('atlas@example.com', password), {
+      statusCode: 400, error: 'validation_failed', fields: [{ field: 'travellerName', code: 'email_not_allowed' }],
+    });
+    respond = reply(400, { error: 'MISSING_CREDENTIALS' });
+    const plain = await client().verify('Atlas Walker', password).catch((caught: unknown) => caught) as { error: string; fields?: unknown };
+    assert.equal(plain.error, 'validation_failed');
+    assert.equal(plain.fields, undefined);
   });
 
   it('answers 403 app_access_denied when the traveller is not authorized for this app', async () => {
     for (const authorization of [
       { isAuthorized: false, permissionAssigned: 'Moderator' },
       { isAuthorized: true, permissionAssigned: 'NOACCESS' },
-      { isAuthorized: true, permissionAssigned: 'NONE' },
+      { isAuthorized: true, permissionAssigned: 'noaccess' },
       { isAuthorized: true, permissionAssigned: '' },
+      { isAuthorized: true, permissionAssigned: '   ' },
     ]) {
       respond = reply(200, verified({ authorization }));
       await rejectsMatching(client().verify('Atlas Walker', password), { statusCode: 403, error: 'app_access_denied' });
@@ -124,8 +157,8 @@ describe('IamClient', () => {
   });
 
   it('answers 503 iam_unavailable when IAM refuses the app itself, and logs only the upstream code', async () => {
-    for (const [status, code] of [[401, 'UNAUTHORIZED_APP'], [401, 'INACTIVE_APP'], [401, 'INVALID_API_KEY'], [403, 'FORBIDDEN_SCOPE']] as const) {
-      respond = reply(status, { code, message: `details with ${apiKey}` });
+    for (const [status, code] of [[400, 'MISSING_APP_ID'], [401, 'UNAUTHORIZED_APP'], [401, 'INACTIVE_APP'], [401, 'INVALID_API_KEY'], [403, 'FORBIDDEN_SCOPE']] as const) {
+      respond = reply(status, { error: code, message: `details with ${apiKey}` });
       await rejectsMatching(client().verify('Atlas Walker', password), { statusCode: 503, error: 'iam_unavailable' });
       assert.match(logged(), new RegExp(code));
     }
@@ -151,8 +184,10 @@ describe('IamClient', () => {
       reply(500, { error: 'INTERNAL' }),
       reply(400, 'not json'),
       reply(200, 'not json'),
-      reply(200, { authenticated: true }),
+      reply(200, { authenticated: true, verified: true }),
       reply(200, verified({ traveller: { agtTravellerId: '' } })),
+      reply(200, verified({ traveller: { travellerName: '   ' } })),
+      reply(200, verified({ traveller: { travellerName: undefined } })),
       reply(200, verified({ authorization: { requestedAppId: 'app02' } })),
       reply(200, { ...verified(), padding: 'x'.repeat(70 * 1024) }),
       (_request, response) => { response.writeHead(302, { location: 'https://elsewhere.example/' }); response.end(); },
@@ -227,10 +262,11 @@ describe('AGT IAM configuration', () => {
 
   it('reads IAM token lifetimes', () => {
     assert.equal(parseExpiresIn('24h'), 86_400);
+    assert.equal(parseExpiresIn('86400s (24h)'), 86_400, 'the AGT IAM sandbox\'s form (spec IAM-4)');
     assert.equal(parseExpiresIn('90m'), 5400);
     assert.equal(parseExpiresIn('3600'), 3600);
     assert.equal(parseExpiresIn(600), 600);
     assert.equal(parseExpiresIn('2d'), 172_800);
-    for (const unreadable of ['soon', '', '0', -5, null, '1w']) assert.equal(parseExpiresIn(unreadable), undefined, String(unreadable));
+    for (const unreadable of ['soon', '', '0', -5, null, '(24h)']) assert.equal(parseExpiresIn(unreadable), undefined, String(unreadable));
   });
 });
