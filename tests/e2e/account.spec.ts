@@ -47,13 +47,13 @@ test('lets a local member change their own password from the account button, the
 
   // FE-6: the shared rules first, then the server's answer for a wrong current password.
   await dialog.getByLabel('Current password').fill(member.password);
-  await dialog.getByLabel('New password').fill('short');
+  await dialog.getByLabel('New password', { exact: true }).fill('short');
   await dialog.getByLabel('Confirm new password').fill('short');
   await dialog.getByRole('button', { name: 'Change password' }).click();
-  await expect(dialog.getByLabel('New password')).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByLabel('New password', { exact: true })).toHaveAttribute('aria-invalid', 'true');
 
   await dialog.getByLabel('Current password').fill('Wrong-Password-9!');
-  await dialog.getByLabel('New password').fill(member.next);
+  await dialog.getByLabel('New password', { exact: true }).fill(member.next);
   await dialog.getByLabel('Confirm new password').fill(member.next);
   await dialog.getByRole('button', { name: 'Change password' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('The username or password is wrong.');
