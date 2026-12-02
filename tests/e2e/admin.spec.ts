@@ -48,9 +48,9 @@ test.describe('sign-in and sessions', () => {
   test('signs in to every tab in the UI-8 order, moves between tabs with the arrow keys, and keeps nothing in localStorage', async ({ page }) => {
     await signIn(page);
     const tabs = page.getByRole('tab');
-    await expect(tabs).toHaveText(['Users', 'Data', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API']);
+    await expect(tabs).toHaveText(['Members', 'Data', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API']);
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('tabpanel', { name: 'Users' })).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Members' })).toBeVisible();
     await tabs.first().focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');

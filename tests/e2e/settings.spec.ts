@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { admin, auth, moderator } from './fixtures';
+import { admin, auth } from './fixtures';
 
 /**
  * The reader's preferences (FE-3, I18N-4, A11Y-6): the settings dialog of the
@@ -8,7 +8,7 @@ import { admin, auth, moderator } from './fixtures';
  * language (I18N-3, I18N-5).
  */
 
-test('shows the account fallbacks to visitors who are not signed in', async ({ page }) => {
+test('shows visitors only the preferences: the account has its own dialog (MEM-8)', async ({ page }) => {
   await page.goto('/');
   const opener = page.getByRole('button', { name: 'Settings', exact: true });
   await expect(opener).toHaveAttribute('title', 'Settings');
@@ -16,21 +16,19 @@ test('shows the account fallbacks to visitors who are not signed in', async ({ p
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
   await expect(opener).toHaveAttribute('aria-expanded', 'true');
-  await expect(dialog.getByText('Not signed in')).toBeVisible();
-  await expect(dialog.getByText('N/A')).toHaveCount(2);
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Language and display', 'Articles']);
+  await expect(page.getByRole('button', { name: 'Account' })).toHaveCount(0);
   await expect(dialog.getByRole('combobox', { name: 'Article downloads' })).toHaveCount(0);
 });
 
 test.describe('signed in', () => {
   test.use({ storageState: auth.moderator });
 
-  test('shows the account, and stores every preference in one agt_knowledge_base_settings object', async ({ page }) => {
+  test('stores every preference in one agt_knowledge_base_settings object', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Settings' });
-    await expect(dialog.getByText(moderator.username, { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Moderator', { exact: true })).toBeVisible();
-    await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Language and display', 'Articles', 'Account']);
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Language and display', 'Articles']);
     await expect(dialog.getByRole('combobox', { name: 'Search results' })).toHaveValue('cards');
     await expect(dialog.getByRole('combobox', { name: 'Article downloads' })).toHaveValue('false');
     const scale = dialog.getByRole('combobox', { name: 'Text size' });

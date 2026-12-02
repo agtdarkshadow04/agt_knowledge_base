@@ -75,7 +75,8 @@ test.describe('as a moderator', () => {
   test('shows the Tags link and the Moderator badge', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'Manage tags' })).toHaveAttribute('href', '/?view=tags');
-    await expect(page.locator('.identity-badge', { hasText: `${moderator.displayName} · Moderator` })).toHaveClass(/moderator/);
+    // MEM-8: the account button shows the username and role.
+    await expect(page.locator('.identity-badge', { hasText: `${moderator.username} · Moderator` })).toHaveClass(/moderator/);
   });
 });
 
@@ -84,7 +85,7 @@ test.describe('as an editor', () => {
 
   test('hides tag management and the Moderator badge', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('.identity-badge', { hasText: `${editor.displayName} · Editor` })).not.toHaveClass(/moderator/);
+    await expect(page.locator('.identity-badge', { hasText: `${editor.username} · Editor` })).not.toHaveClass(/moderator/);
     await expect(page.getByRole('link', { name: /tags/i })).toHaveCount(0);
   });
 });

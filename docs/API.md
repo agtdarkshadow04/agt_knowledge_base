@@ -53,11 +53,12 @@ curl -sS -b member.cookies "$SITE/api/member/articles?search=portal"
 curl -sS -b member.cookies -X POST "$SITE/api/articles" -H 'x-agt-request: 1' -H 'content-type: application/json' -d @article.json
 ```
 
-- `POST /api/member/login` answers `{ sub, username, displayName, email, role, securityLevel, authSource }` and sets the member cookie. Wrong credentials and inactive accounts both answer `401 invalid_credentials`. It is rate-limited per client address (`rateLimits.login`, see [Limits and caching](#limits-and-caching)).
+- `POST /api/member/login` answers `{ id, username, displayName, email, role, securityLevel, authSource }` (spec MEM-6; `sub`, the same as `id`, is deprecated since 2.2.0 and removed in 3.0.0) and sets the member cookie. Wrong credentials and inactive accounts both answer `401 invalid_credentials`. It is rate-limited per client address (`rateLimits.login`, see [Limits and caching](#limits-and-caching)).
 - `GET /api/member/session` returns the signed-in member.
 - `POST /api/member/logout` ends the session on the server and clears the cookie.
+- `POST /api/member/password` with `{ currentPassword, password }` changes a local member's own password (`passwordConfirmation` is optional and must match when sent). It ends every session of the member and answers `200` with the member and a new cookie. A wrong current password answers `401 invalid_credentials`, an AGT member `409 managed_by_iam`. It has its own counter on `rateLimits.login`.
 
-A member's sessions all end when the Admin changes the member's role, deactivates the account, sets a new password, or deletes it (AUTH-4).
+A member's sessions all end when the Admin changes the member's role or security level, deactivates the account, sets a new password, or deletes it (AUTH-4).
 
 Only members with a local account (`authSource: "local"`) sign in here; members with an AGT account use [AGT sign-in](#agt-sign-in).
 
@@ -74,10 +75,10 @@ curl -sS -c member.cookies -X POST "$SITE/api/member/iam/login" \
 ```
 
 - `POST /api/member/iam/login` takes `{ travellerName, password }`, each 1–42 characters; any character but control characters (such as line breaks) is accepted, quotes, commas, `+` and `\` included. The server sends them to AGT IAM (`POST <iam.baseUrl>/api/v1/auth/verify`) and never stores the password. It answers like `POST /api/member/login`, with `authSource: "agt_iam"` and the Traveller Name as `username`, and sets the same member cookie.
-- The first sign-in creates the member; later sign-ins find it by its AGT traveller ID. Every sign-in sets the role from the AGT IAM permission tier (`iam.roleMap`, otherwise `iam.defaultRole`) and the `securityLevel` from the traveller's `securityLevel` (the string `"0"` to `"5"`), replacing the stored values; a changed role or level ends the member's other sessions. A missing or invalid `securityLevel` refuses the sign-in with `502 iam_bad_gateway`. The session ends after `session.ttlHours` or when AGT IAM's token expires, whichever is first.
-- Errors: wrong credentials, and a member the Admin deactivated, answer `401 invalid_credentials`; an AGT account without access to this app (tier `NOACCESS` or `NONE`) `403 app_access_denied`; `403 iam_disabled` while `iam.enabled` is off; `503 iam_unavailable` while it is on but not configured, or when AGT IAM refuses the app itself; `429 rate_limited` when AGT IAM rate-limits (with its `Retry-After`) or the route's own limit is reached; `502 iam_bad_gateway` and `504 iam_timeout` when AGT IAM fails or does not answer within `iam.timeoutSeconds`.
+- The first sign-in creates the member; later sign-ins find it by its AGT traveller ID. Every sign-in sets the role from the AGT IAM permission tier (`iam.roleMap`, matched exactly as AGT IAM sends it, otherwise `iam.defaultRole`) and the `securityLevel` from the traveller's `securityLevel` (the string `"0"` to `"5"`), replacing the stored values; a changed role or level ends the member's other sessions. A missing or invalid `securityLevel` refuses the sign-in with `502 iam_bad_gateway`. The session ends after `session.ttlHours` or when AGT IAM's token expires (`metadata.expiresIn`, such as `"86400s (24h)"`), whichever is first. AGT IAM must answer both `authenticated` and `verified` with `true`.
+- Errors (spec IAM-5): wrong credentials, and a member the Admin deactivated, answer `401 invalid_credentials`; an AGT account without access to this app (not authorized, or the tier `NOACCESS` or an empty one) `403 app_access_denied`; an email address instead of a Traveller Name `400 validation_failed` with the field error `{ field: "travellerName", code: "email_not_allowed" }` (only AGT IAM decides what counts as one); `403 iam_disabled` while `iam.enabled` is off; `503 iam_unavailable` while it is on but not configured, or when AGT IAM refuses the app itself (a wrong `iam.appId` or API key); `429 rate_limited` when AGT IAM rate-limits (with its `Retry-After`) or the route's own limit is reached; `502 iam_bad_gateway` and `504 iam_timeout` when AGT IAM fails or does not answer within `iam.timeoutSeconds`.
 - Switching `iam.enabled` off ends every AGT member's session at once; their accounts and articles stay. While AGT sign-in is unavailable, their session cookies are not accepted.
-- In the admin API, an AGT member's `username` is their Traveller Name, and `agtTravellerId` and `iamPermission` are set. AGT IAM owns their name, role, security level and password: `PUT /api/admin/users/{userId}` accepts only a change of `isActive` (send the other fields unchanged, or leave out `securityLevel`), and changing anything else, or setting a password, answers `409 managed_by_iam`. Deactivating or deleting an AGT member works as for any member.
+- In the admin API, an AGT member's `username` is their Traveller Name, and `agtTravellerId` and `iamPermission` are set. AGT IAM owns their name, role, security level and password: `PUT /api/admin/members/{id}` accepts only a change of `isActive` (send `role` unchanged and leave out the other fields, or send them unchanged), and changing anything else, or setting a password, answers `409 managed_by_iam`. Only AGT IAM's `error` code is ever read from its error answers; its `message` and `travellerFound` are never logged or passed on. Deactivating or deleting an AGT member works as for any member.
 
 ## Admin authentication
 
@@ -99,7 +100,7 @@ curl -sS -b admin.cookies "$SITE/api/admin/stats"
 
 ## Deprecated paths
 
-These 1.x paths still work, with the same request and response as in 1.x, and are marked `deprecated: true` in the OpenAPI document. They are removed in 3.0.0 (VER-10):
+These 1.x and 2.x paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. They are removed in 3.0.0 (VER-10):
 
 | Deprecated | Use instead |
 | --- | --- |
@@ -110,8 +111,13 @@ These 1.x paths still work, with the same request and response as in 1.x, and ar
 | `GET /api/admin/auth/session` | `GET /api/admin/session` |
 | `PUT /api/admin/auth/password` | `POST /api/admin/password` |
 | `GET /api/settings` (1.x body) | `GET /api/settings/public` (see [Settings](#settings)) |
+| `GET /api/admin/users` (since 2.2.0) | `GET /api/admin/members`, which pages with `limit` and `cursor` |
+| `POST /api/admin/users` (since 2.2.0) | `POST /api/admin/members`, which answers `201 { member, notices }` |
+| `PUT /api/admin/users/{userId}` (since 2.2.0) | `PUT /api/admin/members/{id}`, which answers `200 { member, notices }` |
+| `PUT /api/admin/users/{userId}/password` (since 2.2.0) | `POST /api/admin/members/{id}/password`, which answers `200` with the member |
+| `DELETE /api/admin/users/{userId}` (since 2.2.0) | `DELETE /api/admin/members/{id}` |
 
-The `page` and `pageSize` list parameters and the `page`, `pageSize` and `totalPages` list fields (see [pagination](#lists-filters-and-pagination)), and the `code` and `issues` error properties (see [Errors](#errors)), are deprecated the same way, as are the 1.x fields of `/api/admin/settings` (see [Settings](#settings)), the `required` field of `GET /api/setup/status` (use `adminExists`) and the `setupPasswordSet` field of the Admin session (use `setupPasswordStillSet`).
+The `page` and `pageSize` list parameters and the `page`, `pageSize` and `totalPages` list fields (see [pagination](#lists-filters-and-pagination)), and the `code` and `issues` error properties (see [Errors](#errors)), are deprecated the same way, as are the 1.x fields of `/api/admin/settings` (see [Settings](#settings)), the `required` field of `GET /api/setup/status` (use `adminExists`), the `setupPasswordSet` field of the Admin session (use `setupPasswordStillSet`) and, since 2.2.0, the member's `sub` (use `id`).
 
 ## Roles and visibility
 
@@ -139,7 +145,7 @@ numeric level: `0` Public, `1` Private, `2` Restricted, `3` Top Secret, `4` SLT 
 A role never widens what a member can read: a Moderator at level 0 moderates only Public articles.
 
 **Setting levels.**
-- A local member starts at 0. In `POST /api/admin/users` and `PUT /api/admin/users/{userId}`, `securityLevel` is an
+- A local member starts at 0. In `POST /api/admin/members` and `PUT /api/admin/members/{id}`, `securityLevel` is an
   optional integer from 0 to 5; left out of an update, the level stays. A changed level ends the member's sessions.
 - An AGT member's level is the one AGT IAM sends at every sign-in. The Admin cannot change it: a different value
   answers `409 managed_by_iam`.
@@ -182,7 +188,7 @@ Pinned articles always sort first, then the `sort` field, then the article ID as
 
 **Deprecated:** `page` (1 or more) with `pageSize` (1–50, default 12) still returns that page with the 1.x fields `page`, `pageSize` and `totalPages`; it is removed in 3.0.0.
 
-`GET /api/admin/users` takes `search` (username, display name, or email), `role` (`all`, `Editor`, `Moderator`), `active` (`all`, `active`, `inactive`), `page`, and `pageSize` (1–100, default 25); member accounts are created by the Admin, so the list stays small. Tag lists (`GET /api/tags`, `GET /api/member/tags`) take `search` (up to 40 characters) and return every match without pagination.
+`GET /api/admin/members` (spec MEM-7) lists members newest first, `limit` (1–200, default 50) at a time, with `cursor` and `nextCursor` as above, and takes `q` (username, Traveller Name, display name, or email), `role` (`all`, `Editor`, `Moderator`) and `active` (`all`, `active`, `inactive`). The deprecated `GET /api/admin/users` still takes `search`, `role`, `active`, `page` and `pageSize` (1–100, default 25). Tag lists (`GET /api/tags`, `GET /api/member/tags`) take `search` (up to 40 characters) and return every match without pagination.
 
 ## Request validation
 
@@ -191,7 +197,7 @@ Each route declares TypeBox schemas for its path parameters, query string and bo
 - **Articles**: `title` 3–180 characters (trimmed); `content` 20–250,000 characters of Markdown, with no raw HTML or JSX tags and no MDX `import`/`export` lines; `tagIds` up to 12 unique tag UUIDs that exist (field `tagIds`, code `not_allowed`, otherwise).
 - **Tags**: `name` 1–40 characters (trimmed, unique: `409 conflict` with field `name`, code `duplicate`); `color` canonical `#RRGGBB` with uppercase hex digits.
 - **Passwords** (members and the Admin): 12–1024 characters with a lowercase letter, an uppercase letter, a number, and a symbol. The Admin password must also differ from `AGT_KNOWLEDGE_BASE_SETUP_PASSWORD` (field `password`, code `same_as_setup_password`).
-- **Usernames**: trimmed and lowercased, matching `^[a-z0-9_.-]{3,64}$`. Display names 1–120 characters; emails optional, up to 254 characters.
+- **Usernames**: trimmed and lowercased, matching `^[a-z0-9_.-]{3,64}$` (spec MEM-3). A username or email address already in use answers `400 validation_failed` with the field code `duplicate` on `/api/admin/members` (`409 conflict` on the deprecated `/api/admin/users`). Display names 1–120 characters; emails optional, up to 254 characters.
 - **Path IDs**: a malformed ID names no resource and answers `404 not_found`, like an unknown one (API-5). Versions must be positive integers (field `version`, code `invalid_format`).
 
 ## Errors
@@ -218,7 +224,7 @@ Every error response has the same body (API-6):
 | `code` | **Deprecated**: the 1.x UPPER_SNAKE_CASE code (second column below). Removed in 3.0.0 |
 | `issues` | **Deprecated**: the 1.x Zod issues of a semantic validation failure. Removed in 3.0.0 |
 
-Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`.
+Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`, `email_not_allowed` (AGT sign-in, spec IAM-5).
 
 `500 internal` never includes internal details; the server logs them with a request ID.
 

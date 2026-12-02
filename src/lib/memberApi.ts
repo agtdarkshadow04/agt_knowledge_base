@@ -44,6 +44,11 @@ export function createAgtSession(travellerName: string, password: string) {
   });
 }
 
+/** A local member changes their own password (spec MEM-6); the server ends their other sessions and renews this one. */
+export function changeMemberPassword(input: { currentPassword: string; password: string; passwordConfirmation?: string }) {
+  return request<SessionUser>('/member/password', { method: 'POST', body: input });
+}
+
 export function deleteLocalSession() {
   return request<void>('/member/logout', { method: 'POST' });
 }

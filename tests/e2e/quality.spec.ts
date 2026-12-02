@@ -45,7 +45,7 @@ async function adminPage(browser: Browser, options: { width?: number } = {}) {
 
 /** The member pages a Moderator sees, by URL. */
 const memberPages = () => ['/', `/?article=${articleId}`, `/?article=${articleId}&view=history`, '/?view=new', `/?article=${articleId}&view=edit`, '/?view=tags'];
-const adminTabs = ['Users', 'Data', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API'];
+const adminTabs = ['Members', 'Data', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API'];
 
 async function settle(page: Page) {
   await expect(page.locator('main')).toBeVisible();
@@ -109,6 +109,9 @@ test.describe('accessibility (A11Y-1, A11Y-3, A11Y-5)', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expectAccessible(page, 'settings dialog');
+    await page.keyboard.press('Escape');
+    await page.locator('.identity-badge').click();
+    await expectAccessible(page, 'account dialog');
     await context.close();
   });
 
@@ -229,9 +232,9 @@ test.describe('dialogs (A11Y-2) and status messages (A11Y-4)', () => {
     await expectDialogBehaviour(page, page.getByRole('button', { name: 'Settings', exact: true }), 'Settings');
     await page.getByRole('tab', { name: 'Server log' }).click();
     await expectDialogBehaviour(page, page.getByRole('button', { name: 'Clear log' }), 'Clear the server log?', 'alertdialog');
-    await page.getByRole('tab', { name: 'Users' }).click();
+    await page.getByRole('tab', { name: 'Members' }).click();
     await page.locator('.admin-user-card summary').first().click();
-    const remove = page.getByRole('button', { name: 'Delete user' }).first();
+    const remove = page.getByRole('button', { name: 'Delete member' }).first();
     await expect(remove).toBeVisible();
     await expectDialogBehaviour(page, remove, /^Delete “.+”\?$/, 'alertdialog');
     // A11Y-4: a status change is announced in a live region.

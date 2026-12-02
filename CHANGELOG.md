@@ -6,6 +6,60 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
+## [2.2.0] - Unreleased
+
+### Added
+
+- **Members routes** of AGT Web Application Specification 7.0.0 (MEM-7) for the admin panel's **Members** tab:
+  `GET /api/admin/members` (newest first, `limit` and `cursor` paging with `q`, `role` and `active` filters),
+  `POST /api/admin/members` (`201 { member, notices }`), `PUT /api/admin/members/{id}` (`200 { member, notices }`;
+  only `role` and `isActive` are required, and a left-out field keeps its value), `POST /api/admin/members/{id}/password`
+  (`200` with the member) and `DELETE /api/admin/members/{id}`. A taken username or email address answers
+  `400 validation_failed` with the field code `duplicate` (MEM-3) ([agtdarkshadow04/agt_webapp_specification#85](https://github.com/agtdarkshadow04/agt_webapp_specification/issues/85)).
+- **Change your own password** (MEM-6): `POST /api/member/password` with `{ currentPassword, password }` for local
+  members, which signs out their other sessions and renews this one, rate-limited with `rateLimits.login` on its own
+  counter. AGT members get `409 managed_by_iam`.
+- **Account button** (MEM-8): signed-in members see their username and role in the header; it opens the **Account**
+  dialog with their details, **Sign out** and, for local members, **Change password**. AGT members see that their
+  password is changed with their AGT account. On narrow screens it is an icon button.
+- `id` on the member in `POST /api/member/login`, `POST /api/member/iam/login` and `GET /api/member/session` (MEM-6).
+- An email address entered as the Traveller Name gets its own message, "Enter your Traveller Name, not an email
+  address." (`400 validation_failed` with the field code `email_not_allowed`, IAM-5), in every language.
+
+### Changed
+
+- **Spec:** the app follows AGT Web Application Specification **7.0.0** (tag `v7.0.0`), which standardizes member
+  accounts (§9.4) and AGT sign-in (§9.5), so they are no longer deviations.
+- The admin panel's **Users** tab is now **Members** (UI-8), and lists members newest first with **Load more**.
+- The sign-in page chooses between **Local account** and **AGT account** with a radio group instead of tabs (IAM-10).
+- The account details moved from the **Settings** dialog to the **Account** dialog.
+- **AGT sign-in reads AGT IAM's answers by the 7.0.0 rules** (IAM-4, IAM-5):
+  - a sign-in needs `verified` as well as `authenticated`;
+  - `expiresIn` in the form `"86400s (24h)"` now limits the session to 24 hours (it was ignored before);
+  - only the `error` field of an error answer is read;
+  - an answer with an empty Traveller Name is refused (`502 iam_bad_gateway`);
+  - `400 MISSING_APP_ID` means `iam.appId` is wrong, and now answers `503 iam_unavailable` with a server-log error
+    instead of `400 validation_failed`.
+- **Tiers:** `NONE` is no longer refused. AGT IAM never sends it; like any tier `iam.roleMap` does not list, it gets
+  `iam.defaultRole`. `NOACCESS` and an empty tier are still refused.
+- **Role map example:** `config.example.yaml` and the README map AGT IAM's real tiers:
+  `{ WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }`. Check your own `iam.roleMap`:
+  tiers are matched exactly, so a map of role names like `{ Moderator: Moderator }` matches nothing.
+- The audit entry of an AGT sign-in says "AGT sign-in" and nothing more (IAM-6).
+
+### Deprecated
+
+- The 2.x member routes, replaced by the `/api/admin/members` routes above and removed in 3.0.0 (VER-10):
+  `GET /api/admin/users` (with `page` and `pageSize`), `POST /api/admin/users`, `PUT /api/admin/users/{userId}`,
+  `PUT /api/admin/users/{userId}/password` and `DELETE /api/admin/users/{userId}`. They keep their 2.1 requests
+  and answers.
+- `sub` on the member in the member routes' answers: read `id` instead. It is removed in 3.0.0.
+
+### Security
+
+- An AGT IAM error answer's `message` and `travellerFound` are never read, logged or passed on; `travellerFound`
+  would confirm that an account exists.
+
 ## [2.1.0] - 2026-11-18
 
 ### Upgrade notes

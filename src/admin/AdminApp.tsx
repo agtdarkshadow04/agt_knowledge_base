@@ -17,7 +17,7 @@ import { AuditLogPanel } from './AuditLogPanel';
 import { ServerLogPanel } from './ServerLogPanel';
 import { SettingsPanel } from './SettingsPanel';
 import type { AdminSession, ServerLogSummary, SetupStatus } from './types';
-import { UsersPanel } from './UsersPanel';
+import { MembersPanel } from './MembersPanel';
 import { ArchiveIcon, BracesIcon, ClipboardListIcon, DatabaseIcon, KeyRoundIcon, LockKeyholeIcon, LogInIcon, LogOutIcon, ScrollTextIcon, SettingsIcon, ShieldCheckIcon, UsersIcon } from '../components/Icons';
 
 type Phase =
@@ -27,7 +27,7 @@ type Phase =
   | { name: 'login'; notice?: Notice }
   | { name: 'dashboard'; session: AdminSession };
 
-type Tab = 'users' | 'data' | 'settings' | 'backup' | 'serverLog' | 'auditLog' | 'account' | 'api';
+type Tab = 'members' | 'data' | 'settings' | 'backup' | 'serverLog' | 'auditLog' | 'account' | 'api';
 
 /** Why the sign-in screen is shown again; the text is translated where it is shown. */
 type Notice = 'signedOut' | 'sessionEnded' | 'restored';
@@ -39,7 +39,7 @@ const ApiPanel = lazy(async () => ({ default: (await import('./ApiPanel')).ApiPa
 
 /** UI-8: the resource tabs, then Settings, Server log, Audit log, Backup & restore and Account; the API reference last. */
 const tabs: { id: Tab; icon: typeof UsersIcon }[] = [
-  { id: 'users', icon: UsersIcon },
+  { id: 'members', icon: UsersIcon },
   { id: 'data', icon: DatabaseIcon },
   { id: 'settings', icon: SettingsIcon },
   { id: 'serverLog', icon: ScrollTextIcon },
@@ -144,7 +144,7 @@ function Dashboard({ session, onSessionChange, onSignedOut }: {
   onSignedOut(notice?: Notice): void;
 }) {
   const { a, number } = useAdminI18n();
-  const [tab, setTab] = useState<Tab>('users');
+  const [tab, setTab] = useState<Tab>('members');
   const [summary, setSummary] = useState<ServerLogSummary | null>(null);
 
   // LOG-21: the summary when the dashboard loads and whenever the tab changes, never in the background.
@@ -208,7 +208,7 @@ function Dashboard({ session, onSessionChange, onSignedOut }: {
         ))}
       </div>
       <div className="admin-tab-panel" role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} tabIndex={0}>
-        {tab === 'users' && <UsersPanel />}
+        {tab === 'members' && <MembersPanel />}
         {tab === 'data' && <DataPanel />}
         {tab === 'settings' && <SettingsPanel />}
         {tab === 'serverLog' && <ServerLogPanel />}

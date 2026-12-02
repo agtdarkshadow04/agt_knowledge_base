@@ -11,7 +11,8 @@ import type {
   AdminSettingsView,
   AdminStats,
   LocalUser,
-  LocalUserListResponse,
+  MemberListResponse,
+  MemberResult,
   RestorePreview,
   RestoreReport,
   SettingsWrite,
@@ -88,30 +89,32 @@ export function changePassword(input: { currentPassword: string; password: strin
   return adminRequest<AdminSession>('/password', { method: 'POST', body: input });
 }
 
-export function listUsers(params: {
-  search?: string;
+/** The Members tab (spec MEM-7): newest first, one page at a time (API-8). */
+export function listMembers(params: {
+  q?: string;
   role?: 'all' | Role;
   active?: 'all' | 'active' | 'inactive';
-  page?: number;
-  pageSize?: number;
+  limit?: number;
+  cursor?: string;
 }, signal?: AbortSignal) {
-  return adminRequest<LocalUserListResponse>(`/users?${query(params)}`, { signal });
+  return adminRequest<MemberListResponse>(`/members?${query(params)}`, { signal });
 }
 
-export function createUser(input: { username: string; displayName: string; email?: string; role: Role; securityLevel?: SecurityLevel; password: string }) {
-  return adminRequest<LocalUser>('/users', { method: 'POST', body: input });
+export function createMember(input: { username: string; displayName: string; email?: string; role: Role; securityLevel?: SecurityLevel; password: string }) {
+  return adminRequest<MemberResult>('/members', { method: 'POST', body: input });
 }
 
-export function updateUser(id: string, input: { username: string; displayName: string; email?: string; role: Role; securityLevel?: SecurityLevel; isActive: boolean }) {
-  return adminRequest<LocalUser>(`/users/${encodeURIComponent(id)}`, { method: 'PUT', body: input });
+/** A left-out field keeps its value; an empty `email` removes the address. An AGT member takes only `role` (unchanged) and `isActive`. */
+export function updateMember(id: string, input: { username?: string; displayName?: string; email?: string; role: Role; securityLevel?: SecurityLevel; isActive: boolean }) {
+  return adminRequest<MemberResult>(`/members/${encodeURIComponent(id)}`, { method: 'PUT', body: input });
 }
 
-export function setUserPassword(id: string, password: string) {
-  return adminRequest<void>(`/users/${encodeURIComponent(id)}/password`, { method: 'PUT', body: { password } });
+export function setMemberPassword(id: string, password: string) {
+  return adminRequest<LocalUser>(`/members/${encodeURIComponent(id)}/password`, { method: 'POST', body: { password } });
 }
 
-export function deleteUser(id: string) {
-  return adminRequest<void>(`/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export function deleteMember(id: string) {
+  return adminRequest<void>(`/members/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export function getStats(signal?: AbortSignal) {
