@@ -42,6 +42,8 @@ export type AdminSessionResult = SessionResult<AdminIdentity>;
 
 /** A signed-in member, as the session lookup returns it. */
 export interface MemberUser {
+  id: string;
+  /** The same as `id`; deprecated since 2.2.0, removed in 3.0.0 (VER-10). */
   sub: string;
   /** The local username, or the Traveller Name of a member who signs in through AGT IAM. */
   username: string;
@@ -207,6 +209,7 @@ export class AdminAuthService {
 
 function toMember(row: Omit<repo.MemberRow, 'password_hash'>): MemberUser {
   return {
+    id: row.id,
     sub: row.id,
     username: row.username ?? row.iam_traveller_name ?? '',
     displayName: row.display_name,
@@ -258,6 +261,29 @@ export class MemberAuthService {
   }
 
   /**
+   * A local member changes their own password (spec MEM-6): every session of theirs ends (AUTH-4) and a new one
+   * starts for this browser. An AGT member's password belongs to AGT IAM (`409 managed_by_iam`).
+   */
+  async changePassword(memberId: string, currentPassword: string, password: string): Promise<SessionResult<MemberUser>> {
+    return withTransaction(await this.context.db.pool(), async (client) => {
+      const member = await repo.activeMemberForUpdate(client, memberId);
+      if (!member) throw new HttpError(401, 'unauthorized', 'Sign-in is required.', { legacyCode: 'UNAUTHENTICATED' });
+      if (member.auth_source !== 'local' || !member.password_hash) {
+        throw new HttpError(409, 'managed_by_iam', 'This member signs in with their AGT account; their password is changed there.');
+      }
+      const result = await this.passwords.verifyPassword(currentPassword, member.password_hash);
+      if (!result.ok) {
+        if (result.malformed) this.log.error('A stored member password hash is malformed or uses unsupported scrypt parameters.');
+        throw new HttpError(401, 'invalid_credentials', 'The current password is incorrect.', { legacyCode: 'INVALID_CURRENT_PASSWORD' });
+      }
+      await repo.updateMemberPassword(client, member.id, await this.passwords.hashPassword(password));
+      await repo.deleteMemberSessions(client, member.id);
+      const session = await createSession(client, this.context.config.session.ttlHours, member.id);
+      return { ...session, identity: toMember(member) };
+    });
+  }
+
+  /**
    * Step 1 of an AGT sign-in, outside any data write so a slow IAM never holds
    * the write lock (BAK-8): checks that AGT sign-in is on and configured, then
    * asks IAM. The password goes only to IAM and is never stored.
@@ -266,8 +292,7 @@ export class MemberAuthService {
     const status = await this.iamAvailability();
     if (!status.enabled) throw new HttpError(403, 'iam_disabled', 'AGT sign-in is turned off.');
     if (!status.available || !this.iam) throw iamUnavailable();
-    const traveller = await this.iam.verify(travellerName, password);
-    return { ...traveller, travellerName: traveller.travellerName || travellerName };
+    return this.iam.verify(travellerName, password);
   }
 
   /**

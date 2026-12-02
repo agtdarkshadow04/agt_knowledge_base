@@ -38,7 +38,7 @@ export const errorCodes = [
 
 const fieldCodes = [
   'required', 'too_long', 'too_short', 'out_of_range', 'too_many', 'invalid_format', 'invalid_url', 'not_allowed',
-  'duplicate', 'mismatch', 'same_as_setup_password',
+  'duplicate', 'mismatch', 'same_as_setup_password', 'email_not_allowed',
 ];
 
 const Params = Type.Record(Type.String(), Type.Union([Type.String(), Type.Number(), Type.Boolean()]), {
@@ -149,7 +149,8 @@ const AuthSource = Type.Union([Type.Literal('local'), Type.Literal('agt_iam')], 
 });
 
 export const MemberUser = object({
-  sub: Type.String(),
+  id: Id,
+  sub: Type.String({ deprecated: true, description: 'The same as `id`. Deprecated since 2.2.0, use `id`; removed in 3.0.0 (VER-10).' }),
   username: Type.String({ description: 'The local username, or the Traveller Name of an AGT member.' }),
   displayName: Type.String(),
   email: Type.Optional(Type.String()),
@@ -184,6 +185,16 @@ export const LocalUser = object({
   iamPermission: Type.Optional(Type.String({ description: 'The AGT IAM permission tier at the member\'s last sign-in.' })),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+});
+
+export const MemberList = object({
+  items: Type.Array(LocalUser),
+  nextCursor: Type.Union([Type.String(), Type.Null()], { description: 'The cursor of the next page, or null on the last page (API-8).' }),
+});
+
+export const MemberResult = object({
+  member: LocalUser,
+  notices: Type.Array(Type.Ref('FieldError')),
 });
 
 export const LocalUserList = object({
@@ -399,6 +410,7 @@ export const TagIdParams = object({ tagId: Id });
 export const ArticleTagParams = object({ id: Id, tagId: Id });
 export const RevisionParams = object({ id: Id, version: Type.String({ description: 'A revision version, a positive integer.' }) });
 export const UserIdParams = object({ userId: Id });
+export const MemberIdParams = object({ id: Id });
 
 // AUTH-5: passwords at most 1024 characters, usernames at most 64 (254 for a member's email address).
 const password = (description?: string) => Type.String({ maxLength: 1024, ...(description ? { description } : {}) });
@@ -473,6 +485,27 @@ export const UserUpdateBody = object({
   isActive: Type.Boolean(),
 }, 'For an AGT member only `isActive` can change: send the other fields as they are (or leave out `securityLevel`), or the request is refused with `409 managed_by_iam`.');
 export const UserPasswordBody = object({ password: text() });
+
+export const MemberListQuery = object({
+  q: Type.Optional(text('Searches usernames, Traveller Names, display names and email addresses.')),
+  role: Type.Optional(text('`all`, `Editor` or `Moderator`.')),
+  active: Type.Optional(text('`all`, `active` or `inactive`.')),
+  limit: Type.Optional(text('1–200, default 50 (API-8).')),
+  cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
+});
+export const MemberUpdateBody = object({
+  username: Type.Optional(text('A new username; left out, it stays.')),
+  displayName: Type.Optional(text('Left out, it stays.')),
+  email: Type.Optional(text('Left out, it stays; an empty string removes it.')),
+  role: text('`Editor` or `Moderator`.'),
+  securityLevel: Type.Optional(Type.Integer({ description: '0-5; left out, the current level stays. A change ends the member\'s sessions.' })),
+  isActive: Type.Boolean(),
+}, 'For an AGT member only `isActive` can change: `role` and any other field sent must be as they are, or the request is refused with `409 managed_by_iam`.');
+export const MemberPasswordChangeBody = object({
+  currentPassword: password(),
+  password: password('12–1024 characters with a lowercase letter, an uppercase letter, a number and a symbol.'),
+  passwordConfirmation: Type.Optional(password('When sent, must equal `password`.')),
+});
 
 const legacyInput = <T extends TSchema>(schema: T) => Type.Optional(Type.Union([schema, Type.Null()], { deprecated: true, description: 'Deprecated 1.x field; use `values`. Removed in 3.0.0.' }));
 export const SettingsWriteBody = object({

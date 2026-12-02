@@ -64,7 +64,7 @@ export function prepare(env: NodeJS.ProcessEnv) {
     `  baseUrl: http://127.0.0.1:${iamPort}`,
     '  appId: e2e-app',
     '  roleMap:',
-    '    Moderator: Moderator',
+    '    SUBADMIN1: Moderator',
     '',
   ].join('\n'));
   return {

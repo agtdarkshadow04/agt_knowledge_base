@@ -92,6 +92,7 @@ const en = {
     duplicate: '{{field}} is already in use.',
     mismatch: '{{field}} does not match.',
     same_as_setup_password: '{{field}} must differ from the setup password.',
+    email_not_allowed: 'Enter your Traveller Name, not an email address.',
   },
   fields: {
     username: 'Username',
@@ -526,6 +527,7 @@ const fr: Translations = {
     duplicate: '{{field}} est déjà utilisé.',
     mismatch: '{{field}} ne correspond pas.',
     same_as_setup_password: '{{field}} doit être différent du mot de passe d\'installation.',
+    email_not_allowed: 'Saisissez votre nom de voyageur, pas une adresse e-mail.',
   },
   fields: {
     username: 'Nom d\'utilisateur',
@@ -958,6 +960,7 @@ const de: Translations = {
     duplicate: '{{field}} wird bereits verwendet.',
     mismatch: '{{field}} stimmt nicht überein.',
     same_as_setup_password: '{{field}} muss sich vom Einrichtungspasswort unterscheiden.',
+    email_not_allowed: 'Geben Sie Ihren Reisendennamen ein, keine E-Mail-Adresse.',
   },
   fields: {
     username: 'Benutzername',
@@ -1390,6 +1393,7 @@ const es: Translations = {
     duplicate: '{{field}} ya está en uso.',
     mismatch: '{{field}} no coincide.',
     same_as_setup_password: '{{field}} debe ser distinto de la contraseña de configuración.',
+    email_not_allowed: 'Introduce tu nombre de viajero, no una dirección de correo electrónico.',
   },
   fields: {
     username: 'Nombre de usuario',
@@ -1822,6 +1826,7 @@ const pt: Translations = {
     duplicate: '{{field}} já está em uso.',
     mismatch: '{{field}} não confere.',
     same_as_setup_password: '{{field}} deve ser diferente da senha de configuração.',
+    email_not_allowed: 'Digite seu nome de viajante, não um endereço de e-mail.',
   },
   fields: {
     username: 'Nome de usuário',
@@ -2254,6 +2259,7 @@ const it: Translations = {
     duplicate: '{{field}} è già in uso.',
     mismatch: '{{field}} non corrisponde.',
     same_as_setup_password: '{{field}} deve essere diverso dalla password di configurazione.',
+    email_not_allowed: 'Inserisci il tuo nome viaggiatore, non un indirizzo email.',
   },
   fields: {
     username: 'Nome utente',
@@ -2686,6 +2692,7 @@ const th: Translations = {
     duplicate: '{{field}} นี้ถูกใช้แล้ว',
     mismatch: '{{field}} ไม่ตรงกัน',
     same_as_setup_password: '{{field}} ต้องไม่เหมือนกับรหัสผ่านสำหรับการตั้งค่า',
+    email_not_allowed: 'กรอกชื่อนักเดินทางของคุณ ไม่ใช่ที่อยู่อีเมล',
   },
   fields: {
     username: 'ชื่อผู้ใช้',
@@ -3118,6 +3125,7 @@ const zh: Translations = {
     duplicate: '{{field}}已被使用。',
     mismatch: '{{field}}不一致。',
     same_as_setup_password: '{{field}}不能与设置密码相同。',
+    email_not_allowed: '请输入您的旅行者名称，而不是电子邮件地址。',
   },
   fields: {
     username: '用户名',
@@ -3550,6 +3558,7 @@ const hi: Translations = {
     duplicate: '{{field}} पहले से इस्तेमाल में है।',
     mismatch: '{{field}} मेल नहीं खाता।',
     same_as_setup_password: '{{field}} सेटअप पासवर्ड से अलग होना चाहिए।',
+    email_not_allowed: 'अपना यात्री नाम दर्ज करें, ईमेल पता नहीं।',
   },
   fields: {
     username: 'उपयोगकर्ता नाम',
@@ -3982,6 +3991,7 @@ const ja: Translations = {
     duplicate: 'この{{field}}はすでに使われています。',
     mismatch: '{{field}}が一致しません。',
     same_as_setup_password: '{{field}}はセットアップ用パスワードと異なる必要があります。',
+    email_not_allowed: 'メールアドレスではなく、トラベラー名を入力してください。',
   },
   fields: {
     username: 'ユーザー名',

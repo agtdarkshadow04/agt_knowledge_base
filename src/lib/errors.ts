@@ -26,6 +26,7 @@ export const FIELD_CODES = [
   'duplicate',
   'mismatch',
   'same_as_setup_password',
+  'email_not_allowed',
 ] as const;
 
 export type FieldCode = typeof FIELD_CODES[number];

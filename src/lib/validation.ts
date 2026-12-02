@@ -172,6 +172,38 @@ const adminUserUpdateSchema = z.object({
 
 const adminPasswordSchema = z.object({ password: passwordSchema }).strict();
 
+/**
+ * `PUT /api/admin/members/{id}` (spec MEM-7): `role` and `isActive`, plus the fields the Admin also manages here.
+ * A left-out field keeps its current value; an empty `email` removes the address.
+ */
+const memberUpdateSchema = z.object({
+  username: usernameSchema.optional(),
+  displayName: displayNameSchema.optional(),
+  email: z.union([z.literal(''), z.string().trim().toLowerCase().email().max(254)]).optional(),
+  role: z.enum(roles),
+  securityLevel: securityLevelSchema.optional(),
+  isActive: z.boolean(),
+}).strict();
+
+/** A member changes their own password (spec MEM-6): the current one, and a new one by the AUTH-3 rules. */
+const memberPasswordChangeSchema = z.object({
+  currentPassword: z.string().max(1024),
+  password: passwordSchema,
+  passwordConfirmation: z.string().optional(),
+}).strict().refine(confirmed, {
+  message: 'Passwords do not match.',
+  path: ['passwordConfirmation'],
+});
+
+/** The Members tab's list (spec MEM-7, API-8). */
+const memberListSchema = z.object({
+  q: z.string().trim().max(200).default(''),
+  role: z.enum(['all', ...roles]).default('all'),
+  active: z.enum(['all', 'active', 'inactive']).default('all'),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(1000).default(''),
+});
+
 const userListSchema = z.object({
   search: z.string().trim().max(200).default(''),
   role: z.enum(['all', ...roles]).default('all'),
@@ -240,6 +272,24 @@ export function parseAdminUserUpdate(value: unknown) {
 
 export function parseAdminPasswordWrite(value: unknown) {
   return adminPasswordSchema.parse(value);
+}
+
+export function parseMemberUpdate(value: unknown) {
+  return memberUpdateSchema.parse(value);
+}
+
+export function parseMemberPasswordChange(value: unknown) {
+  return memberPasswordChangeSchema.parse(value);
+}
+
+export function parseMemberListQuery(query: Record<string, string | string[] | undefined>) {
+  return memberListSchema.parse({
+    q: first(query.q),
+    role: first(query.role),
+    active: first(query.active),
+    limit: first(query.limit),
+    cursor: first(query.cursor),
+  });
 }
 
 export function parseUserListQuery(query: Record<string, string | string[] | undefined>) {

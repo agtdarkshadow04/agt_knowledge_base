@@ -7,6 +7,7 @@ import { throwsMatching } from './helpers.js';
 describe('authentication', () => {
   it('turns a signed-in member into an actor', () => {
     assert.deepEqual(toActor({
+      id: '00000000-0000-4000-8000-000000000001',
       sub: '00000000-0000-4000-8000-000000000001',
       username: 'traveller',
       displayName: 'Traveller',

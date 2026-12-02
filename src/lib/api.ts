@@ -78,6 +78,8 @@ export function isUuidV4(value: unknown): value is string {
 // --- Response types the browser reads -------------------------------------------
 
 export interface SessionUser {
+  id: string;
+  /** The same as `id`; deprecated since 2.2.0, removed in 3.0.0 (VER-10). */
   sub: string;
   /** The local username, or the Traveller Name of a member who signs in with their AGT account. */
   username: string;

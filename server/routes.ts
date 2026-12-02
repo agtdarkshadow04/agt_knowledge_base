@@ -50,7 +50,7 @@ export interface ApiResponse {
  */
 export type RouteAuth = 'none' | 'member' | 'admin';
 /** Rate-limit buckets, each counted separately; `rateLimitRule()` in app.ts maps them to `rateLimits.*`. */
-export type RateLimitName = 'login' | 'iamLogin' | 'adminLogin' | 'setup' | 'adminPassword' | 'adminUploads';
+export type RateLimitName = 'login' | 'iamLogin' | 'memberPassword' | 'adminLogin' | 'setup' | 'adminPassword' | 'adminUploads';
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RouteDefinition {
@@ -62,7 +62,7 @@ export interface RouteDefinition {
   tag: 'auth' | 'public' | 'articles' | 'tags' | 'admin';
   summary: string;
   description?: string;
-  /** A 1.x path kept until 3.0.0; `replacedBy` names the route that replaces it (VER-10). */
+  /** A deprecated path kept until 3.0.0; `replacedBy` names the route that replaces it (VER-10). */
   replacedBy?: string;
   /** A deprecated route whose response differs from its replacement's, so it has its own handler case. */
   ownHandler?: boolean;
@@ -102,6 +102,7 @@ const routes: RouteDefinition[] = [
   { method: 'POST', path: '/api/member/iam/login', writesData: true, auth: 'none', rateLimit: 'iamLogin', operationId: 'createMemberIamSession', tag: 'auth', summary: 'Sign in a member with their AGT account through AGT IAM and set the member session cookie.', description: 'Available while `iam.enabled` is on and AGT IAM is configured. The first sign-in creates the member; each sign-in sets the role from the AGT IAM permission tier.', body: S.IamCredentials, response: { 200: S.MemberUser } },
   { method: 'POST', path: '/api/member/logout', writesData: false, auth: 'member', operationId: 'deleteMemberSession', tag: 'auth', summary: 'Sign the member out and clear the member session cookie.', response: { 204: S.NoContent } },
   { method: 'GET', path: '/api/member/session', writesData: false, auth: 'member', operationId: 'getMemberSession', tag: 'auth', summary: 'Return the signed-in member.', response: { 200: S.MemberUser } },
+  { method: 'POST', path: '/api/member/password', writesData: true, auth: 'member', rateLimit: 'memberPassword', operationId: 'changeMemberPassword', tag: 'auth', summary: 'Change the signed-in member\'s own password; ends their other sessions.', description: 'Local members only: an AGT member answers `409 managed_by_iam`. A wrong current password answers `401 invalid_credentials`.', body: S.MemberPasswordChangeBody, response: { 200: S.MemberUser } },
   { method: 'GET', path: '/api/settings/public', writesData: false, auth: 'none', operationId: 'getPublicSettings', tag: 'public', summary: 'Return the settings the public UI needs.', response: { 200: S.PublicSettings } },
 
   { method: 'GET', path: '/api/articles', writesData: false, auth: 'none', operationId: 'listPublicArticles', tag: 'articles', summary: 'List public articles, newest pinned first, one page at a time.', querystring: S.ArticleListQuery, response: { 200: S.ArticleList } },
@@ -143,11 +144,18 @@ const routes: RouteDefinition[] = [
   { method: 'GET', path: '/api/admin/auth/session', writesData: false, auth: 'admin', replacedBy: 'GET /api/admin/session', operationId: 'getAdminSessionDeprecated', tag: 'auth', summary: 'Deprecated: use GET /api/admin/session.', response: { 200: S.AdminSession } },
   { method: 'PUT', path: '/api/admin/auth/password', writesData: true, auth: 'admin', rateLimit: 'adminPassword', replacedBy: 'POST /api/admin/password', operationId: 'changeAdminPasswordDeprecated', tag: 'auth', summary: 'Deprecated: use POST /api/admin/password.', body: S.AdminPasswordBody, response: { 200: S.AdminSession } },
 
-  { method: 'GET', path: '/api/admin/users', writesData: false, auth: 'admin', operationId: 'listUsers', tag: 'admin', summary: 'List member accounts.', querystring: S.UserListQuery, response: { 200: S.LocalUserList } },
-  { method: 'POST', path: '/api/admin/users', writesData: true, auth: 'admin', operationId: 'createUser', tag: 'admin', summary: 'Create a member account.', body: S.UserCreateBody, response: { 201: S.LocalUser } },
-  { method: 'PUT', path: '/api/admin/users/{userId}', writesData: true, auth: 'admin', operationId: 'updateUser', tag: 'admin', summary: 'Replace a member account; a role change or deactivation signs the member out.', params: S.UserIdParams, body: S.UserUpdateBody, response: { 200: S.LocalUser } },
-  { method: 'PUT', path: '/api/admin/users/{userId}/password', writesData: true, auth: 'admin', operationId: 'setUserPassword', tag: 'admin', summary: 'Set a member\'s password and sign them out.', params: S.UserIdParams, body: S.UserPasswordBody, response: { 204: S.NoContent } },
-  { method: 'DELETE', path: '/api/admin/users/{userId}', writesData: true, auth: 'admin', operationId: 'deleteUser', tag: 'admin', summary: 'Delete a member account.', params: S.UserIdParams, response: { 204: S.NoContent } },
+  // The Members tab (spec MEM-7).
+  { method: 'GET', path: '/api/admin/members', writesData: false, auth: 'admin', operationId: 'listMembers', tag: 'admin', summary: 'List member accounts, newest first, one page at a time.', querystring: S.MemberListQuery, response: { 200: S.MemberList } },
+  { method: 'POST', path: '/api/admin/members', writesData: true, auth: 'admin', operationId: 'createMember', tag: 'admin', summary: 'Create a local member account.', description: 'A taken username or email address answers `400 validation_failed` with the field code `duplicate`.', body: S.UserCreateBody, response: { 201: S.MemberResult } },
+  { method: 'PUT', path: '/api/admin/members/{id}', writesData: true, auth: 'admin', operationId: 'updateMember', tag: 'admin', summary: 'Replace a member account; a role or security level change, or a deactivation, signs the member out.', params: S.MemberIdParams, body: S.MemberUpdateBody, response: { 200: S.MemberResult } },
+  { method: 'POST', path: '/api/admin/members/{id}/password', writesData: true, auth: 'admin', operationId: 'setMemberPassword', tag: 'admin', summary: 'Set a local member\'s password and sign them out.', params: S.MemberIdParams, body: S.UserPasswordBody, response: { 200: S.LocalUser } },
+  { method: 'DELETE', path: '/api/admin/members/{id}', writesData: true, auth: 'admin', operationId: 'deleteMember', tag: 'admin', summary: 'Delete a member account and their sessions.', params: S.MemberIdParams, response: { 204: S.NoContent } },
+  // The 2.x member routes, kept until 3.0.0 (VER-10): their responses differ from the routes above.
+  { method: 'GET', path: '/api/admin/users', writesData: false, auth: 'admin', replacedBy: 'GET /api/admin/members', ownHandler: true, operationId: 'listUsers', tag: 'admin', summary: 'Deprecated: use GET /api/admin/members, which pages with a cursor.', querystring: S.UserListQuery, response: { 200: S.LocalUserList } },
+  { method: 'POST', path: '/api/admin/users', writesData: true, auth: 'admin', replacedBy: 'POST /api/admin/members', ownHandler: true, operationId: 'createUser', tag: 'admin', summary: 'Deprecated: use POST /api/admin/members, which answers { member, notices }.', body: S.UserCreateBody, response: { 201: S.LocalUser } },
+  { method: 'PUT', path: '/api/admin/users/{userId}', writesData: true, auth: 'admin', replacedBy: 'PUT /api/admin/members/{id}', ownHandler: true, operationId: 'updateUser', tag: 'admin', summary: 'Deprecated: use PUT /api/admin/members/{id}, which answers { member, notices }.', params: S.UserIdParams, body: S.UserUpdateBody, response: { 200: S.LocalUser } },
+  { method: 'PUT', path: '/api/admin/users/{userId}/password', writesData: true, auth: 'admin', replacedBy: 'POST /api/admin/members/{id}/password', ownHandler: true, operationId: 'setUserPassword', tag: 'admin', summary: 'Deprecated: use POST /api/admin/members/{id}/password, which answers with the member.', params: S.UserIdParams, body: S.UserPasswordBody, response: { 204: S.NoContent } },
+  { method: 'DELETE', path: '/api/admin/users/{userId}', writesData: true, auth: 'admin', replacedBy: 'DELETE /api/admin/members/{id}', ownHandler: true, operationId: 'deleteUser', tag: 'admin', summary: 'Deprecated: use DELETE /api/admin/members/{id}.', params: S.UserIdParams, response: { 204: S.NoContent } },
   { method: 'GET', path: '/api/admin/stats', writesData: false, auth: 'admin', operationId: 'getStats', tag: 'admin', summary: 'Return content statistics.', response: { 200: S.AdminStats } },
   { method: 'GET', path: '/api/admin/articles', writesData: false, auth: 'admin', operationId: 'listAdminArticles', tag: 'admin', summary: 'List every article, at every visibility level.', querystring: S.ArticleListQuery, response: { 200: S.ArticleList } },
   { method: 'GET', path: '/api/admin/settings', writesData: false, auth: 'admin', operationId: 'getSettings', tag: 'admin', summary: 'Return each dashboard setting with its value and source.', response: { 200: S.AdminSettings } },

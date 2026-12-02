@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { AppContext } from '../context.js';
 import { HttpError } from '../http.js';
+import { fieldError } from '../../src/lib/errors.js';
 import { type AdminStats, type LocalUserRecord, type Role, type SecurityLevel } from '../domain.js';
 import { hashPassword } from '../passwords.js';
 import { assertDataWrite } from '../dataWrite.js';
@@ -60,11 +61,49 @@ function isUniqueViolation(error: unknown) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
 }
 
+/**
+ * A taken username or email address. The deprecated `/api/admin/users` routes answer `409 conflict`; the field
+ * error says which one, so the `/api/admin/members` routes answer `400 validation_failed` with the field code
+ * `duplicate` instead (spec MEM-3, `duplicateField()`).
+ */
 function conflictFrom(error: unknown): never {
   if (isUniqueViolation(error)) {
-    throw new HttpError(409, 'conflict', 'That username or email address is already in use.', { legacyCode: 'USER_CONFLICT' });
+    const field = (error as { constraint?: string }).constraint === 'local_users_email_key' ? 'email' : 'username';
+    const message = field === 'email' ? 'That email address is already in use.' : 'That username is already in use.';
+    throw new HttpError(409, 'conflict', 'That username or email address is already in use.', {
+      legacyCode: 'USER_CONFLICT',
+      fields: [fieldError(field, 'duplicate', message)],
+    });
   }
   throw error;
+}
+
+/** The `400 validation_failed` with field code `duplicate` of spec MEM-3, for a taken username or email address. */
+export function duplicateField(error: unknown): never {
+  if (error instanceof HttpError && error.error === 'conflict' && error.fields?.[0]?.code === 'duplicate') {
+    throw new HttpError(400, 'validation_failed', error.fields[0].message, { fields: error.fields });
+  }
+  throw error;
+}
+
+/** API-8: the opaque cursor of the newest-first members list, the position after its last item. */
+function encodeMemberCursor(createdAt: string, id: string) {
+  return Buffer.from(JSON.stringify([createdAt, id]), 'utf8').toString('base64url');
+}
+
+function decodeMemberCursor(cursor: string): { createdAt: string; id: string } | null {
+  if (!cursor) return null;
+  try {
+    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown;
+    if (Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && typeof value[1] === 'string'
+      && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)?$/.test(value[0])
+      && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value[1])) {
+      return { createdAt: value[0], id: value[1] };
+    }
+  } catch {
+    // Not base64url JSON: refused below.
+  }
+  throw new HttpError(400, 'invalid_request', 'The cursor is not valid for this list. Start again from the first page.');
 }
 
 async function lockedUser(client: pg.PoolClient, id: string) {
@@ -114,6 +153,41 @@ export class MemberRepository {
       total,
       totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
     };
+  }
+
+  /**
+   * The Members tab's list (spec MEM-7): newest first, `limit` at a time, with an opaque cursor (API-8). `q`
+   * searches usernames, Traveller Names, display names and email addresses.
+   */
+  async listMembers(query: { q: string; role: 'all' | Role; active: 'all' | 'active' | 'inactive'; limit: number; cursor: string }) {
+    const after = decodeMemberCursor(query.cursor);
+    const pool = await this.context.db.pool();
+    // The cursor keeps created_at as PostgreSQL's own text, microseconds included, so no row is skipped.
+    const result = await pool.query<LocalUserRow & { cursor_at: string }>(
+      `SELECT ${userColumns}, created_at::text AS cursor_at
+       FROM local_users
+       WHERE ($1 = '' OR username ILIKE '%' || $1 || '%' OR iam_traveller_name ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%' OR email ILIKE '%' || $1 || '%')
+         AND ($2 = 'all' OR role = $2)
+         AND ($3 = 'all' OR ($3 = 'active' AND is_active) OR ($3 = 'inactive' AND NOT is_active))
+         AND ($4::text IS NULL OR (created_at, id) < ($4::timestamptz, $5::uuid))
+       ORDER BY created_at DESC, id DESC
+       LIMIT $6`,
+      [query.q, query.role, query.active, after?.createdAt ?? null, after?.id ?? null, query.limit + 1],
+    );
+    const rows = result.rows.slice(0, query.limit);
+    const last = rows.at(-1);
+    return {
+      items: rows.map(toUser),
+      nextCursor: result.rows.length > query.limit && last ? encodeMemberCursor(last.cursor_at, last.id) : null,
+    };
+  }
+
+  /** One member, or `404 not_found`. */
+  async getUser(id: string) {
+    const pool = await this.context.db.pool();
+    const row = (await pool.query<LocalUserRow>(`SELECT ${userColumns} FROM local_users WHERE id = $1`, [id])).rows[0];
+    if (!row) throw new HttpError(404, 'not_found', 'User not found.', { legacyCode: 'USER_NOT_FOUND' });
+    return toUser(row);
   }
 
   async createUser(input: {
@@ -243,14 +317,16 @@ export class MemberRepository {
     try {
       await client.query('BEGIN');
       if ((await lockedUser(client, id)).auth_source === 'agt_iam') managedByIam();
-      await client.query(
+      const result = await client.query<LocalUserRow>(
         `UPDATE local_users
          SET password_hash = $2, session_version = session_version + 1, updated_at = now()
-         WHERE id = $1`,
+         WHERE id = $1
+         RETURNING ${userColumns}`,
         [id, passwordHash],
       );
       await client.query('DELETE FROM member_sessions WHERE user_id = $1', [id]);
       await client.query('COMMIT');
+      return toUser(result.rows[0]);
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
