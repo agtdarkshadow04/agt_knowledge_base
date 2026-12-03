@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { extractHeadings, Markdown } from './Markdown';
+import { ARTICLE_TOP_ID } from '../lib/markdown';
 import { ErrorState, LoadingState } from './States';
 import { ConfirmDialog } from './Dialog';
 import { Link, useNavigation } from './Navigation';
@@ -12,7 +13,7 @@ import { preferencesChangedEvent, readPreferences } from '../lib/preferences';
 import { routeHref } from '../lib/routes';
 import { formatTranslation } from '../translations';
 import { useI18n } from './I18n';
-import { BadgeCheckIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShieldCheckIcon, TrashIcon, UnlockKeyholeIcon, UserRoundIcon } from './Icons';
+import { ArrowUpIcon, BadgeCheckIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShieldCheckIcon, TrashIcon, UnlockKeyholeIcon, UserRoundIcon } from './Icons';
 
 function downloadFilename(title: string, extension: 'md' | 'pdf') {
   const basename = title
@@ -31,6 +32,9 @@ export function ArticlePage({ id }: { id: string }) {
   const { t, dateTime, error: describe } = useI18n();
   const viewerId = user?.id;
   const articleBodyRef = useRef<HTMLElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // #85: the link's fragment scrolls to the title; focus follows, so keyboard and screen reader users land there too.
+  const focusTitle = () => titleRef.current?.focus({ preventScroll: true });
   const [article, setArticle] = useState<Article | null>(null);
   const [loading, setLoading] = useState(true);
   const [allowDownloads, setAllowDownloads] = useState(() => readPreferences().allowDownloads);
@@ -176,7 +180,7 @@ export function ArticlePage({ id }: { id: string }) {
         <div className="article-title-row">
           <div>
             <p className="eyebrow">{formatTranslation(t.article.eyebrow, { version: article.version })}</p>
-            <h1>{article.title}</h1>
+            <h1 id={ARTICLE_TOP_ID} ref={titleRef} tabIndex={-1}>{article.title}</h1>
           </div>
           <div className="article-status">
             <VisibilityChip visibility={article.visibility} />
@@ -231,10 +235,17 @@ export function ArticlePage({ id }: { id: string }) {
         {headings.length > 0 && (
           <aside className="toc" aria-labelledby="toc-title">
             <h2 id="toc-title">{t.article.contents}</h2>
-            <ol>{headings.map((heading) => <li className={`depth-${heading.depth}`} key={heading.id}><a href={`#${heading.id}`}>{heading.text}</a></li>)}</ol>
+            <ol>
+              <li className="toc-top"><a href={`#${ARTICLE_TOP_ID}`} onClick={focusTitle}><ArrowUpIcon />{t.article.top}</a></li>
+              {headings.map((heading) => <li className={`depth-${heading.depth}`} key={heading.id}><a href={`#${heading.id}`}>{heading.text}</a></li>)}
+            </ol>
           </aside>
         )}
-        <article className="article-body" ref={articleBodyRef}><Markdown content={article.content} /></article>
+        <div className="article-main">
+          <article className="article-body" ref={articleBodyRef}><Markdown content={article.content} /></article>
+          {/* Outside the article body, so it is never part of the PDF. */}
+          <p className="back-to-top"><a href={`#${ARTICLE_TOP_ID}`} onClick={focusTitle}><ArrowUpIcon />{t.article.backToTop}</a></p>
+        </div>
       </div>
       {confirmDelete && (
         <ConfirmDialog

@@ -82,6 +82,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refused before it is uploaded (FE-6). An image in the article can have its alt text changed or be removed. Pasted
   or dropped files are not uploaded, since they would have no alt text, and images are not resized, which would store
   HTML.
+- **Top and Back to top** ([#85](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/85)): the article's
+  **Contents** box starts with **Top**, and every article ends with **Back to top**, at every width, with or without
+  headings. Both scroll to the title and move keyboard focus to it.
 - **Links to AGT IAM** (IAM-10, [#77](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/77)): while AGT
   sign-in is available, the sign-in page says **Forgot your AGT password? Reset it at AGT IAM** under the AGT form,
   and an AGT member's **Account** dialog links to **Change your password at AGT IAM**. Both open `iam.baseUrl` in a
