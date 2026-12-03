@@ -54,7 +54,6 @@ import {
 import { SettingsService } from './settings-service.js';
 import { TagService } from './tag-service.js';
 import { parseAdminAccountPassword, parseAdminSetup, parseCredentials, parseIamCredentials, parseListQuery, parseMemberPasswordChange, parseTagListQuery } from '../src/lib/validation.js';
-import { legacyPageRedirect } from '../src/lib/routes.js';
 
 export { csrfHeader } from './adminRoutes.js';
 
@@ -293,13 +292,6 @@ function registerStatic(app: FastifyInstance, staticDir: string) {
   app.get('/admin/', hidden, async (_request, reply) => reply.redirect('/admin', 301));
   // The files Vite copies from public/ (the logo, fonts and their licences, UI-15) at their own paths, never the entry pages.
   for (const file of publicFiles(root, assets)) app.get(`/${file}`, hidden, page(file));
-  // FE-4: the member UI's 1.x page paths redirect to their query-parameter deep links (deprecated; removed in 3.0.0).
-  const legacyPage = async (request: FastifyRequest, reply: FastifyReply) => {
-    const target = legacyPageRedirect(new URL(request.url, 'http://localhost').pathname);
-    if (!target) throw new HttpError(404, 'not_found', 'Route not found.', { legacyCode: 'NOT_FOUND' });
-    return reply.redirect(target, 301);
-  };
-  for (const path of ['/login', '/tags', '/articles/*']) app.get(path, hidden, legacyPage);
 }
 
 /** Every file under `root` except the entry pages and the hashed build output, as URL paths. */

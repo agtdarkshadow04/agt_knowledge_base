@@ -89,13 +89,3 @@ export function canonicalHref(pathname: string, search: string): string | null {
   const href = routeHref(route, new URLSearchParams(search));
   return href === `${pathname}${search}` || (href === '/' && pathname === '/' && search === '') ? null : href;
 }
-
-/** The pages of 1.x, which used paths, and their deep links now (deprecated; removed in 3.0.0). */
-export function legacyPageRedirect(pathname: string): string | null {
-  if (pathname === '/login') return '/?view=login';
-  if (pathname === '/tags') return '/?view=tags';
-  if (pathname === '/articles/new') return '/?view=new';
-  const match = /^\/articles\/([^/]+)(?:\/(history|edit))?\/?$/.exec(pathname);
-  if (!match || !isUuidV4(match[1])) return null;
-  return routeHref(match[2] ? { page: match[2] as 'history' | 'edit', id: match[1].toLowerCase() } : { page: 'article', id: match[1].toLowerCase() });
-}

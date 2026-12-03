@@ -760,7 +760,7 @@ describe('audit log (LOG-10, LOG-11, LOG-14)', () => {
 });
 
 describe('static files (SRV-9)', () => {
-  it('serves the two entries, the public files and hashed assets, redirects the 1.x page paths, and nothing else', async () => {
+  it('serves the two entries, the public files and hashed assets, and nothing else', async () => {
     const dist = mkdtempSync(join(tmpdir(), 'agt-dist-'));
     mkdirSync(join(dist, 'assets'));
     writeFileSync(join(dist, 'index.html'), '<!doctype html><title>member</title>');
@@ -785,23 +785,6 @@ describe('static files (SRV-9)', () => {
       assert.equal(slash.statusCode, 301);
       assert.equal(slash.headers.location, '/admin');
 
-      // FE-4: the 1.x page paths redirect to their deep links on /.
-      for (const [path, target] of [
-        ['/login', '/?view=login'],
-        ['/tags', '/?view=tags'],
-        ['/articles/new', '/?view=new'],
-        ['/articles/00000000-0000-4000-8000-000000000001', '/?article=00000000-0000-4000-8000-000000000001'],
-        ['/articles/00000000-0000-4000-8000-000000000001/history', '/?article=00000000-0000-4000-8000-000000000001&view=history'],
-        ['/articles/00000000-0000-4000-8000-000000000001/edit?x=1', '/?article=00000000-0000-4000-8000-000000000001&view=edit'],
-      ]) {
-        const reply = await site.inject({ method: 'GET', url: path });
-        assert.equal(reply.statusCode, 301, path);
-        assert.equal(reply.headers.location, target, path);
-      }
-      const unknownArticle = await site.inject({ method: 'GET', url: '/articles/not-an-id' });
-      assert.equal(unknownArticle.statusCode, 404);
-      assert.match(String(unknownArticle.headers['content-type']), /^application\/json/);
-
       // UI-15: the files from public/ at their own paths, with the SEC-3 headers.
       const logo = await site.inject({ method: 'GET', url: '/AgtOfficialLogo.webp' });
       assert.equal(logo.statusCode, 200);
@@ -815,7 +798,12 @@ describe('static files (SRV-9)', () => {
       assert.equal(asset.headers.expires, undefined);
       assert.equal(asset.headers['content-security-policy'], contentSecurityPolicy);
 
-      for (const path of ['/admin.html', '/api-docs', '/unknown', '/assets/missing.js']) {
+      // SRV-9: the 1.x page paths are gone, like every other path (#66).
+      for (const path of [
+        '/admin.html', '/api-docs', '/unknown', '/assets/missing.js', '/login', '/tags', '/articles/new',
+        '/articles/00000000-0000-4000-8000-000000000001', '/articles/00000000-0000-4000-8000-000000000001/history',
+        '/articles/00000000-0000-4000-8000-000000000001/edit',
+      ]) {
         const reply = await site.inject({ method: 'GET', url: path });
         assert.equal(reply.statusCode, 404, path);
         assert.match(String(reply.headers['content-type']), /^application\/json/, path);
