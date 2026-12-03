@@ -82,6 +82,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refused before it is uploaded (FE-6). An image in the article can have its alt text changed or be removed. Pasted
   or dropped files are not uploaded, since they would have no alt text, and images are not resized, which would store
   HTML.
+- **Show password** ([#76](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/76)): every password field,
+  on the sign-in pages, in the Account dialog and in the admin panel, has an eye button beside it that shows the typed
+  password and hides it again. Screen readers hear it as a *Show password* toggle (`aria-pressed`), and submitting the
+  form hides the password again.
 
 ### Changed
 

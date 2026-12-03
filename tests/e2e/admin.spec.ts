@@ -17,7 +17,7 @@ async function signIn(page: Page) {
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Admin sign-in' })).toBeVisible();
   await page.getByLabel('Username').fill(admin.username);
-  await page.getByLabel('Password').fill(admin.password);
+  await page.getByLabel('Password', { exact: true }).fill(admin.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   // The heading shows on the sign-in screen too; the tabs show the dashboard.
   await expect(page.getByRole('tablist')).toBeVisible();
@@ -39,7 +39,7 @@ test.describe('sign-in and sessions', () => {
   test('shows sign-in errors without leaving the sign-in screen', async ({ page }) => {
     await page.goto('/admin');
     await page.getByLabel('Username').fill(admin.username);
-    await page.getByLabel('Password').fill('Wrong-password-1!');
+    await page.getByLabel('Password', { exact: true }).fill('Wrong-password-1!');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toHaveText('The username or password is wrong.');
     await expect(page.getByRole('heading', { name: 'Admin sign-in' })).toBeVisible();

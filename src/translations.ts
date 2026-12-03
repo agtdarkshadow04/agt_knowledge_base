@@ -128,6 +128,7 @@ const en = {
     breadcrumb: 'Breadcrumb',
     deleting: 'Deleting…',
     skipToContent: 'Skip to main content',
+    showPassword: 'Show password',
   },
   roles: {
     Editor: 'Editor',
@@ -591,6 +592,7 @@ const fr: Translations = {
     breadcrumb: 'Fil d\'Ariane',
     deleting: 'Suppression…',
     skipToContent: 'Aller au contenu principal',
+    showPassword: 'Afficher le mot de passe',
   },
   roles: {
     Editor: 'Rédacteur',
@@ -1052,6 +1054,7 @@ const de: Translations = {
     breadcrumb: 'Brotkrümelnavigation',
     deleting: 'Wird gelöscht…',
     skipToContent: 'Zum Hauptinhalt springen',
+    showPassword: 'Passwort anzeigen',
   },
   roles: {
     Editor: 'Redakteur',
@@ -1513,6 +1516,7 @@ const es: Translations = {
     breadcrumb: 'Ruta de navegación',
     deleting: 'Eliminando…',
     skipToContent: 'Saltar al contenido principal',
+    showPassword: 'Mostrar contraseña',
   },
   roles: {
     Editor: 'Editor',
@@ -1974,6 +1978,7 @@ const pt: Translations = {
     breadcrumb: 'Trilha de navegação',
     deleting: 'Excluindo…',
     skipToContent: 'Pular para o conteúdo principal',
+    showPassword: 'Mostrar senha',
   },
   roles: {
     Editor: 'Editor',
@@ -2435,6 +2440,7 @@ const it: Translations = {
     breadcrumb: 'Percorso di navigazione',
     deleting: 'Eliminazione…',
     skipToContent: 'Vai al contenuto principale',
+    showPassword: 'Mostra password',
   },
   roles: {
     Editor: 'Redattore',
@@ -2896,6 +2902,7 @@ const th: Translations = {
     breadcrumb: 'เส้นทางนำทาง',
     deleting: 'กำลังลบ…',
     skipToContent: 'ข้ามไปยังเนื้อหาหลัก',
+    showPassword: 'แสดงรหัสผ่าน',
   },
   roles: {
     Editor: 'ผู้เขียน',
@@ -3357,6 +3364,7 @@ const zh: Translations = {
     breadcrumb: '导航路径',
     deleting: '正在删除…',
     skipToContent: '跳到主要内容',
+    showPassword: '显示密码',
   },
   roles: {
     Editor: '编辑者',
@@ -3818,6 +3826,7 @@ const hi: Translations = {
     breadcrumb: 'नेविगेशन पथ',
     deleting: 'हटाया जा रहा है…',
     skipToContent: 'मुख्य सामग्री पर जाएँ',
+    showPassword: 'पासवर्ड दिखाएँ',
   },
   roles: {
     Editor: 'संपादक',
@@ -4279,6 +4288,7 @@ const ja: Translations = {
     breadcrumb: 'パンくずリスト',
     deleting: '削除中…',
     skipToContent: 'メインコンテンツへ移動',
+    showPassword: 'パスワードを表示',
   },
   roles: {
     Editor: '編集者',

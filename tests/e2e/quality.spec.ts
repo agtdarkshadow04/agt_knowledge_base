@@ -37,7 +37,7 @@ async function adminPage(browser: Browser, options: { width?: number } = {}) {
   const page = await context.newPage();
   await page.goto('/admin');
   await page.getByLabel('Username').fill(admin.username);
-  await page.getByLabel('Password').fill(admin.password);
+  await page.getByLabel('Password', { exact: true }).fill(admin.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('tablist')).toBeVisible();
   return { context, page };

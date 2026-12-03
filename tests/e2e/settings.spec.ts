@@ -75,7 +75,7 @@ test('moves the 1.x preferences into the settings object once (FE-3, A11Y-6)', a
 test('words the API reference\'s schema limits in the reader\'s language (I18N-3, I18N-5)', async ({ page }) => {
   await page.goto('/admin');
   await page.getByLabel('Username').fill(admin.username);
-  await page.getByLabel('Password').fill(admin.password);
+  await page.getByLabel('Password', { exact: true }).fill(admin.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('tab', { name: 'API' }).click();
   const panel = page.getByRole('tabpanel', { name: 'API' });

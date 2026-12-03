@@ -67,7 +67,7 @@ test('signs a traveller in with their AGT account once the Admin switches it on'
 
   // Field errors come from the shared validator before anything is sent.
   await page.getByLabel('Traveller Name').fill('A'.repeat(43));
-  await page.getByLabel('Password').fill('x');
+  await page.getByLabel('Password', { exact: true }).fill('x');
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByLabel('Traveller Name')).toHaveAttribute('maxlength', '42');
   // An email address: only AGT IAM decides, and its answer has its own message (IAM-5).
@@ -76,11 +76,11 @@ test('signs a traveller in with their AGT account once the Admin switches it on'
   await expect(page.getByText('Enter your Traveller Name, not an email address.')).toBeVisible();
 
   await page.getByLabel('Traveller Name').fill(traveller.name);
-  await page.getByLabel('Password').fill('wrong');
+  await page.getByLabel('Password', { exact: true }).fill('wrong');
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toHaveText('The username or password is wrong.');
 
-  await page.getByLabel('Password').fill(traveller.password);
+  await page.getByLabel('Password', { exact: true }).fill(traveller.password);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   // MEM-8: the account button shows the Traveller Name and role, and opens the account dialog.
@@ -100,7 +100,7 @@ test('tells a traveller whose AGT account has no access to the Knowledge Base', 
   await page.goto('/?view=login');
   await chooseAgt(page);
   await page.getByLabel('Traveller Name').fill('Locked Out');
-  await page.getByLabel('Password').fill('Locked-Out-1');
+  await page.getByLabel('Password', { exact: true }).fill('Locked-Out-1');
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toHaveText('Your AGT account is not authorized for the Knowledge Base. Ask an AGT administrator for access.');
 });
@@ -133,7 +133,7 @@ test('signs every AGT member out when the Admin switches AGT sign-in off', async
   await page.goto('/?view=login');
   await chooseAgt(page);
   await page.getByLabel('Traveller Name').fill(traveller.name);
-  await page.getByLabel('Password').fill(traveller.password);
+  await page.getByLabel('Password', { exact: true }).fill(traveller.password);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 

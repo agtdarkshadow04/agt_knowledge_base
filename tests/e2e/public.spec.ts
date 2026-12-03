@@ -172,7 +172,7 @@ test.describe('member sign-in (FE-3)', () => {
     await expect(page.getByText(/AGT Knowledge Base account/)).toBeVisible();
     await expect(page.getByText(/cognito/i)).toHaveCount(0);
     await page.getByLabel('Username or email').fill(editor.username);
-    await page.getByLabel('Password').fill(editor.password);
+    await page.getByLabel('Password', { exact: true }).fill(editor.password);
     await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/\?view=new$/);
     expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key !== 'agt_knowledge_base_settings'))).toEqual([]);
@@ -189,7 +189,7 @@ test.describe('member sign-in (FE-3)', () => {
     await page.goto(`/?view=login&next=${encodeURIComponent('https://evil.example/')}`);
     await expect(page).toHaveURL(/\/\?view=login$/);
     await page.getByLabel('Username or email').fill(editor.username);
-    await page.getByLabel('Password').fill(editor.password);
+    await page.getByLabel('Password', { exact: true }).fill(editor.password);
     await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
   });
@@ -197,7 +197,7 @@ test.describe('member sign-in (FE-3)', () => {
   test('shows the sign-in error and stays on the page', async ({ page }) => {
     await page.goto('/?view=login');
     await page.getByLabel('Username or email').fill(editor.username);
-    await page.getByLabel('Password').fill('Wrong-password-1!');
+    await page.getByLabel('Password', { exact: true }).fill('Wrong-password-1!');
     await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toHaveText('The username or password is wrong.');
     await expect(page.getByRole('main').getByRole('button', { name: 'Sign in' })).toBeEnabled();
