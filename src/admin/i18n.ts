@@ -227,6 +227,7 @@ const en = {
     warnings: {
       log_tables_ignored: 'The backup contains log or control tables; they are ignored.',
       no_admin: 'The backup has no Admin account: first-run setup is needed after the restore.',
+      uploads_left_behind: 'The previous image files could not be deleted. Delete the uploads.restore-old-… folder in the data directory by hand.',
     },
     reasons: {
       too_large: 'The file is larger than the backup size limit.',
@@ -246,6 +247,8 @@ const en = {
       invalid_dump: 'The database dump is damaged or was not made by AGT Knowledge Base.',
       missing_tables: 'The database dump lacks tables the app needs.',
       invalid_admin: 'The backup\'s Admin account is invalid and could never sign in.',
+      missing_image: 'The backup lacks an image file its data refers to, or contains one it does not.',
+      invalid_image: 'An image file in the backup is damaged or not the type its data says.',
     },
   },
   logs: {
@@ -581,6 +584,7 @@ const fr: AdminTranslations = {
     warnings: {
       log_tables_ignored: 'La sauvegarde contient des tables de journaux ou de contrôle ; elles sont ignorées.',
       no_admin: 'La sauvegarde ne contient pas de compte Admin : la première installation sera nécessaire après la restauration.',
+      uploads_left_behind: 'Les anciens fichiers image n\'ont pas pu être supprimés. Supprimez à la main le dossier uploads.restore-old-… du répertoire de données.',
     },
     reasons: {
       too_large: 'Le fichier dépasse la taille maximale d\'une sauvegarde.',
@@ -600,6 +604,8 @@ const fr: AdminTranslations = {
       invalid_dump: 'L\'export de la base de données est endommagé ou n\'a pas été fait par AGT Knowledge Base.',
       missing_tables: 'Il manque à l\'export de la base de données des tables nécessaires à l\'application.',
       invalid_admin: 'Le compte Admin de la sauvegarde n\'est pas valide et ne pourrait jamais se connecter.',
+      missing_image: 'Il manque à la sauvegarde un fichier image auquel ses données font référence, ou elle en contient un auquel elles ne font pas référence.',
+      invalid_image: 'Un fichier image de la sauvegarde est endommagé ou n\'est pas du type indiqué par ses données.',
     },
   },
   logs: {
@@ -933,6 +939,7 @@ const de: AdminTranslations = {
     warnings: {
       log_tables_ignored: 'Die Sicherung enthält Protokoll- oder Steuerungstabellen; sie werden ignoriert.',
       no_admin: 'Die Sicherung hat kein Admin-Konto: Nach der Wiederherstellung ist die Ersteinrichtung nötig.',
+      uploads_left_behind: 'Die bisherigen Bilddateien konnten nicht gelöscht werden. Löschen Sie den Ordner uploads.restore-old-… im Datenverzeichnis von Hand.',
     },
     reasons: {
       too_large: 'Die Datei ist größer als die Grenze für Sicherungen.',
@@ -952,6 +959,8 @@ const de: AdminTranslations = {
       invalid_dump: 'Der Datenbank-Dump ist beschädigt oder wurde nicht von AGT Knowledge Base erstellt.',
       missing_tables: 'Dem Datenbank-Dump fehlen Tabellen, die die Anwendung braucht.',
       invalid_admin: 'Das Admin-Konto der Sicherung ist ungültig und könnte sich nie anmelden.',
+      missing_image: 'Der Sicherung fehlt eine Bilddatei, auf die ihre Daten verweisen, oder sie enthält eine, auf die sie nicht verweisen.',
+      invalid_image: 'Eine Bilddatei der Sicherung ist beschädigt oder nicht von dem Typ, den ihre Daten angeben.',
     },
   },
   logs: {
@@ -1285,6 +1294,7 @@ const es: AdminTranslations = {
     warnings: {
       log_tables_ignored: 'La copia contiene tablas de registro o de control; se ignoran.',
       no_admin: 'La copia no tiene cuenta Admin: tras restaurarla hará falta la configuración inicial.',
+      uploads_left_behind: 'No se pudieron eliminar los archivos de imagen anteriores. Elimina a mano la carpeta uploads.restore-old-… del directorio de datos.',
     },
     reasons: {
       too_large: 'El archivo supera el tamaño máximo de una copia de seguridad.',
@@ -1304,6 +1314,8 @@ const es: AdminTranslations = {
       invalid_dump: 'El volcado de la base de datos está dañado o no lo hizo AGT Knowledge Base.',
       missing_tables: 'Al volcado de la base de datos le faltan tablas que la aplicación necesita.',
       invalid_admin: 'La cuenta Admin de la copia no es válida y nunca podría iniciar sesión.',
+      missing_image: 'A la copia le falta un archivo de imagen al que se refieren sus datos, o contiene uno al que no se refieren.',
+      invalid_image: 'Un archivo de imagen de la copia está dañado o no es del tipo que indican sus datos.',
     },
   },
   logs: {
@@ -1637,6 +1649,7 @@ const pt: AdminTranslations = {
     warnings: {
       log_tables_ignored: 'O backup contém tabelas de log ou de controle; elas são ignoradas.',
       no_admin: 'O backup não tem conta Admin: será preciso fazer a configuração inicial após a restauração.',
+      uploads_left_behind: 'Não foi possível excluir os arquivos de imagem anteriores. Exclua manualmente a pasta uploads.restore-old-… no diretório de dados.',
     },
     reasons: {
       too_large: 'O arquivo é maior que o limite de tamanho de backup.',
@@ -1656,6 +1669,8 @@ const pt: AdminTranslations = {
       invalid_dump: 'O dump do banco de dados está danificado ou não foi feito pelo AGT Knowledge Base.',
       missing_tables: 'Faltam no dump do banco de dados tabelas de que o aplicativo precisa.',
       invalid_admin: 'A conta Admin do backup é inválida e nunca conseguiria entrar.',
+      missing_image: 'Falta ao backup um arquivo de imagem a que seus dados se referem, ou ele contém um a que não se referem.',
+      invalid_image: 'Um arquivo de imagem do backup está danificado ou não é do tipo indicado pelos seus dados.',
     },
   },
   logs: {
@@ -1989,6 +2004,7 @@ const it: AdminTranslations = {
     warnings: {
       log_tables_ignored: 'Il backup contiene tabelle di log o di controllo; vengono ignorate.',
       no_admin: 'Il backup non ha un account Admin: dopo il ripristino sarà necessaria la configurazione iniziale.',
+      uploads_left_behind: 'Non è stato possibile eliminare i file immagine precedenti. Elimina a mano la cartella uploads.restore-old-… nella directory dei dati.',
     },
     reasons: {
       too_large: 'Il file supera il limite di dimensione dei backup.',
@@ -2008,6 +2024,8 @@ const it: AdminTranslations = {
       invalid_dump: 'Il dump del database è danneggiato o non è stato creato da AGT Knowledge Base.',
       missing_tables: 'Al dump del database mancano tabelle necessarie all\'applicazione.',
       invalid_admin: 'L\'account Admin del backup non è valido e non potrebbe mai accedere.',
+      missing_image: 'Al backup manca un file immagine a cui fanno riferimento i suoi dati, oppure ne contiene uno a cui non fanno riferimento.',
+      invalid_image: 'Un file immagine del backup è danneggiato o non è del tipo indicato dai suoi dati.',
     },
   },
   logs: {
@@ -2341,6 +2359,7 @@ const th: AdminTranslations = {
     warnings: {
       log_tables_ignored: 'ข้อมูลสำรองมีตารางบันทึกหรือตารางควบคุม ซึ่งจะถูกละเว้น',
       no_admin: 'ข้อมูลสำรองไม่มีบัญชี Admin: ต้องตั้งค่าครั้งแรกหลังการกู้คืน',
+      uploads_left_behind: 'ไม่สามารถลบไฟล์รูปภาพเดิมได้ ให้ลบโฟลเดอร์ uploads.restore-old-… ในไดเรกทอรีข้อมูลด้วยตนเอง',
     },
     reasons: {
       too_large: 'ไฟล์ใหญ่เกินขีดจำกัดขนาดข้อมูลสำรอง',
@@ -2360,6 +2379,8 @@ const th: AdminTranslations = {
       invalid_dump: 'ดัมพ์ฐานข้อมูลเสียหายหรือไม่ได้สร้างโดย AGT Knowledge Base',
       missing_tables: 'ดัมพ์ฐานข้อมูลขาดตารางที่แอปต้องใช้',
       invalid_admin: 'บัญชี Admin ในข้อมูลสำรองไม่ถูกต้องและไม่สามารถเข้าสู่ระบบได้',
+      missing_image: 'ข้อมูลสำรองขาดไฟล์รูปภาพที่ข้อมูลอ้างถึง หรือมีไฟล์ที่ข้อมูลไม่ได้อ้างถึง',
+      invalid_image: 'ไฟล์รูปภาพในข้อมูลสำรองเสียหายหรือไม่ใช่ประเภทที่ข้อมูลระบุ',
     },
   },
   logs: {
@@ -2693,6 +2714,7 @@ const zh: AdminTranslations = {
     warnings: {
       log_tables_ignored: '备份包含日志表或控制表；它们将被忽略。',
       no_admin: '备份中没有 Admin 账户：恢复后需要进行首次设置。',
+      uploads_left_behind: '无法删除之前的图片文件。请手动删除数据目录中的 uploads.restore-old-… 文件夹。',
     },
     reasons: {
       too_large: '文件超过备份大小限制。',
@@ -2712,6 +2734,8 @@ const zh: AdminTranslations = {
       invalid_dump: '数据库转储已损坏或不是由 AGT Knowledge Base 创建的。',
       missing_tables: '数据库转储缺少应用所需的表。',
       invalid_admin: '备份中的 Admin 账户无效，永远无法登录。',
+      missing_image: '备份缺少其数据引用的图片文件，或包含其数据未引用的图片文件。',
+      invalid_image: '备份中的某个图片文件已损坏，或与其数据所述的类型不符。',
     },
   },
   logs: {
@@ -3045,6 +3069,7 @@ const hi: AdminTranslations = {
     warnings: {
       log_tables_ignored: 'बैकअप में लॉग या नियंत्रण तालिकाएँ हैं; उन्हें अनदेखा किया जाता है।',
       no_admin: 'बैकअप में कोई Admin खाता नहीं है: पुनर्स्थापना के बाद पहली बार सेटअप करना होगा।',
+      uploads_left_behind: 'पिछली छवि फ़ाइलें हटाई नहीं जा सकीं। डेटा निर्देशिका में uploads.restore-old-… फ़ोल्डर को स्वयं हटाएँ।',
     },
     reasons: {
       too_large: 'फ़ाइल बैकअप आकार सीमा से बड़ी है।',
@@ -3064,6 +3089,8 @@ const hi: AdminTranslations = {
       invalid_dump: 'डेटाबेस डंप क्षतिग्रस्त है या AGT Knowledge Base ने नहीं बनाया।',
       missing_tables: 'डेटाबेस डंप में ऐप के लिए ज़रूरी तालिकाएँ नहीं हैं।',
       invalid_admin: 'बैकअप का Admin खाता अमान्य है और कभी साइन इन नहीं कर सकता।',
+      missing_image: 'बैकअप में वह छवि फ़ाइल नहीं है जिसका उसका डेटा उल्लेख करता है, या उसमें ऐसी फ़ाइल है जिसका डेटा उल्लेख नहीं करता।',
+      invalid_image: 'बैकअप की कोई छवि फ़ाइल क्षतिग्रस्त है या उस प्रकार की नहीं है जो उसका डेटा बताता है।',
     },
   },
   logs: {
@@ -3397,6 +3424,7 @@ const ja: AdminTranslations = {
     warnings: {
       log_tables_ignored: 'バックアップにログまたは制御用のテーブルが含まれています。これらは無視されます。',
       no_admin: 'バックアップに Admin アカウントがありません。復元後に初回セットアップが必要です。',
+      uploads_left_behind: '以前の画像ファイルを削除できませんでした。データディレクトリの uploads.restore-old-… フォルダーを手動で削除してください。',
     },
     reasons: {
       too_large: 'ファイルがバックアップのサイズ上限を超えています。',
@@ -3416,6 +3444,8 @@ const ja: AdminTranslations = {
       invalid_dump: 'データベースダンプが破損しているか、AGT Knowledge Base で作成されたものではありません。',
       missing_tables: 'データベースダンプにアプリが必要とするテーブルがありません。',
       invalid_admin: 'バックアップの Admin アカウントは無効で、サインインできません。',
+      missing_image: 'バックアップに、データが参照する画像ファイルがないか、データが参照しない画像ファイルが含まれています。',
+      invalid_image: 'バックアップ内の画像ファイルが壊れているか、データが示す種類と異なります。',
     },
   },
   logs: {

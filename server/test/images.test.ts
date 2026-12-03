@@ -1,0 +1,436 @@
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, describe, it } from 'node:test';
+import yauzl from 'yauzl';
+import { withDataWrite } from '../dataWrite.js';
+import { detectImageType, ImageService, imageReferences, pendingImageHours, startImageExpiry, validateImage } from '../images.js';
+import { closeTestServers, createTestServer, type TestServer } from './postgres.js';
+
+/**
+ * Images in articles (#74): the SEC-9 checks of an upload, who may read an
+ * image (visibility regressions, SECURITY.md), attaching on save and refusing
+ * another article's or member's image, removal with the last reference and
+ * with the article, the expiry of unused uploads, and backups that carry the
+ * files (BAK-2, BAK-3, BAK-4, BAK-10), on a real PostgreSQL database.
+ */
+
+const csrf = { 'x-agt-request': '1', 'content-type': 'application/json' };
+const adminPassword = 'Admin-Password-1!';
+const memberPassword = 'Member-Password-1!';
+const servers: TestServer[] = [];
+
+after(async () => {
+  await closeTestServers(servers);
+});
+
+/** A real 1×1 PNG. */
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 1)]);
+const gif = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.alloc(40, 2)]);
+const webp = Buffer.concat([Buffer.from('RIFF', 'latin1'), Buffer.from([40, 0, 0, 0]), Buffer.from('WEBPVP8 ', 'latin1'), Buffer.alloc(40, 3)]);
+const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+describe('image checks (SEC-9)', () => {
+  it('detects PNG, JPEG, WebP and GIF by their magic bytes, and nothing else', () => {
+    assert.equal(detectImageType(png), 'image/png');
+    assert.equal(detectImageType(jpeg), 'image/jpeg');
+    assert.equal(detectImageType(webp), 'image/webp');
+    assert.equal(detectImageType(gif), 'image/gif');
+    for (const other of [svg, Buffer.from('<html></html>'), Buffer.from('%PDF-1.7\n'), Buffer.alloc(0), png.subarray(0, 10)]) {
+      assert.equal(detectImageType(other), null);
+    }
+  });
+
+  it('refuses SVG, a declared type or extension of another type, an empty file and one over the limit', () => {
+    assert.equal(validateImage(png, { declaredMime: 'image/png', fileName: 'map.PNG' }), 'image/png');
+    assert.equal(validateImage(jpeg, { declaredMime: 'image/jpg', fileName: 'photo.jpeg' }), 'image/jpeg');
+    assert.equal(validateImage(gif, { declaredMime: 'application/octet-stream', fileName: 'no-extension' }), 'image/gif');
+    assert.throws(() => validateImage(svg, { declaredMime: 'image/svg+xml', fileName: 'x.svg' }), { statusCode: 415, error: 'image_rejected' });
+    assert.throws(() => validateImage(png, { declaredMime: 'image/gif' }), { statusCode: 415, error: 'image_rejected' });
+    assert.throws(() => validateImage(png, { fileName: 'page.html' }), { statusCode: 415, error: 'image_rejected' });
+    assert.throws(() => validateImage(png, { fileName: 'map.jpg' }), { statusCode: 415, error: 'image_rejected' });
+    assert.throws(() => validateImage(Buffer.alloc(0)), { statusCode: 400, error: 'file_required' });
+    assert.throws(() => validateImage(png, { maxBytes: png.length - 1 }), { statusCode: 413, error: 'file_too_large' });
+    // No setting raises the limit above 10 MB.
+    assert.throws(() => validateImage(Buffer.concat([png, Buffer.alloc(10 * 1024 * 1024)]), { maxBytes: 50 * 1024 * 1024 }), { statusCode: 413 });
+  });
+
+  it('finds every image path in Markdown once, lowercase, and ignores malformed IDs', () => {
+    const id = '0B6C2F1E-7D4A-4C1E-9A52-3F0E8D2B6A71';
+    const content = `![a](/api/images/${id}) ![b](/api/images/${id.toLowerCase()}) [c](https://example.com/api/images/not-an-id) /api/images/${id}0`;
+    assert.deepEqual(imageReferences(content), [id.toLowerCase()]);
+  });
+});
+
+async function server(config = '') {
+  const created = await createTestServer({ config });
+  servers.push(created);
+  const setup = await created.app.inject({
+    method: 'POST', url: '/api/setup', headers: csrf,
+    payload: { setupPassword: 'test-setup-password-1A!', username: 'keeper', password: adminPassword },
+  });
+  assert.equal(setup.statusCode, 201, setup.body);
+  const admin = cookieFrom(setup, 'agt_knowledge_base_session');
+  const members: Record<string, string> = {};
+  for (const [username, role, securityLevel] of [['scribe', 'Moderator', 5], ['reader', 'Editor', 0], ['other', 'Editor', 5]] as const) {
+    const created_ = await created.app.inject({
+      method: 'POST', url: '/api/admin/members', headers: { ...csrf, cookie: admin },
+      payload: { username, displayName: username, role, securityLevel, password: memberPassword },
+    });
+    assert.equal(created_.statusCode, 201, created_.body);
+    const login = await created.app.inject({ method: 'POST', url: '/api/member/login', headers: csrf, payload: { username, password: memberPassword } });
+    assert.equal(login.statusCode, 200, login.body);
+    members[username] = cookieFrom(login, 'agt_knowledge_base_member_session');
+  }
+  return { target: created, admin, scribe: members.scribe, reader: members.reader, other: members.other };
+}
+
+function cookieFrom(reply: { headers: Record<string, unknown> }, name: string) {
+  const cookies = ([] as string[]).concat((reply.headers['set-cookie'] as string | string[] | undefined) ?? []);
+  const found = cookies.find((cookie) => cookie.startsWith(`${name}=`));
+  assert.ok(found, `no ${name} cookie`);
+  return found.split(';')[0];
+}
+
+function form(field: string, file: Buffer, fileName: string, type: string, extra = '') {
+  const boundary = `----agt${Math.random().toString(16).slice(2)}`;
+  const body = Buffer.concat([
+    Buffer.from(`${extra ? `--${boundary}\r\nContent-Disposition: form-data; name="${extra}"\r\n\r\nx\r\n` : ''}--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename="${fileName}"\r\nContent-Type: ${type}\r\n\r\n`),
+    file,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+function upload(target: TestServer, member: string | null, file = png, fileName = 'map.png', type = 'image/png', options: { field?: string; extra?: string; csrf?: boolean } = {}) {
+  const multipart = form(options.field ?? 'image', file, fileName, type, options.extra);
+  return target.app.inject({
+    method: 'POST', url: '/api/images',
+    headers: { ...(options.csrf === false ? {} : { 'x-agt-request': '1' }), ...(member ? { cookie: member } : {}), 'content-type': multipart.contentType },
+    payload: multipart.body,
+  });
+}
+
+async function uploaded(target: TestServer, member: string, file = png) {
+  const type = detectImageType(file)!;
+  const reply = await upload(target, member, file, `upload.${type.slice('image/'.length)}`, type);
+  assert.equal(reply.statusCode, 201, reply.body);
+  return JSON.parse(reply.body) as { id: string; url: string; mimeType: string; size: number };
+}
+
+function readImage(target: TestServer, id: string, member: string | null = null) {
+  return target.app.inject({ method: 'GET', url: `/api/images/${id}`, headers: member ? { cookie: member } : {} });
+}
+
+function writeArticle(target: TestServer, member: string, content: string, visibility: string | number = 'Public', id?: string, version?: number) {
+  return target.app.inject({
+    method: id ? 'PUT' : 'POST', url: id ? `/api/articles/${id}` : '/api/articles', headers: { ...csrf, cookie: member },
+    payload: { title: 'Portal glyphs', content, tagIds: [], visibility, ...(version ? { version } : {}) },
+  });
+}
+
+const showing = (url: string) => `The glyph chart for this portal:\n\n![Glyph chart](${url})\n`;
+
+function uploadsDir(target: TestServer) {
+  return join(target.dataDir, 'uploads');
+}
+
+function storedFiles(target: TestServer) {
+  return existsSync(uploadsDir(target)) ? readdirSync(uploadsDir(target)).sort() : [];
+}
+
+describe('uploading and reading images (#74)', () => {
+  it('stores a member\'s upload under a new name and shows it only to them until an article uses it', async () => {
+    const { target, scribe, reader, admin } = await server();
+    const image = await uploaded(target, scribe);
+    assert.match(image.id, /^[0-9a-f-]{36}$/);
+    assert.equal(image.url, `/api/images/${image.id}`);
+    assert.deepEqual({ mimeType: image.mimeType, size: image.size }, { mimeType: 'image/png', size: png.length });
+    assert.deepEqual(storedFiles(target), [`${image.id}.png`]);
+
+    const own = await readImage(target, image.id, scribe);
+    assert.equal(own.statusCode, 200);
+    assert.deepEqual(own.rawPayload, png);
+    assert.equal(own.headers['content-type'], 'image/png');
+    assert.equal(own.headers['content-disposition'], 'inline');
+    assert.equal(own.headers['x-content-type-options'], 'nosniff');
+    assert.match(String(own.headers['cache-control']), /no-store/);
+    // Nobody else sees a pending upload: visitors, other members, nor the Admin cookie (never read on this route).
+    for (const cookie of [null, reader, admin]) assert.equal((await readImage(target, image.id, cookie)).statusCode, 404);
+    // API-5: a malformed or unknown ID is 404 too.
+    assert.equal((await readImage(target, 'not-an-id')).statusCode, 404);
+    assert.equal((await readImage(target, '0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71', scribe)).statusCode, 404);
+  });
+
+  it('requires a member session and the CSRF header, and refuses what SEC-9 refuses', async () => {
+    const { target, scribe } = await server('uploads:\n  maxImageBytes: 2048\n');
+    assert.equal((await upload(target, null)).statusCode, 401);
+    assert.equal((await upload(target, scribe, png, 'map.png', 'image/png', { csrf: false })).statusCode, 403);
+    for (const [file, name, type] of [[svg, 'x.svg', 'image/svg+xml'], [svg, 'x.png', 'image/png'], [png, 'map.png', 'image/gif'], [png, 'map.gif', 'image/png']] as const) {
+      const reply = await upload(target, scribe, file, name, type);
+      assert.equal(reply.statusCode, 415, `${name} ${type}`);
+      assert.equal(JSON.parse(reply.body).error, 'image_rejected');
+    }
+    const large = await upload(target, scribe, Buffer.concat([png, Buffer.alloc(4096)]));
+    assert.equal(large.statusCode, 413);
+    assert.deepEqual(JSON.parse(large.body).params, { maxBytes: 2048 });
+    assert.equal((await upload(target, scribe, png, 'map.png', 'image/png', { field: 'backup' })).statusCode, 400);
+    assert.equal((await upload(target, scribe, png, 'map.png', 'image/png', { extra: 'action' })).statusCode, 400);
+    const json = await target.app.inject({ method: 'POST', url: '/api/images', headers: { ...csrf, cookie: scribe }, payload: {} });
+    assert.equal(json.statusCode, 415);
+    assert.equal(JSON.parse(json.body).error, 'multipart_required');
+    // Nothing refused is left behind (temporary files under backupsDir are always deleted, SEC-10).
+    assert.deepEqual(storedFiles(target), []);
+    assert.deepEqual(readdirSync(join(target.dataDir, 'backups', 'tmp')), []);
+    assert.equal(JSON.parse((await target.app.inject({ method: 'GET', url: '/api/settings/public' })).body).uploads.maxImageBytes, 2048);
+  });
+
+  it('attaches the image on save and lets readers of the article read it, at their level only', async () => {
+    const { target, scribe, reader, other, admin } = await server();
+    const publicImage = await uploaded(target, scribe);
+    const created = await writeArticle(target, scribe, showing(publicImage.url));
+    assert.equal(created.statusCode, 201, created.body);
+    for (const cookie of [null, reader, other, scribe]) assert.equal((await readImage(target, publicImage.id, cookie)).statusCode, 200);
+
+    // A level-3 article's image: members at level 3 or more only; visitors and level-0 members get 404.
+    const secret = await uploaded(target, scribe);
+    assert.equal((await writeArticle(target, scribe, showing(secret.url), 3)).statusCode, 201);
+    assert.equal((await readImage(target, secret.id, other)).statusCode, 200);
+    for (const cookie of [null, reader]) assert.equal((await readImage(target, secret.id, cookie)).statusCode, 404);
+
+    // Visitors read nothing while public browsing is off.
+    const off = await target.app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { ...csrf, cookie: admin }, payload: { values: { 'access.allowPublicBrowsing': false } } });
+    assert.equal(off.statusCode, 200, off.body);
+    assert.equal((await readImage(target, publicImage.id)).statusCode, 404);
+    assert.equal((await readImage(target, publicImage.id, reader)).statusCode, 200);
+  });
+
+  it('refuses another article\'s image and another member\'s upload, so an image never moves to a lower level', async () => {
+    const { target, scribe, other } = await server();
+    const secret = await uploaded(target, scribe);
+    const article = await writeArticle(target, scribe, showing(secret.url), 5);
+    assert.equal(article.statusCode, 201, article.body);
+    // Copying the URL into a Public article would show it to everyone.
+    for (const author of [scribe, other]) {
+      const copied = await writeArticle(target, author, showing(secret.url));
+      assert.equal(copied.statusCode, 400, copied.body);
+      assert.deepEqual(JSON.parse(copied.body).fields.map((field: { field: string; code: string }) => [field.field, field.code]), [['content', 'image_unavailable']]);
+    }
+    const pending = await uploaded(target, scribe);
+    const stolen = await writeArticle(target, other, showing(pending.url));
+    assert.equal(stolen.statusCode, 400);
+    // The refused write changed nothing: the upload is still pending and only its uploader's.
+    assert.equal((await readImage(target, pending.id, other)).statusCode, 404);
+    assert.equal((await readImage(target, pending.id, scribe)).statusCode, 200);
+    // Unknown image IDs are left alone.
+    assert.equal((await writeArticle(target, other, showing('/api/images/0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71'))).statusCode, 201);
+  });
+
+  it('keeps an image while a kept revision shows it, and deletes it with its last reference and with the article', async () => {
+    const { target, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    const created = await writeArticle(target, scribe, showing(image.url));
+    let article = JSON.parse(created.body) as { id: string; version: number };
+    let removedAt: number | null = null;
+    for (let step = 0; step < 6 && removedAt === null; step += 1) {
+      const updated = await writeArticle(target, scribe, `No picture any more, edit number ${step + 1} of this article.`, 'Public', article.id, article.version);
+      assert.equal(updated.statusCode, 200, updated.body);
+      article = JSON.parse(updated.body);
+      if (!storedFiles(target).length) removedAt = article.version;
+      else assert.equal((await readImage(target, image.id)).statusCode, 200, 'an old revision still shows it');
+    }
+    // The first revision, the only one showing it, is pruned once five newer ones exist.
+    assert.equal(removedAt, 6);
+    assert.equal((await readImage(target, image.id, scribe)).statusCode, 404);
+
+    const kept = await uploaded(target, scribe);
+    const second = JSON.parse((await writeArticle(target, scribe, showing(kept.url))).body) as { id: string; version: number };
+    assert.deepEqual(storedFiles(target), [`${kept.id}.png`]);
+    const deleted = await target.app.inject({ method: 'DELETE', url: `/api/articles/${second.id}?version=${second.version}`, headers: { 'x-agt-request': '1', cookie: scribe } });
+    assert.equal(deleted.statusCode, 204, deleted.body);
+    assert.deepEqual(storedFiles(target), []);
+  });
+
+  it('expires uploads no article used within 24 hours, as a data write', async () => {
+    const { target, scribe } = await server();
+    const unused = await uploaded(target, scribe);
+    const used = await uploaded(target, scribe);
+    assert.equal((await writeArticle(target, scribe, showing(used.url))).statusCode, 201);
+    const images = new ImageService(target.context);
+    assert.equal(await withDataWrite(target.context.db, () => images.expirePending(new Date())), 0);
+    assert.equal(await withDataWrite(target.context.db, () => images.expirePending(new Date(Date.now() + (pendingImageHours + 1) * 3_600_000))), 1);
+    assert.deepEqual(storedFiles(target), [`${used.id}.png`]);
+    assert.equal((await readImage(target, unused.id, scribe)).statusCode, 404);
+
+    // The job skips a run it is not admitted to (during a restore) and logs what it deleted.
+    const messages: string[] = [];
+    const log = { info: (_details: object, message: string) => messages.push(message), error: (_details: object, message: string) => messages.push(message) };
+    const skipped = startImageExpiry({ expirePending: async () => { throw new Error('ran'); } }, (work) => work(), async () => null, log);
+    await skipped.first;
+    skipped.stop();
+    const ran = startImageExpiry({ expirePending: async () => 2 }, (work) => work(), async () => ({ release: () => undefined }), log);
+    await ran.first;
+    ran.stop();
+    assert.deepEqual(messages, [`Deleted 2 image uploads no article used within ${pendingImageHours} hours.`]);
+  });
+});
+
+function unzip(archive: Buffer): Promise<Map<string, Buffer>> {
+  return new Promise((resolve, reject) => {
+    yauzl.fromBuffer(archive, { lazyEntries: true }, (error, zip) => {
+      if (error || !zip) return reject(error);
+      const files = new Map<string, Buffer>();
+      zip.on('entry', (entry: yauzl.Entry) => {
+        zip.openReadStream(entry, (streamError, stream) => {
+          if (streamError || !stream) return reject(streamError);
+          const chunks: Buffer[] = [];
+          stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+          stream.on('end', () => { files.set(entry.fileName, Buffer.concat(chunks)); zip.readEntry(); });
+        });
+      });
+      zip.on('end', () => resolve(files));
+      zip.readEntry();
+    });
+  });
+}
+
+async function zip(files: Map<string, Buffer>) {
+  const { default: yazl } = await import('yazl');
+  const archive = new yazl.ZipFile();
+  for (const [path, data] of files) archive.addBuffer(data, path);
+  archive.end();
+  const chunks: Buffer[] = [];
+  for await (const chunk of archive.outputStream) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+
+function restore(target: TestServer, admin: string, action: 'preview' | 'restore', archive: Buffer) {
+  const boundary = '----agtrestore';
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="action"\r\n\r\n${action}\r\n--${boundary}\r\nContent-Disposition: form-data; name="backup"; filename="backup.zip"\r\nContent-Type: application/zip\r\n\r\n`),
+    archive,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  return target.app.inject({ method: 'POST', url: '/api/admin/restore', headers: { 'x-agt-request': '1', cookie: admin, 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: body });
+}
+
+async function signInAgain(target: TestServer, username: string, password: string, path: string, cookie: string) {
+  const reply = await target.app.inject({ method: 'POST', url: path, headers: csrf, payload: { username, password } });
+  assert.equal(reply.statusCode, 200, reply.body);
+  return cookieFrom(reply, cookie);
+}
+
+describe('backups with images (BAK-2, BAK-3, BAK-4, BAK-10)', () => {
+  it('backs up every image file and restores them with the database', async () => {
+    const { target, admin, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    const article = JSON.parse((await writeArticle(target, scribe, showing(image.url))).body) as { id: string; version: number };
+    const pending = await uploaded(target, scribe, gif);
+
+    const backup = await target.app.inject({ method: 'GET', url: '/api/admin/backup', headers: { cookie: admin } });
+    assert.equal(backup.statusCode, 200, backup.body);
+    const files = await unzip(backup.rawPayload);
+    assert.deepEqual(files.get(`uploads/${image.id}.png`), png);
+    assert.deepEqual(files.get(`uploads/${pending.id}.gif`), gif);
+    const manifest = JSON.parse(files.get('manifest.json')!.toString()) as { files: Array<{ path: string }> };
+    assert.ok(manifest.files.some((file) => file.path === `uploads/${image.id}.png`));
+
+    // Change the live data: delete the article (and so its image), upload another.
+    assert.equal((await target.app.inject({ method: 'DELETE', url: `/api/articles/${article.id}?version=${article.version}`, headers: { 'x-agt-request': '1', cookie: scribe } })).statusCode, 204);
+    const later = await uploaded(target, scribe, jpeg);
+    assert.deepEqual(storedFiles(target), [`${pending.id}.gif`, `${later.id}.jpg`].sort());
+
+    const preview = await restore(target, admin, 'preview', backup.rawPayload);
+    assert.equal(preview.statusCode, 200, preview.body);
+    assert.equal(JSON.parse(preview.body).counts.article_images, 2);
+    const restored = await restore(target, admin, 'restore', backup.rawPayload);
+    assert.equal(restored.statusCode, 200, restored.body);
+    assert.deepEqual(JSON.parse(restored.body).warningCodes, []);
+    assert.deepEqual(storedFiles(target), [`${image.id}.png`, `${pending.id}.gif`].sort());
+    // Nothing is left beside the uploads folder (BAK-4 step 6.2).
+    assert.deepEqual(readdirSync(target.dataDir).filter((name) => name.startsWith('uploads.')), []);
+    assert.equal((await readImage(target, image.id)).statusCode, 200);
+    const member = await signInAgain(target, 'scribe', memberPassword, '/api/member/login', 'agt_knowledge_base_member_session');
+    assert.equal((await readImage(target, pending.id, member)).statusCode, 200);
+    // The pre-restore backup kept the replaced uploads.
+    const preRestore = readdirSync(join(target.dataDir, 'backups')).find((name) => name.startsWith('pre-restore-backup-') && name.endsWith('.zip'))!;
+    const { readFileSync } = await import('node:fs');
+    const kept = await unzip(readFileSync(join(target.dataDir, 'backups', preRestore)));
+    assert.deepEqual(kept.get(`uploads/${later.id}.jpg`), jpeg);
+  });
+
+  it('refuses an archive without an image file its rows refer to, with a file no row refers to, or with a damaged one', async () => {
+    const { target, admin, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    const backup = await target.app.inject({ method: 'GET', url: '/api/admin/backup', headers: { cookie: admin } });
+    const files = await unzip(backup.rawPayload);
+    const path = `uploads/${image.id}.png`;
+    const withManifest = async (change: (entries: Map<string, Buffer>) => void) => {
+      const entries = new Map(files);
+      change(entries);
+      const { createHash } = await import('node:crypto');
+      const manifest = JSON.parse(entries.get('manifest.json')!.toString());
+      manifest.files = [...entries].filter(([name]) => name !== 'manifest.json')
+        .map(([name, data]) => ({ path: name, size: data.length, sha256: createHash('sha256').update(data).digest('hex') }));
+      entries.set('manifest.json', Buffer.from(JSON.stringify(manifest)));
+      return zip(entries);
+    };
+    const cases: Array<[string, (entries: Map<string, Buffer>) => void]> = [
+      ['missing_image', (entries) => { entries.delete(path); }],
+      ['missing_image', (entries) => { entries.set('uploads/0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71.png', png); }],
+      ['invalid_image', (entries) => { entries.set(path, Buffer.concat([png, Buffer.from('x')])); }],
+    ];
+    for (const [reason, change] of cases) {
+      const reply = await restore(target, admin, 'preview', await withManifest(change));
+      assert.equal(reply.statusCode, 422, reply.body);
+      assert.equal(JSON.parse(reply.body).params.reason, reason);
+    }
+    // An SVG under an image name is not even extracted: only uploads/<uuid>.<png|jpg|webp|gif> is allowed (SEC-10).
+    const svgArchive = await withManifest((entries) => { entries.set(`uploads/${image.id}.svg`, svg); });
+    assert.equal(JSON.parse((await restore(target, admin, 'preview', svgArchive)).body).params.reason, 'unsafe_zip');
+  });
+
+  it('puts the previous uploads back when the restore fails after replacing them (BAK-10)', async () => {
+    let failAfterSwap = false;
+    const created = await createTestServer({
+      backupTools: (real) => async (tool, args, options) => {
+        const result = await real(tool, args, options);
+        if (failAfterSwap && tool === 'pg_restore' && args.includes('--clean')) {
+          failAfterSwap = false;
+          // The staged folder loses a file, so the step 5 health check fails after the swap.
+          const staged = readdirSync(created.dataDir).find((name) => name.startsWith('uploads.restore-new-'))!;
+          for (const file of readdirSync(join(created.dataDir, staged))) rmSync(join(created.dataDir, staged, file));
+        }
+        return result;
+      },
+    });
+    servers.push(created);
+    const setup = await created.app.inject({
+      method: 'POST', url: '/api/setup', headers: csrf,
+      payload: { setupPassword: 'test-setup-password-1A!', username: 'keeper', password: adminPassword },
+    });
+    const admin = cookieFrom(setup, 'agt_knowledge_base_session');
+    await created.app.inject({
+      method: 'POST', url: '/api/admin/members', headers: { ...csrf, cookie: admin },
+      payload: { username: 'scribe', displayName: 'scribe', role: 'Moderator', securityLevel: 5, password: memberPassword },
+    });
+    const scribe = await signInAgain(created, 'scribe', memberPassword, '/api/member/login', 'agt_knowledge_base_member_session');
+    const inBackup = await uploaded(created, scribe);
+    assert.equal((await writeArticle(created, scribe, showing(inBackup.url))).statusCode, 201);
+    const backup = await created.app.inject({ method: 'GET', url: '/api/admin/backup', headers: { cookie: admin } });
+    const live = await uploaded(created, scribe, gif);
+    const before = storedFiles(created);
+
+    failAfterSwap = true;
+    const reply = await restore(created, admin, 'restore', backup.rawPayload);
+    assert.equal(reply.statusCode, 500, reply.body);
+    assert.equal(JSON.parse(reply.body).message, 'The restore failed and was rolled back. Nothing was changed.');
+    assert.deepEqual(storedFiles(created), before);
+    assert.deepEqual(readdirSync(created.dataDir).filter((name) => name.startsWith('uploads.')), []);
+    // The rollback restores the pre-restore dump, which has no session rows, so the member signs in again.
+    const again = await signInAgain(created, 'scribe', memberPassword, '/api/member/login', 'agt_knowledge_base_member_session');
+    assert.equal((await readImage(created, live.id, again)).statusCode, 200);
+    assert.equal(created.operations.state, 'idle');
+  });
+});

@@ -16,6 +16,7 @@ For contributors: the route table, with each route's TypeBox schemas, is `server
 - [Lists, filters, and pagination](#lists-filters-and-pagination)
 - [Request validation](#request-validation)
 - [Errors](#errors)
+- [Images](#images)
 - [Limits and caching](#limits-and-caching)
 - [Settings](#settings)
 - [Backups](#backups)
@@ -224,14 +225,15 @@ Every error response has the same body (API-6):
 | `code` | **Deprecated**: the 1.x UPPER_SNAKE_CASE code (second column below). Removed in 3.0.0 |
 | `issues` | **Deprecated**: the 1.x Zod issues of a semantic validation failure. Removed in 3.0.0 |
 
-Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`, `email_not_allowed` (AGT sign-in, spec IAM-5).
+Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`, `email_not_allowed` (AGT sign-in, spec IAM-5), `image_unavailable` (`content` shows an image
+of another article, or another member's unattached upload; [Images](#images)).
 
 `500 internal` never includes internal details; the server logs them with a request ID.
 
 | Status | `error` | Deprecated `code` | Meaning |
 | --- | --- | --- | --- |
 | 400 | `invalid_request` | `INVALID_REQUEST`, `INVALID_JSON` | The body is missing or not valid JSON, a restore upload has an unexpected part, or a cursor cannot be used. |
-| 400 | `file_required` | `FILE_REQUIRED` | A restore upload has no `backup` file. |
+| 400 | `file_required` | `FILE_REQUIRED` | A restore upload has no `backup` file, or an image upload no `image` file or an empty one. |
 | 400 | `validation_failed` | `VALIDATION_ERROR`, `INVALID_VERSION`, `INVALID_TAG_IDS`, `PASSWORD_REUSED`, `INVALID_ACTION` | The path, query or body fails validation; see `fields`. |
 | 400 | `no_changes` | `NO_CHANGES` | An article update changes nothing. |
 | 400 | `tag_not_orphaned` | `TAG_NOT_ORPHANED` | The tag is not an unresolved reference on that article. |
@@ -250,9 +252,10 @@ Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), 
 | 409 | `managed_by_iam` | `MANAGED_BY_IAM` | The member signs in with their AGT account: only AGT IAM changes their name, role, security level or password. |
 | 409 | `defined_in_config` | `SETTING_DEFINED_IN_FILE` | The setting (`params.key`) is defined in `config.yaml` and cannot be changed through the API. |
 | 410 | `setup_complete` | `SETUP_ALREADY_COMPLETED` | An Admin already exists, so setup is closed (even while the setup password is still set). |
-| 413 | `file_too_large` | `BODY_TOO_LARGE` | A backup upload exceeds `backup.maxZipBytes` (`params.maxBytes`). |
+| 413 | `file_too_large` | `BODY_TOO_LARGE` | A backup upload exceeds `backup.maxZipBytes`, or an image `uploads.maxImageBytes` (`params.maxBytes`). |
 | 413 | `body_too_large` | `BODY_TOO_LARGE` | A JSON body exceeds 1 MB. |
-| 415 | `multipart_required` | `MULTIPART_REQUIRED` | `POST /api/admin/restore` was not sent as `multipart/form-data`. |
+| 415 | `multipart_required` | `MULTIPART_REQUIRED` | `POST /api/admin/restore` or `POST /api/images` was not sent as `multipart/form-data`. |
+| 415 | `image_rejected` | — | The uploaded file is not a PNG, JPEG, WebP or GIF image by its contents, or its declared type or file extension names another type (SEC-9). |
 | 422 | `archive_rejected` | `INVALID_BACKUP` | The backup archive failed a check (layout, manifest, checksums, limits, the dump's contents, a newer format or schema, or a 1.x backup); the message says why, `params.reason` gives the check as a code clients translate, and nothing changed. |
 | 429 | `rate_limited` | `RATE_LIMITED` | Too many attempts; wait `params.retryAfterSeconds` (also sent as `Retry-After`). |
 | 503 | `setup_password_missing` | `SETUP_DISABLED` | `AGT_KNOWLEDGE_BASE_SETUP_PASSWORD` is not set on the server, so setup is unavailable. |
@@ -262,9 +265,35 @@ Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), 
 | 500 | `internal` | `INTERNAL_ERROR` | An unexpected failure, or a restore that failed (the message says whether it was rolled back). |
 | 503 | `maintenance` | `MAINTENANCE` | A restore is running or has failed, or a write waited 30 seconds for a backup; retry after `params.retryAfterSeconds` (also sent as `Retry-After`). |
 
+## Images
+
+Members put images in articles (#74). An image is a file of its own, shown in Markdown by its path:
+`![Alt text](/api/images/{id})`.
+
+- **Upload:** `POST /api/images` (a member session and `x-agt-request: 1`), `multipart/form-data` with one file
+  named `image`. Only PNG, JPEG, WebP and GIF, recognised by the file's contents; a declared type or a file
+  extension that names another type is refused, and so is SVG (`415 image_rejected`, SEC-9). At most
+  `uploads.maxImageBytes` (`413 file_too_large`). The answer is `201` with `{ id, url, mimeType, size }`.
+- **Unattached uploads:** a new image is visible only to the member who uploaded it. Saving an article whose
+  `content` shows it (create, update) attaches it to that article. Uploads no article uses are deleted after
+  24 hours.
+- **Reading:** `GET /api/images/{id}` answers whoever may read an article version that shows the image: the article
+  itself, or one of its kept revisions, each at most at the reader's security level. Visitors read at level 0,
+  and only while `access.allowPublicBrowsing` is on; members send their session cookie. Anything else, a
+  malformed ID included, answers `404 not_found`. The file comes with the type its contents were detected as and
+  `Content-Disposition: inline`, and like every API response it is not cached.
+- **Saving:** an article's `content` may show its own images and the saving member's unattached uploads. An image
+  of another article, or another member's upload, answers `400 validation_failed` with the field error
+  `{ field: "content", code: "image_unavailable" }`: upload the image again instead of copying its address, so an
+  image never becomes readable at a lower level than the article it came from. Paths to unknown images are left
+  alone.
+- **Removal:** an image is deleted when neither its article nor any kept revision shows it any more, and with
+  its article.
+- **Backups** include every image file (`uploads/<id>.<ext>`), and a restore puts them back with the database.
+
 ## Limits and caching
 
-**Body size.** JSON bodies are limited to 1 MB (`413 body_too_large`), except restore uploads, whose `backup` file may be up to the effective `backup.maxZipBytes` (200 MiB by default; `413 file_too_large`). The limit is checked against `Content-Length` and while reading, after authentication, so anonymous clients cannot make the server buffer large bodies.
+**Body size.** JSON bodies are limited to 1 MB (`413 body_too_large`), except restore uploads, whose `backup` file may be up to the effective `backup.maxZipBytes` (200 MiB by default; `413 file_too_large`), and image uploads, whose `image` file may be up to the effective `uploads.maxImageBytes` (10 MB, the most it can be; `413 file_too_large`). The limit is checked against `Content-Length` and while reading, after authentication, so anonymous clients cannot make the server buffer large bodies.
 
 **Rate limits** (SEC-7, `@fastify/rate-limit`). These routes are limited per client address, right after the CSRF and session checks and before the body is read. An exceeded limit answers `429 rate_limited` with a `Retry-After` header (seconds). Limits are configured under `rateLimits.*` in `config.yaml`, are kept in memory, and reset when the API restarts. A deprecated path shares its replacement's limit.
 
@@ -276,6 +305,7 @@ Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), 
 | `POST /api/admin/password` | `rateLimits.login` (deprecated `rateLimits.adminPassword` overrides it) | 10 per 15 minutes |
 | `POST /api/setup` | `rateLimits.setup` | 10 per 15 minutes |
 | `POST /api/admin/restore` | `rateLimits.adminUploads` | 120 per 15 minutes |
+| `POST /api/images` | `rateLimits.imageUploads` | 120 per 15 minutes |
 
 Each route has its own counter, so member sign-in attempts never use up the Admin's.
 

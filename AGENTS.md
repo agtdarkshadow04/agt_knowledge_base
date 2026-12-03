@@ -90,12 +90,13 @@ healthy (TEST-8), on pull requests and pushes to `main`. Releases follow `docs/R
 | `server/adminRoutes.ts`, `server/memberRoutes.ts` | `authenticationHook`, the one `onRequest` hook that checks CSRF and the session cookies (AUTH-9, SEC-5), and the `/api/admin/*` dispatcher; `memberRoutes.ts` dispatches the member routes (spec §9.4). The Members tab's routes are `/api/admin/members` (MEM-7); the 2.x `/api/admin/users` paths stay, deprecated, with their own answers until 4.0.0. The public reads are in `createRequestHandler()` in `app.ts`, which passes everything else to the member routes. The Admin dispatcher never reads `request.actor` |
 | `server/*-service.ts` | Domain logic, built with the context. `settings-service.ts` reads and writes the `settings` table (CFG-8) and the public settings |
 | `server/backupCodes.ts` | The archive rejection reasons (`params.reason` of `archive_rejected`) and restore warning codes, without imports so the browser's translation tests can read them (I18N-6) |
+| `server/images.ts` | Article images (#74): `detectImageType()`/`validateImage()` (SEC-9), `ImageService` (upload, read, the reference check and attaching on save, removal, expiry) and `startImageExpiry()`, the hourly job that deletes uploads no article used within 24 hours |
 | `server/backup.ts`, `server/zip.ts` | Backup and restore (§12): `BackupService` runs `pg_dump`/`pg_restore` as child processes (BAK-6), writes the BAK-2 archive, previews in the preview database with the table-of-contents allowlist (`allowlistToc`, `EXPECTED_TABLES`, BAK-3), restores with the pre-restore backup and rollback (BAK-4, BAK-10, BAK-11); `zip.ts` is the only ZIP reader and writer (SEC-10) |
 | `server/operation.ts`, `server/dataWrite.ts` | The BAK-12 shared operation lock: `PostgresOperations` (control connection, startup, activity lease and admission, following, starting and finishing operations, owner failure, the `restore-failed.json` marker); `withDataWrite()` runs a `writesData` route under the shared write lock, and `assertDataWrite()` makes repository writes outside it throw (BAK-8) |
 | `server/logs.ts`, `server/audit.ts` | The log store (§13): `LogStore` (server log entries buffered until the store is open, audit writes with LOG-11 coalescing, the LOG-12 IP hash, retention), `createLogger()` (pino multistream to stdout and the server log, LOG-5), `startRetention()` (LOG-15), streamed JSON Lines/CSV exports with formula neutralization (LOG-22); `audit.ts` is the one `onResponse` hook that writes every audit entry (LOG-11) and `writeSummary()` (LOG-14) |
 | `server/domain.ts` | Types, visibility access rules, domain `HttpError` subclasses; re-exports the shared types from `src/lib/api.ts` |
 | `server/db.ts` | `Database` (lazily created `pg.Pool`, which a restore closes; inside `withDataWrite()` its pool runs everything on the write's client, with repository transactions as savepoints), `withTransaction()`, `MIGRATIONS`, `CONTROL_MIGRATIONS`, `LOG_MIGRATIONS`, `migrateAtStartup()` (the BAK-12 startup steps: superuser check, migration lock, control schema, failed-restore check, log store, app migrations under the shared write lock) and `runMigrations()` |
-| `server/repository.ts`, `server/repository/*.ts` | All SQL (SRV-4): the repository interfaces and `ping()`; `articles.ts` (articles, revisions, tags), `members.ts` (member accounts, statistics), `sessions.ts` (the Admin, sign-in, both session tables), `settings.ts`, `control.ts` (the `control.operation` row and the advisory locks), `backup.ts` (the preview database, restore checks and the step 6.1 commit), `logs.ts` (the `logs` schema) |
+| `server/repository.ts`, `server/repository/*.ts` | All SQL (SRV-4): the repository interfaces and `ping()`; `articles.ts` (articles, revisions, tags), `members.ts` (member accounts, statistics), `sessions.ts` (the Admin, sign-in, both session tables), `settings.ts`, `control.ts` (the `control.operation` row and the advisory locks), `backup.ts` (the preview database, restore checks and the step 6.1 commit), `images.ts` (article images and who may read them), `logs.ts` (the `logs` schema) |
 | `server/migrations/NNNN_<name>.sql`, `server/migrations/control/NNNN_<name>.sql`, `server/migrations/logs/NNNN_<name>.sql` | Every schema change, imported as text into `MIGRATIONS` (DATA-3); the `control` schema's migrations into `CONTROL_MIGRATIONS` (BAK-12) and the `logs` schema's into `LOG_MIGRATIONS` (LOG-1), which backups and restores never touch |
 | `server/rate-limit.ts`, `server/line-diff.ts` | The shared store behind `@fastify/rate-limit` (keyed by `request.ip`, which honours `server.trustProxy`, plus the route's bucket), revision diff |
 | `server/test/` | `node:test` server tests; `helpers.ts` has `testContext()`, `fakeDatabase()`, `testOperations()`, `testLogs()`, `dataWriteIt()`, `assertMatches()`, `rejectsMatching()`, `match.*`, `respond()`; `postgres.ts` has `createTestServer()` and `createTestDatabase()` for the real-PostgreSQL tests in `postgres.test.ts` (TEST-3, TEST-4: startup, backups, the BAK-3 allowlist on real dumps, restore previews, rollback and recovery, and two processes on one database) |
@@ -150,7 +151,7 @@ healthy (TEST-8), on pull requests and pushes to `main`. Releases follow `docs/R
   the response before sending it, so the transaction commits first. Every repository function that writes the main
   database calls `assertDataWrite()` first; repository tests use `dataWriteIt()`. `server/test/server.test.ts` checks the declarations.
 - **Logging (§13):** log through the pino logger (`app.log`, `request.log`, or the logger `server/index.ts` builds)
-  with a `source` (`startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `http`, `auth`,
+  with a `source` (`startup`, `shutdown`, `config`, `migrations`, `retention`, `uploads`, `backup`, `http`, `auth`,
   `security`); never `console.*` in the server. Never log passwords, tokens, cookies, keys, request bodies or raw IPs
   (SRV-6, LOG-9). Never audit by hand: the `onResponse` hook in `server/audit.ts` audits every non-GET route, GET routes
   with `audit: true` in `server/routes.ts` (downloads, exports), admin 401/403s and every 429. A handler adds the target
@@ -239,9 +240,15 @@ healthy (TEST-8), on pull requests and pushes to `main`. Releases follow `docs/R
   `member_sessions` are in `sessionTables`: their rows are never dumped (`--exclude-table-data`) and every restore
   empties them. `config.yaml` is included in backups but never restored (BAK-5). Never let a dump restore anything
   the allowlist does not keep, and never point `database.previewName` at the app's database (startup refuses it).
-- The app has no anonymous writes (so no ALTCHA, §11), no file uploads other than backup archives (SEC-9, BAK-1:
-  multipart, streamed to a temporary directory under `backupsDir` that is always deleted), and shows
-  no portal codes (UI-14).
+- The app has no anonymous writes (so no ALTCHA, §11) and shows no portal codes (UI-14). Its only uploads are backup
+  archives (BAK-1) and members' article images (#74, SEC-9), both multipart, streamed to a temporary directory under
+  `backupsDir` that is always deleted. **Images (`server/images.ts`):** checked by magic bytes only through
+  `validateImage()`, never trusted by name or declared type, and never SVG; files are written before the database
+  change and removed after the commit (`afterCommit()`/`afterRollback()` in `dataWrite.ts`). An image is read like
+  the article versions that show it (`findVisible()` in `repository/images.ts`), and an article write that shows
+  another article's image or another member's upload is refused (`checkReferences()`): never relax either, or an
+  image becomes readable below its article's level. Every article write calls `saveImages()` in `memberRoutes.ts`,
+  and a delete `beforeDelete()`.
 - **Frontend (§14–§16):** call the API only through `apiRequest()`/`apiFetch()` in `src/lib/client.ts`; no router
   (a new page is a `Route` in `src/lib/routes.ts` and a case in `src/App.tsx`, linked with `Link` from
   `components/Navigation.tsx`); icons only from `components/Icons.tsx`; every dialog through `Dialog`/`ConfirmDialog`

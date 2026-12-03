@@ -58,7 +58,7 @@ describe('settings precedence (CFG-7)', () => {
     assert.deepEqual(lockedSettingKeys(config), ['site.title', 'backup.maxEntries']);
     assert.deepEqual(settingStates(config, stored).map((state) => state.key), [
       'site.title', 'site.subtitle', 'site.supportUrl', 'articles.defaultVisibility',
-      'access.allowPublicBrowsing', 'backup.maxZipBytes', 'backup.maxUncompressedBytes', 'backup.maxEntries',
+      'access.allowPublicBrowsing', 'uploads.maxImageBytes', 'backup.maxZipBytes', 'backup.maxUncompressedBytes', 'backup.maxEntries',
       'logs.serverRetentionDays', 'logs.serverMaxEntries', 'logs.auditRetentionDays', 'logs.auditMaxEntries',
       'iam.enabled',
     ]);
@@ -86,6 +86,7 @@ describe('SettingsService', () => {
       articles: { defaultVisibility: 1 },
       access: { allowPublicBrowsing: true },
       iam: { signIn: false },
+      uploads: { maxImageBytes: 10_485_760 },
     });
     assertCalledWith(database.query, 'SELECT key, value FROM settings');
   });

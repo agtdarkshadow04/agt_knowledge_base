@@ -99,6 +99,8 @@ export interface ApplicationSettings {
   access: { allowPublicBrowsing: boolean };
   /** `signIn`: members can sign in with their AGT account. */
   iam: { signIn: boolean };
+  /** `maxImageBytes`: the largest image a member may upload into an article (#74). */
+  uploads: { maxImageBytes: number };
 }
 
 export interface CanonicalTag {

@@ -13,6 +13,9 @@ import { backupLimits } from '../src/lib/validation.js';
 /** Where the server looks for its configuration file unless AGT_KNOWLEDGE_BASE_CONFIG_FILE says otherwise. */
 export const defaultConfigPath = './config.yaml';
 
+/** SEC-9: no uploaded image is larger than 10 MB, whatever `uploads.maxImageBytes` says. */
+export const maxImageBytes = 10 * 1024 * 1024;
+
 /** The default listen port, from the spec's app registry (§2.1). */
 export const defaultPort = 8081;
 
@@ -66,6 +69,11 @@ export const EDITABLE_SETTINGS = {
     'Visibility of new articles: Public, Internal, Admin (legacy) or 0-5.',
   ),
   'access.allowPublicBrowsing': editable(Type.Boolean(), true, 'Whether visitors who are not signed in can browse public articles.'),
+  'uploads.maxImageBytes': editable(
+    integer(1024, maxImageBytes),
+    maxImageBytes,
+    'Largest image a member may upload into an article, in bytes (at most 10 MB, SEC-9).',
+  ),
   'backup.maxZipBytes': editable(
     integer(backupLimits.maxZipBytes.min, backupLimits.maxZipBytes.max),
     200 * 1024 * 1024,
@@ -149,6 +157,8 @@ export const ConfigSchema = Type.Object({
   storage: group({
     dataDir: Type.String({ minLength: 1, default: 'data' }),
     backupsDir: Type.String({ minLength: 1, default: 'backups' }),
+    /** Uploaded images (DATA-9), relative to dataDir. */
+    uploadsDir: Type.String({ minLength: 1, default: 'uploads' }),
   }),
   database: group({
     host: optional(Type.String({ minLength: 1 })),
@@ -171,6 +181,8 @@ export const ConfigSchema = Type.Object({
     login: rateLimit(10, 15),
     setup: rateLimit(10, 15),
     adminUploads: rateLimit(120, 15),
+    /** Members' image uploads (#74), a counter of its own. */
+    imageUploads: rateLimit(120, 15),
     /** Deprecated: Admin sign-in uses `login` unless this is set. */
     adminLogin: optional(deprecatedRateLimit),
     /** Deprecated: the Admin password change uses `login` unless this is set. */
@@ -181,6 +193,7 @@ export const ConfigSchema = Type.Object({
     subtitle: fileSetting('site.subtitle'),
     supportUrl: fileSetting('site.supportUrl'),
   }),
+  uploads: group({ maxImageBytes: fileSetting('uploads.maxImageBytes') }),
   backup: group({
     maxZipBytes: fileSetting('backup.maxZipBytes'),
     maxUncompressedBytes: fileSetting('backup.maxUncompressedBytes'),

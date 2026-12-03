@@ -153,6 +153,8 @@ function fakes(options: {
   adminHash?: string;
   schemaVersion?: number;
   listing?: string;
+  /** The tables the restored dump has; every EXPECTED_TABLES entry by default. */
+  tables?: string[];
 } = {}): Fakes {
   const calls: Fakes['calls'] = [];
   const previewStatements: string[] = [];
@@ -174,7 +176,8 @@ function fakes(options: {
     if (sql.startsWith('SHOW server_version_num')) return [{ server_version_num: String((options.serverVersion ?? 16) * 10_000 + 4) }];
     if (sql.startsWith('SELECT pg_try_advisory_lock')) return [{ locked: !options.previewLocked }];
     if (sql.includes('information_schema.tables')) {
-      return ['app_users', 'local_users', 'tags', 'articles', 'article_revisions', 'settings', 'admin', 'sessions', 'member_sessions', 'schema_migrations'].map((table_name) => ({ table_name }));
+      return (options.tables ?? ['app_users', 'local_users', 'tags', 'articles', 'article_revisions', 'settings', 'admin', 'sessions', 'member_sessions', 'article_images'])
+        .concat('schema_migrations').map((table_name) => ({ table_name }));
     }
     if (sql.startsWith('SELECT version FROM schema_migrations')) {
       return MIGRATIONS.filter((migration) => migration.version <= (options.schemaVersion ?? latest)).map(({ version }) => ({ version }));
@@ -331,6 +334,15 @@ describe('BackupService.preview (BAK-3, BAK-5, BAK-7)', () => {
     assert.deepEqual(broken.previewStatements.slice(-2), ['DROP SCHEMA IF EXISTS public CASCADE', 'CREATE SCHEMA public']);
     const badHash = fakes({ adminHash: 'plain-text' });
     await rejectsMatching(badHash.service.preview(await archive('hash.zip', manifestFor(goodFiles), goodFiles)), { statusCode: 422, message: match.stringMatching(/Admin password hash/) });
+    // A 2.x backup, from before article images (#74, schema 22), has no article_images table: it still restores.
+    const tables2x = ['app_users', 'local_users', 'tags', 'articles', 'article_revisions', 'settings', 'admin', 'sessions', 'member_sessions'];
+    const older = fakes({ schemaVersion: 21, tables: tables2x });
+    const olderPreview = await older.service.preview(await archive('2x.zip', manifestFor(goodFiles, { schemaVersion: 21 }), goodFiles));
+    assert.equal(olderPreview.counts.article_images, 0);
+    assert.deepEqual(olderPreview.schemaVersion, { backup: 21, current: latest });
+    assert.ok(!older.previewStatements.some((sql) => sql.includes('article_images')));
+    // A current backup without the table is refused.
+    await rejectsMatching(fakes({ tables: tables2x }).service.preview(await archive('no-images-table.zip', manifestFor(goodFiles), goodFiles)), { statusCode: 422, params: { reason: 'missing_tables' } });
     const mismatch = fakes({ schemaVersion: latest - 1 });
     await rejectsMatching(mismatch.service.preview(await archive('mismatch.zip', manifestFor(goodFiles), goodFiles)), { statusCode: 422, message: match.stringMatching(/does not match the manifest/) });
   });

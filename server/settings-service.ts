@@ -20,6 +20,8 @@ export interface PublicSettings {
   access: { allowPublicBrowsing: boolean };
   /** `signIn`: members can sign in with their AGT account (on and configured). */
   iam: { signIn: boolean };
+  /** `maxImageBytes`: the largest image a member may upload into an article (#74). */
+  uploads: { maxImageBytes: number };
 }
 
 /** The 1.x names of the dashboard settings, used by the deprecated request and response fields until 3.0.0. */
@@ -111,6 +113,7 @@ export class SettingsService {
       articles: { defaultVisibility: values['articles.defaultVisibility'] },
       access: { allowPublicBrowsing: values['access.allowPublicBrowsing'] },
       iam: { signIn: iamStatus(this.context, values).available },
+      uploads: { maxImageBytes: values['uploads.maxImageBytes'] },
     };
   }
 

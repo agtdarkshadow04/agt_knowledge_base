@@ -275,7 +275,7 @@ Compose mounts `config.yaml` read-only at `/app/config.yaml`, and the local inst
 | `server.host`, `server.port` | `127.0.0.1` (`0.0.0.0` in the Docker image), `8081` | API listener. Leave `server.host` unset with Docker Compose |
 | `server.trustProxy` | `false` | The TLS proxy to trust for `X-Forwarded-For` and `X-Forwarded-Proto`: `true`, or the address it connects from as an IP or CIDR (string or list); see [TLS and reverse proxies](#tls-and-reverse-proxies) |
 | `server.logLevel` | `info` | What the server writes to standard output: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. The server log always receives `info` and above |
-| `storage.dataDir`, `storage.backupsDir` | `data`, `backups` | Persistent files (DATA-10), relative to the working directory: `/app/data` in Docker (the `knowledge-base-data` volume); set `/var/lib/agt-knowledge-base` for a local installation. Pre-restore backups and upload scratch files go to `dataDir/backupsDir`, the failed-restore marker to `dataDir` |
+| `storage.dataDir`, `storage.backupsDir`, `storage.uploadsDir` | `data`, `backups`, `uploads` | Persistent files (DATA-10), relative to the working directory: `/app/data` in Docker (the `knowledge-base-data` volume); set `/var/lib/agt-knowledge-base` for a local installation. Article images go to `dataDir/uploadsDir`, pre-restore backups and upload scratch files to `dataDir/backupsDir`, the failed-restore marker to `dataDir` |
 | `database.host`, `.port`, `.name`, `.user`, `.ssl` | `localhost` (or `AGT_KNOWLEDGE_BASE_DATABASE_HOST`), `5432`, `agt_knowledge_base`, `agt_knowledge_base`, `false` | PostgreSQL connection; the password is `AGT_KNOWLEDGE_BASE_DB_PASSWORD` |
 | `database.previewName` | `agt_knowledge_base_preview` | The restore preview database, owned by the app role; every preview empties it |
 | `session.ttlHours` | `12` | Sign-in lifetime (1–168 hours), for the Admin and for members |
@@ -283,6 +283,7 @@ Compose mounts `config.yaml` read-only at `/app/config.yaml`, and the local inst
 | `rateLimits.login` | 10 per 15 minutes | Member sign-in, AGT sign-in, Admin sign-in and Admin password changes, each counted separately |
 | `rateLimits.setup` | 10 per 15 minutes | First-run setup |
 | `rateLimits.adminUploads` | 120 per 15 minutes | Backup restore uploads |
+| `rateLimits.imageUploads` | 120 per 15 minutes | Members' image uploads |
 | `backup.preRestore.keep` | unset (keep all) | How many pre-restore backups to keep |
 | `iam.baseUrl` | unset | The AGT IAM address for [AGT sign-in](#agt-sign-in): `https://`, or `http://` only to `localhost` or a loopback address |
 | `iam.appId` | unset | This app's registered App ID in AGT IAM |
@@ -297,6 +298,7 @@ Compose mounts `config.yaml` read-only at `/app/config.yaml`, and the local inst
 | `site.supportUrl` | `https://www.nms-agt.com/support` | Support link (an absolute `http:` or `https:` URL) |
 | `articles.defaultVisibility` | `Internal` | Default visibility of new articles |
 | `access.allowPublicBrowsing` | `true` | Whether visitors who are not signed in can browse public articles |
+| `uploads.maxImageBytes` | `10485760` (10 MB; 1024 to 10 MB) | Largest image a member may upload into an article |
 | `backup.maxZipBytes` | `209715200` (200 MiB; 1024 to 2 GiB) | Largest backup upload |
 | `backup.maxUncompressedBytes` | `1073741824` (1 GiB; 1024 to 8 GiB) | Largest uncompressed archive contents |
 | `backup.maxEntries` | `10000` (1 to 100000) | Most entries in an uploaded archive |
@@ -434,6 +436,8 @@ Traveller Names and passwords may be up to 42 characters and may contain any cha
 
 The article list pages through results with a **Load more** button and keeps its search, sort and filters (visibility, tag, pin status, verification) in the address. Articles show a linked table of contents, their tags and status (visibility, verified, pinned, protected), and can be downloaded as Markdown or PDF. Editors and Moderators compare any two of an article's five most recent revisions; Moderators restore one as a new revision.
 
+**Images.** Members upload PNG, JPEG, WebP and GIF images into articles (at most `uploads.maxImageBytes`, 10 MB by default; never SVG). The server recognises the type by the file's contents and stores each image under a new name in `storage.dataDir/storage.uploadsDir`. An image is readable by whoever may read an article version that shows it, at their security level, and by no one else: a new upload is visible only to its uploader until they save an article with it, and uploads no article uses are deleted after 24 hours. Copying an image's address from one article into another is refused; upload the image again. An image is deleted once neither its article nor any of the article's kept revisions shows it, and with its article.
+
 Moderators manage canonical tags and clean up orphaned tag references on the **Tags** page (`/?view=tags`), linked in the header for Moderators only.
 
 The **Settings** dialog (the gear button in the header) keeps a few preferences in this browser only: the **language** (English, French, German, Spanish, Brazilian Portuguese, Italian, Thai, Simplified Chinese, Hindi or Japanese; English until the reader picks another), the **time zone** that dates and times are shown in (the browser's own, or a fixed UTC offset), the **text size** (1× to 2×), the search-results view, and whether the article page offers PDF and Markdown downloads. The member app and the admin dashboard share one `localStorage` object, `agt_knowledge_base_settings`; preferences saved by 1.x under `agt-*` keys are moved there once. Dates, times, numbers and sizes follow the chosen language's conventions. The interface is translated; article content and the API's English `message` texts are not (the UI shows its own text for each error code).
@@ -451,16 +455,17 @@ The Admin backs up and restores the installation from **Backup & restore** in th
 **Download backup** creates `agt-knowledge-base-backup-<timestamp>.zip` (for example `agt-knowledge-base-backup-2026-11-10T06-30-59-123Z.zip`). It contains:
 
 - `database.dump`: a `pg_dump` custom-format dump of the app's `public` schema (every article, revision, tag, author record, member account, the Admin account and the dashboard settings), without any session rows;
+- `uploads/<id>.<ext>`: every article image;
 - `config.yaml`, if the installation has one, byte for byte;
 - `manifest.json`: the format (`agt-knowledge-base-backup`, format version 1), the application version, the database schema version, the creation time, and each file's size and SHA-256 checksum.
 
-Sessions, `.env`, the `control` schema (the shared backup and restore state) and **the logs are never included** (see [Logs](#logs)). While the dump is taken, reads continue and writes wait (for at most 30 seconds, then they answer `503`), so the dump is one consistent snapshot. **Backups contain the Admin and member password hashes and every restricted article**: store them as securely as the database itself, and never commit them. **Restore only backups made by an AGT Knowledge Base installation you trust**: a restore runs the SQL in the dump, within the limits below.
+Sessions, `.env`, the `control` schema (the shared backup and restore state) and **the logs are never included** (see [Logs](#logs)). While the dump is taken and the images are copied, reads continue and writes wait (for at most 30 seconds, then they answer `503`), so the dump and the images are one consistent snapshot. A backup fails, naming the file, if an image file the database refers to is missing from `uploadsDir`. **Backups contain the Admin and member password hashes and every restricted article**: store them as securely as the database itself, and never commit them. **Restore only backups made by an AGT Knowledge Base installation you trust**: a restore runs the SQL in the dump, within the limits below.
 
 **Restoring is two steps: preview, then restore.** Uploading a backup first previews it and changes nothing:
 
-- The archive may contain only `manifest.json`, `database.dump` and `config.yaml` (no other paths, directories, symlinks or `..`), within the `backup.maxZipBytes`, `backup.maxEntries` and `backup.maxUncompressedBytes` limits (checked while decompressing), and every checksum must match the manifest.
+- The archive may contain only `manifest.json`, `database.dump`, `config.yaml` and `uploads/<id>.<png|jpg|webp|gif>` (no other paths, directories, symlinks or `..`), within the `backup.maxZipBytes`, `backup.maxEntries` and `backup.maxUncompressedBytes` limits (checked while decompressing), and every checksum must match the manifest.
 - The dump's table of contents is checked against an allowlist: only the app's tables, their data, sequences, defaults, constraints and indexes in the `public` schema. A function, trigger, view, extension, permission change or any other schema rejects the archive.
-- The dump is then restored into the separate preview database (`database.previewName`, default `agt_knowledge_base_preview`), which is emptied before and after. That checks that it restores, its schema version, that every table exists and that the Admin's password hash could sign in.
+- The dump is then restored into the separate preview database (`database.previewName`, default `agt_knowledge_base_preview`), which is emptied before and after. That checks that it restores, its schema version, that every table exists, that the Admin's password hash could sign in, and that the archive has exactly the image files the database refers to, each with the recorded size, checksum and image type.
 - The preview shows per-table counts, whether the restore upgrades an older schema, warnings, a line diff between the backup's `config.yaml` and the current one, and the settings that will be ignored.
 
 Then:
@@ -468,7 +473,8 @@ Then:
 - **Versions.** Backups from an older version are migrated after the restore; backups from a newer version (a newer format or schema) are refused. **Backups made by 1.x** (a `database.json` file) are refused: restore them with 1.x, then upgrade to 2.0.
 - **Maintenance.** The restore checks the upload again, then puts every API process in maintenance: requests in progress finish (for at most 30 seconds, or the restore is abandoned with `409`), and every other API request answers `503` until it ends. `GET /api/health` answers `{"status":"maintenance"}` meanwhile, so Docker does not restart the container.
 - **Pre-restore backup.** The current data is then saved as `pre-restore-backup-<timestamp>.zip` (with its restore list, `pre-restore-backup-<timestamp>.list`) in `storage.dataDir/storage.backupsDir` (in the `knowledge-base-data` volume with Docker). If it cannot be written, nothing is restored. Pre-restore backups are kept unless `backup.preRestore.keep` is set; then the oldest beyond that number are deleted, each with its `.list`, after a new one is written.
-- **Rollback.** The database is replaced with `pg_restore` in a single transaction, migrated and checked. If any of that fails, the pre-restore backup is restored, and the restore answers "The restore failed and was rolled back. Nothing was changed." If even that fails, see [Recovering from a failed restore](#recovering-from-a-failed-restore).
+- **Images.** The backup's images are put in a new folder beside `uploadsDir`; once the database is replaced, the current folder is renamed to `uploads.restore-old-<timestamp>` and the new one takes its place. After a successful restore the old folder is deleted; if that fails, the restore still succeeds, warns, and the folder is left for you to delete by hand.
+- **Rollback.** The database is replaced with `pg_restore` in a single transaction, migrated and checked, including that every image the restored data refers to is in place. If any of that fails, the previous images folder is put back, the pre-restore backup is restored, and the restore answers "The restore failed and was rolled back. Nothing was changed." If even that fails, see [Recovering from a failed restore](#recovering-from-a-failed-restore).
 - **Logs** are not changed by a restore: the audit log keeps its record of the restore and of everything before it.
 - Afterwards every member and the Admin are signed out; sign in at `/admin` with the Admin account stored in the backup.
 
@@ -485,7 +491,7 @@ docker compose exec -T db pg_dump -U postgres -d agt_knowledge_base --format=cus
   > "agt-knowledge-base-$(date +%Y%m%d-%H%M%S).dump"
 ```
 
-Keep backups off the host and test restores periodically. To restore such a dump into the stack, replacing the current data:
+A `pg_dump` has no article images: copy `storage.dataDir/storage.uploadsDir` (in the `knowledge-base-data` volume with Docker) with it, taken while the server is stopped or with no edits in between. Keep backups off the host and test restores periodically. To restore such a dump into the stack, replacing the current data:
 
 ```bash
 docker compose stop knowledge-base
@@ -514,9 +520,10 @@ The server keeps two logs in the `logs` schema of its database, shown in the adm
 - Articles are Markdown, written in the rich editor or as plain Markdown. The API rejects raw HTML, JSX tags, and MDX `import` / `export` statements. MDXEditor is used as a Markdown authoring surface only; content is never executed as MDX.
 - Article writes are validated with Zod and capped at 250,000 characters and 12 tags.
 - Markdown is rendered by one component, `src/components/Markdown.tsx` (`react-markdown` with GFM): raw HTML is shown as text, only `http:`/`https:` and same-site links and images are kept, external links open in a new tab with `rel="noopener noreferrer"`, and external images load lazily without a referrer. Images that authors link in Markdown are loaded by visitors' browsers directly from their hosts; the server itself makes no outbound requests, except to AGT IAM for [AGT sign-in](#agt-sign-in) while the Admin has it switched on.
+- Uploaded images are accepted only as PNG, JPEG, WebP or GIF by their contents (a mismatching file name or declared type is refused, SVG always), stored under server-generated names, and served with their detected type, `Content-Disposition: inline` and `nosniff`.
 - Every response carries a strict Content-Security-Policy (no inline scripts or styles, no external hosts except images in Markdown), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` and `Cross-Origin-Opener-Policy`, and API and HTML responses are never cached. The API sends no CORS headers.
 - SQL values are parameterized; requested sort fields are mapped through a fixed allowlist. PostgreSQL timestamps are `timestamptz` values generated by the server and serialized as UTC ISO 8601.
-- Passwords are hashed with scrypt (`N = 2^15, r = 8, p = 1`, stored as `scrypt$N$r$p$salt$hash`); a stored hash in any other format can never verify. Member and Admin sessions use random tokens stored only as SHA-256 hashes, in `HttpOnly`, `SameSite=Strict` cookies, with a CSRF header required on every write. Sign-in, setup, Admin password changes and backup uploads are rate-limited by the API.
+- Passwords are hashed with scrypt (`N = 2^15, r = 8, p = 1`, stored as `scrypt$N$r$p$salt$hash`); a stored hash in any other format can never verify. Member and Admin sessions use random tokens stored only as SHA-256 hashes, in `HttpOnly`, `SameSite=Strict` cookies, with a CSRF header required on every write. Sign-in, setup, Admin password changes, backup uploads and image uploads are rate-limited by the API.
 - API errors do not return database details; a rejected backup says which check failed, never the `pg_restore` output, which the server logs instead. The API logs unexpected failures, with their request ID, to the server log and to standard output, and never logs passwords, tokens, cookies, request bodies or raw IP addresses (see [Logs](#logs)).
 - Backups are available only to the Admin. Archives are checksummed and size- and path-checked, their dump's table of contents is allowlisted, and they are previewed in a separate database before restoring. A restore runs in maintenance, in a single transaction after a pre-restore backup, rolls back if anything fails, and signs everyone out. The app role is not a superuser, so even an allowed dump can only create and fill tables in the two databases it owns.
 

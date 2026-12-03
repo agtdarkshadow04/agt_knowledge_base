@@ -22,6 +22,7 @@ import m0018 from './migrations/0018_spec_storage.sql';
 import m0019 from './migrations/0019_log_settings.sql';
 import m0020 from './migrations/0020_agt_iam_members.sql';
 import m0021 from './migrations/0021_member_security_level.sql';
+import m0022 from './migrations/0022_article_images.sql';
 
 import c0001 from './migrations/control/0001_operation.sql';
 import l0001 from './migrations/logs/0001_initial.sql';
@@ -79,6 +80,17 @@ const poolOptions = { max: 5, connectionTimeoutMillis: 5_000, idleTimeoutMillis:
 /** What `withDataWrite()` marks its call with: the client its transaction runs on, if any (BAK-8). */
 export interface DataWriteScope {
   client?: pg.PoolClient;
+  /**
+   * Upload file work around the transaction (BAK-12, "Every data write", step 3):
+   * `commit` runs after `COMMIT` (deleting the files of removed uploads),
+   * `rollback` after a rollback (deleting the files this write added).
+   */
+  hooks?: DataWriteHooks;
+}
+
+export interface DataWriteHooks {
+  commit: Array<() => Promise<void>>;
+  rollback: Array<() => Promise<void>>;
 }
 
 /** The data write the current call runs in, if any (BAK-8). Only `server/dataWrite.ts` enters it. */
@@ -194,6 +206,7 @@ export const MIGRATIONS: readonly Migration[] = [
   [m0019, 'log_settings'],
   [m0020, 'agt_iam_members'],
   [m0021, 'member_security_level'],
+  [m0022, 'article_images'],
 ].map(([sql, name], index) => ({ version: index + 1, name, sql }));
 
 /** The 1.x name of a migration (`001_initial`), still reported in the deprecated `migrations` field of a restore preview. */

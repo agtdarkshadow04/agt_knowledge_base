@@ -26,10 +26,13 @@ export interface ApiRequest {
 }
 
 export interface ApiRequestUpload {
-  /** The `action` form field (`preview` or `restore`). */
+  /** The `action` form field of a restore (`preview` or `restore`); empty for an image. */
   action: string;
-  /** Where the uploaded `backup` file was written. */
+  /** Where the uploaded file was written. */
   file: string;
+  /** The file name and type the client declared; never trusted, only compared with the contents (SEC-9). */
+  fileName: string | null;
+  mimeType: string | null;
 }
 
 export interface ApiResponse {
@@ -47,10 +50,12 @@ export interface ApiResponse {
  * - `none`: no credentials are checked (public reads, member sign-in, Admin setup and sign-in).
  * - `member`: the member session cookie is required; the Admin cookie is ignored.
  * - `admin`: the Admin session cookie is required; the member cookie is ignored.
+ * - `memberOptional`: a valid member session cookie makes the request a member's, anything else a visitor's;
+ *   the Admin cookie is ignored (images, #74, which are read like their articles).
  */
-export type RouteAuth = 'none' | 'member' | 'admin';
+export type RouteAuth = 'none' | 'member' | 'admin' | 'memberOptional';
 /** Rate-limit buckets, each counted separately; `rateLimitRule()` in app.ts maps them to `rateLimits.*`. */
-export type RateLimitName = 'login' | 'iamLogin' | 'memberPassword' | 'adminLogin' | 'setup' | 'adminPassword' | 'adminUploads';
+export type RateLimitName = 'login' | 'iamLogin' | 'memberPassword' | 'adminLogin' | 'setup' | 'adminPassword' | 'adminUploads' | 'imageUploads';
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RouteDefinition {
@@ -59,7 +64,7 @@ export interface RouteDefinition {
   auth: RouteAuth;
   operationId: string;
   /** One OpenAPI tag: `auth`, `public`, `admin`, or a resource name (API-11). */
-  tag: 'auth' | 'public' | 'articles' | 'tags' | 'admin';
+  tag: 'auth' | 'public' | 'articles' | 'images' | 'tags' | 'admin';
   summary: string;
   description?: string;
   /** A deprecated path, kept until the major version its summary names; `replacedBy` names the route that replaces it (VER-10). */
@@ -71,8 +76,8 @@ export interface RouteDefinition {
   body?: TSchema;
   /** Success responses by status code. */
   response: Record<number, TSchema>;
-  /** Largest accepted body in bytes, or `backup` for the effective `backup.maxZipBytes`. */
-  maxBodyBytes?: number | 'backup';
+  /** Largest accepted body in bytes, `backup` for the effective `backup.maxZipBytes`, or `image` for `uploads.maxImageBytes`. */
+  maxBodyBytes?: number | 'backup' | 'image';
   /** The body is the uploaded archive itself (the deprecated restore path). */
   rawBody?: boolean;
   /** Rate limit applied before authentication and body parsing. */
@@ -82,8 +87,8 @@ export interface RouteDefinition {
    * `withDataWrite()`. Session rows alone are not data writes.
    */
   writesData: boolean;
-  /** A `multipart/form-data` upload, read into a temporary file (BAK-1, SEC-9). */
-  multipart?: boolean;
+  /** A `multipart/form-data` upload of one file, read into a temporary file: a restore's `backup` (BAK-1) or an article `image` (SEC-9). */
+  multipart?: 'backup' | 'image';
   /** A GET route that is audited anyway: a sensitive read such as a download or an export (LOG-11). */
   audit?: boolean;
 }
@@ -116,6 +121,9 @@ const routes: RouteDefinition[] = [
   { method: 'PATCH', path: '/api/articles/{id}/pinning', writesData: true, auth: 'member', operationId: 'setArticlePinning', tag: 'articles', summary: 'Pin or unpin an article.', description: moderatorOnly, params: S.IdParams, body: S.PinningBody, response: { 200: S.Article } },
   { method: 'PATCH', path: '/api/articles/{id}/verification', writesData: true, auth: 'member', operationId: 'setArticleVerification', tag: 'articles', summary: 'Mark an article verified or unverified.', description: moderatorOnly, params: S.IdParams, body: S.VerificationBody, response: { 200: S.Article } },
   { method: 'DELETE', path: '/api/articles/{id}/orphan-tags/{tagId}', writesData: true, auth: 'member', operationId: 'removeOrphanTag', tag: 'articles', summary: 'Remove a tag ID that no longer exists from an article.', description: moderatorOnly, params: S.ArticleTagParams, querystring: S.VersionQuery, response: { 200: S.Article } },
+
+  { method: 'POST', path: '/api/images', writesData: true, auth: 'member', rateLimit: 'imageUploads', maxBodyBytes: 'image', multipart: 'image', operationId: 'uploadImage', tag: 'images', summary: 'Upload an image to show in an article.', description: 'A `multipart/form-data` body with the `image` file: PNG, JPEG, WebP or GIF, at most `uploads.maxImageBytes` (SEC-9). The image stays visible only to the member who uploaded it until they save an article that shows it; unused uploads are deleted after 24 hours.', body: S.ImageUpload, response: { 201: S.UploadedImage } },
+  { method: 'GET', path: '/api/images/{id}', writesData: false, auth: 'memberOptional', operationId: 'getImage', tag: 'images', summary: 'Return an image shown in an article the reader may read.', description: 'Readable by whoever may read an article version that shows it: visitors at level 0 while public browsing is on, members up to their security level. An unattached upload is readable only by the member who uploaded it. Anything else answers 404. Sent with the type its contents were detected as and `Content-Disposition: inline`; like every API response, never cached (SEC-3).', params: S.IdParams, response: { 200: S.ImageFile } },
 
   { method: 'GET', path: '/api/tags', writesData: false, auth: 'none', operationId: 'listPublicTags', tag: 'tags', summary: 'List or search the tag catalog.', querystring: S.TagListQuery, response: { 200: Type.Array(S.Tag) } },
   { method: 'POST', path: '/api/tags', writesData: true, auth: 'member', operationId: 'createTag', tag: 'tags', summary: 'Create a tag.', description: moderatorOnly, body: S.TagWriteBody, response: { 201: S.Tag } },
@@ -161,7 +169,7 @@ const routes: RouteDefinition[] = [
   { method: 'GET', path: '/api/admin/settings', writesData: false, auth: 'admin', operationId: 'getSettings', tag: 'admin', summary: 'Return each dashboard setting with its value and source.', response: { 200: S.AdminSettings } },
   { method: 'PUT', path: '/api/admin/settings', writesData: true, auth: 'admin', operationId: 'updateSettings', tag: 'admin', summary: 'Change dashboard settings; keys config.yaml defines are refused.', body: S.SettingsWriteBody, response: { 200: S.AdminSettings } },
   { method: 'GET', path: '/api/admin/backup', writesData: false, audit: true, auth: 'admin', operationId: 'downloadBackup', tag: 'admin', summary: 'Download a backup ZIP: a pg_dump of the database and config.yaml.', response: { 200: S.BackupArchive } },
-  { method: 'POST', path: '/api/admin/restore', writesData: false, auth: 'admin', rateLimit: 'adminUploads', maxBodyBytes: 'backup', multipart: true, operationId: 'restoreBackup', tag: 'admin', summary: 'Preview or restore an uploaded backup ZIP.', description: 'A `multipart/form-data` body with the `backup` file, at most `backup.maxZipBytes`, and `action` (`preview` or `restore`). A restore signs every Admin and member session out.', body: S.RestoreUpload, response: { 200: Type.Union([S.RestoreReport, S.RestorePreview]) } },
+  { method: 'POST', path: '/api/admin/restore', writesData: false, auth: 'admin', rateLimit: 'adminUploads', maxBodyBytes: 'backup', multipart: 'backup', operationId: 'restoreBackup', tag: 'admin', summary: 'Preview or restore an uploaded backup ZIP.', description: 'A `multipart/form-data` body with the `backup` file, at most `backup.maxZipBytes`, and `action` (`preview` or `restore`). A restore signs every Admin and member session out.', body: S.RestoreUpload, response: { 200: Type.Union([S.RestoreReport, S.RestorePreview]) } },
   { method: 'POST', path: '/api/admin/backup/restore', writesData: false, auth: 'admin', rateLimit: 'adminUploads', maxBodyBytes: 'backup', rawBody: true, replacedBy: 'POST /api/admin/restore', ownHandler: true, operationId: 'restoreBackupDeprecated', tag: 'admin', summary: 'Deprecated: use POST /api/admin/restore, which takes a multipart upload. Removed in 3.0.0.', description: 'The body is the ZIP archive itself, at most `backup.maxZipBytes`.', querystring: S.RestoreActionQuery, body: S.BackupUpload, response: { 200: Type.Union([S.RestoreReport, S.RestorePreview]) } },
 
   // The server log and the audit log (LOG-18). No route edits or deletes audit entries.

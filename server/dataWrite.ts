@@ -1,4 +1,4 @@
-import { dataWriteScope, type Database } from './db.js';
+import { dataWriteScope, type Database, type DataWriteHooks } from './db.js';
 import { MaintenanceError } from './http.js';
 import { advisoryLock, advisoryUnlock, operationState } from './repository/control.js';
 
@@ -19,6 +19,19 @@ export interface DataWriteOptions {
   sleep?: (milliseconds: number) => Promise<void>;
   /** The request's admission signal: once it aborts (the lease is gone), the write rolls back instead of committing (BAK-12). */
   signal?: AbortSignal;
+  /** Reports a failed commit or rollback hook; the write's outcome stands. */
+  report?: (error: unknown) => void;
+}
+
+/** Runs the hooks in order; a failing hook is reported and never stops the others. */
+async function runHooks(hooks: Array<() => Promise<void>>, report: (error: unknown) => void) {
+  for (const hook of hooks) {
+    try {
+      await hook();
+    } catch (error) {
+      report(error);
+    }
+  }
 }
 
 const wait = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
@@ -42,6 +55,7 @@ export async function withDataWrite<T>(db: Pick<Database, 'pool'>, work: () => P
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? wait;
   const started = now();
+  const report = options.report ?? (() => undefined);
   const pool = await db.pool();
   for (;;) {
     const client = await pool.connect();
@@ -60,10 +74,26 @@ export async function withDataWrite<T>(db: Pick<Database, 'pool'>, work: () => P
       open = true;
       const state = await operationState(client);
       if (state === 'idle') {
-        const result = await dataWriteScope.run({ client }, work);
-        options.signal?.throwIfAborted();
-        await client.query('COMMIT');
-        open = false;
+        const hooks: DataWriteHooks = { commit: [], rollback: [] };
+        let result: T;
+        try {
+          result = await dataWriteScope.run({ client, hooks }, work);
+          options.signal?.throwIfAborted();
+          await client.query('COMMIT');
+          open = false;
+        } catch (error) {
+          // Files this write added go again, and only if the connection still holds the lock (BAK-12, step 3).
+          if (open) {
+            await client.query('ROLLBACK').catch((rollbackError: unknown) => {
+              broken = rollbackError instanceof Error ? rollbackError : new Error(String(rollbackError));
+            });
+            open = false;
+          }
+          if (!broken) await runHooks(hooks.rollback, report);
+          throw error;
+        }
+        // Still under the shared write lock, which is session-level: delete the files of removed uploads.
+        await runHooks(hooks.commit, report);
         return result;
       }
       await client.query('ROLLBACK');
@@ -94,8 +124,33 @@ export async function withDataWrite<T>(db: Pick<Database, 'pool'>, work: () => P
  * hold the write lock exclusively (the backup or restore owner) and for tests
  * of repositories.
  */
-export function asDataWrite<T>(work: () => Promise<T>): Promise<T> {
-  return dataWriteScope.run({}, work);
+export async function asDataWrite<T>(work: () => Promise<T>): Promise<T> {
+  if (dataWriteScope.getStore()) return work();
+  const hooks: DataWriteHooks = { commit: [], rollback: [] };
+  let result: T;
+  try {
+    result = await dataWriteScope.run({ hooks }, work);
+  } catch (error) {
+    await runHooks(hooks.rollback, () => undefined);
+    throw error;
+  }
+  await runHooks(hooks.commit, () => undefined);
+  return result;
+}
+
+/**
+ * Upload file work of the current data write (BAK-12, step 3): `afterCommit`
+ * runs once the write has committed, `afterRollback` if it rolls back. Outside
+ * a data write it throws, like `assertDataWrite()`.
+ */
+export function afterCommit(hook: () => Promise<void>) {
+  assertDataWrite();
+  dataWriteScope.getStore()!.hooks?.commit.push(hook);
+}
+
+export function afterRollback(hook: () => Promise<void>) {
+  assertDataWrite();
+  dataWriteScope.getStore()!.hooks?.rollback.push(hook);
 }
 
 /**
