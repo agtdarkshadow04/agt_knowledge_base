@@ -288,7 +288,7 @@ describe('AGT sign-in (issue #30)', () => {
     assert.deepEqual({ ...user, id: undefined, createdAt: undefined, updatedAt: undefined }, {
       id: undefined, createdAt: undefined, updatedAt: undefined,
       username: 'Atlas Walker', displayName: 'Atlas Walker', role: 'Moderator', securityLevel: 2, isActive: true,
-      authSource: 'agt_iam', agtTravellerId: 'AGT-1001', iamPermission: 'SUBADMIN1',
+      authSource: 'agt_iam', passwordResetRequired: false, agtTravellerId: 'AGT-1001', iamPermission: 'SUBADMIN1',
     });
     const update = (changes: Record<string, unknown>) => target.app.inject({
       method: 'PUT', url: `/api/admin/users/${user.id}`, headers: { ...csrf, cookie: admin },

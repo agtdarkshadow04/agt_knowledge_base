@@ -4,7 +4,7 @@ import type { AppContext } from '../context.js';
 import { HttpError } from '../http.js';
 import { fieldError } from '../../src/lib/errors.js';
 import { type AdminStats, type LocalUserRecord, type Role, type SecurityLevel } from '../domain.js';
-import { hashPassword } from '../passwords.js';
+import { hashPassword, parseHash } from '../passwords.js';
 import { assertDataWrite } from '../dataWrite.js';
 import { withTransaction } from '../db.js';
 
@@ -21,13 +21,15 @@ interface LocalUserRow {
   security_level: SecurityLevel;
   is_active: boolean;
   session_version: number;
+  password_hash: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
 
+/** `password_hash` is read only to tell whether it can still verify; it never leaves `toUser()`. */
 const userColumns = `
   id, username, display_name, email, role, security_level, is_active,
-  session_version, created_at, updated_at,
+  session_version, created_at, updated_at, password_hash,
   auth_source, iam_traveller_id, iam_traveller_name, iam_permission
 `;
 
@@ -45,6 +47,8 @@ function toUser(row: LocalUserRow): LocalUserRecord {
     securityLevel: row.security_level,
     isActive: row.is_active,
     authSource: row.auth_source,
+    // A hash that fails the AUTH-2 format check, such as the 1.x profile removed in 3.0.0, can never verify (#66).
+    passwordResetRequired: row.auth_source === 'local' && (row.password_hash === null || parseHash(row.password_hash) === null),
     ...(row.iam_traveller_id === null ? {} : { agtTravellerId: row.iam_traveller_id }),
     ...(row.iam_permission === null ? {} : { iamPermission: row.iam_permission }),
     createdAt: iso(row.created_at),

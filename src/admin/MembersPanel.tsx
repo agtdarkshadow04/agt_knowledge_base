@@ -89,6 +89,7 @@ function UserEditor({ account, busy, onChanged, onDelete }: {
       <summary>
         <span><strong>{account.displayName}</strong><small>@{account.username} · {t.roles[account.role]} · {levelLabel(account.securityLevel)}</small></span>
         <span className={`status-pill ${account.isActive ? 'active' : 'inactive'}`}>{account.isActive ? a.users.active : a.users.inactive}</span>
+        {account.passwordResetRequired && <span className="status-pill inactive">{a.users.cannotSignIn}</span>}
       </summary>
       <div role="status" aria-live="polite">{notice && <p className="success-note">{notice}</p>}</div>
       {errors.form && <p className="error-note" role="alert">{errors.form}</p>}

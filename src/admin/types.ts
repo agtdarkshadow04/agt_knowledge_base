@@ -24,6 +24,8 @@ export interface LocalUser {
   isActive: boolean;
   /** How the member signs in: a local password or their AGT account (AGT IAM). */
   authSource: 'local' | 'agt_iam';
+  /** The stored password hash can no longer verify (a 1.x one): the member cannot sign in until the password is reset. */
+  passwordResetRequired: boolean;
   agtTravellerId?: string;
   iamPermission?: string;
   createdAt: string;

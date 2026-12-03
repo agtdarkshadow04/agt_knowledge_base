@@ -15,18 +15,17 @@ interface Profile {
   N: number;
   r: number;
   p: number;
-  /**
-   * The 1.x profile: Node's default scrypt parameters, without NFKC
-   * normalization. Migration 017 rewrote 1.x `scrypt$salt$hash` values into this
-   * format; a successful sign-in rehashes them with the current profile.
-   */
-  legacy?: true;
 }
 
-/** The supported parameter profiles; the first is used for new hashes (AUTH-2). */
+/**
+ * The supported parameter profiles; the first is used for new hashes, and a
+ * sign-in rehashes any other (AUTH-2). 3.0.0 removed the 1.x profile
+ * (`N = 16384`, input not NFKC-normalized, #66): such a hash now fails the
+ * format check like any unknown one, so its account cannot sign in until its
+ * password is reset.
+ */
 export const SCRYPT_PROFILES: readonly Profile[] = [
   { N: 32768, r: 8, p: 1 },
-  { N: 16384, r: 8, p: 1, legacy: true },
 ];
 const current = SCRYPT_PROFILES[0];
 
@@ -37,8 +36,8 @@ function scrypt(password: string, salt: Buffer, profile: Profile): Promise<Buffe
   });
 }
 
-function input(password: string, profile: Profile) {
-  return profile.legacy ? password : password.normalize('NFKC');
+function input(password: string) {
+  return password.normalize('NFKC');
 }
 
 const decimal = /^(0|[1-9][0-9]*)$/;
@@ -71,7 +70,7 @@ export function parseHash(stored: string): ParsedHash | null {
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(saltBytes);
-  const key = await scrypt(input(password, current), salt, current);
+  const key = await scrypt(input(password), salt, current);
   return `scrypt$${current.N}$${current.r}$${current.p}$${salt.toString('base64')}$${key.toString('base64')}`;
 }
 
@@ -84,7 +83,7 @@ export type VerifyResult =
 export async function verifyPassword(password: string, stored: string): Promise<VerifyResult> {
   const parsed = parseHash(stored);
   if (!parsed) return { ok: false, malformed: true };
-  const key = await scrypt(input(password, parsed.profile), parsed.salt, parsed.profile);
+  const key = await scrypt(input(password), parsed.salt, parsed.profile);
   return timingSafeEqual(key, parsed.hash) ? { ok: true, rehash: parsed.profile !== current } : { ok: false, malformed: false };
 }
 

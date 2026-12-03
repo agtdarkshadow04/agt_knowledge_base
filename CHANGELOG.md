@@ -21,6 +21,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/session`, `POST /api/admin/password`,
   `GET /api/settings/public` and the multipart `POST /api/admin/restore` instead (see *Removed*). Move article
   protection, pinning and verification from `PATCH` to `POST` on the same paths before 4.0.0.
+- **Reset the passwords still in the 1.x format before upgrading** (AUTH-2): 3.0.0 no longer verifies them, so an
+  account that has not signed in since its upgrade to 2.0 cannot sign in until its password is reset. While on
+  2.1.0, list those accounts with the read-only query in the README (*Upgrading from 2.x to 3.0*), reset each
+  member's password in the **Members** tab, and sign in once as the Admin if it is listed. The Members tab marks any
+  member who was missed.
 - **Rename the 1.x configuration before upgrading.** The `config.yaml` keys and environment variables deprecated in
   2.0.0 are gone (see *Removed*). A removed key now stops the server, and the message names its replacement. A
   removed variable is silently ignored, so set the `AGT_KNOWLEDGE_BASE_` names and `database.*` keys first: with the
@@ -137,6 +142,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   - `migrations` in restore previews and reports: use `schemaVersion`;
   - `required` in `GET /api/setup/status` (use `adminExists`) and `setupPasswordSet` in the Admin session (use
     `setupPasswordStillSet`) (AUTH-5, AUTH-6).
+- The 1.x password hash profile (`N = 16384`, input not NFKC-normalized) that migration 017 converted 1.x hashes to
+  (AUTH-2, [#66](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/66)). A hash in it now fails the
+  format check like any unknown one: its account cannot sign in, and is not rehashed, until its password is reset.
+  The **Members** tab marks such a member *Can't sign in until the password is reset*, from `passwordResetRequired`,
+  a new field of the member in the admin routes' answers.
 - The 1.x configuration deprecated in 2.0.0 (CFG-2, CFG-5,
   [#66](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/66)):
   - the `config.yaml` keys `site.applicationName`, `site.applicationSubtitle`, `backup.maxBytes`,

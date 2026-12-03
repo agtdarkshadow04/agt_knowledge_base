@@ -183,6 +183,7 @@ export const LocalUser = object({
   securityLevel: SecurityLevel,
   isActive: Type.Boolean(),
   authSource: AuthSource,
+  passwordResetRequired: Type.Boolean({ description: 'A local member whose stored password hash can no longer verify (such as a 1.x one, AUTH-2): they cannot sign in until their password is reset.' }),
   agtTravellerId: Type.Optional(Type.String({ description: 'The AGT traveller ID of an AGT member.' })),
   iamPermission: Type.Optional(Type.String({ description: 'The AGT IAM permission tier at the member\'s last sign-in.' })),
   createdAt: Timestamp,
