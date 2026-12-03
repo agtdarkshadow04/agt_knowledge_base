@@ -12,6 +12,7 @@ import { TagService } from './tag-service.js';
 import {
   parseArticleWrite,
   parseListQuery,
+  parseRevisionListQuery,
   parsePinWrite,
   parseProtectionWrite,
   parseRestoreWrite,
@@ -77,6 +78,8 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
         const actor = requireActor(request);
         return json(200, await service.listRevisions(articleId(request), actor));
       }
+      case 'GET /api/member/articles/{id}/revisions':
+        return json(200, await service.listRevisionPage(articleId(request), requireActor(request), parseRevisionListQuery(request.query)));
       case 'POST /api/images': {
         const actor = requireActor(request);
         if (!request.upload) throw new HttpError(400, 'file_required', 'Upload an image as the image file.');

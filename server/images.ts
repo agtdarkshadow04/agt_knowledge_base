@@ -17,7 +17,8 @@ import { ImageRepository, type ImageMime, type ImageRow } from './repository/ima
  * its row in `article_images`. An image is pending, and visible only to its
  * uploader, until a save of an article that references it attaches it; from
  * then on it is read like its article, and it is deleted with the article or
- * once neither the article nor any kept revision references it. Pending
+ * once neither the article nor any revision references it; since every
+ * revision is kept (#86), that is with the article. Pending
  * images expire after `pendingImageHours`.
  */
 

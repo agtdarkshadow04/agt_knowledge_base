@@ -17,6 +17,26 @@ function invalidCursor(): never {
   throw new HttpError(400, 'invalid_request', 'The cursor is not valid for this list. Start again from the first page.');
 }
 
+/** A revision page's cursor (#86): base64url of the last version listed; the next page lists older ones. */
+export function encodeRevisionCursor(version: number) {
+  return Buffer.from(JSON.stringify(['revisions', version])).toString('base64url');
+}
+
+/** The version a revision cursor points after, or `null` for the first page; anything else answers `400 invalid_request`. */
+export function decodeRevisionCursor(cursor: string): number | null {
+  if (!cursor) return null;
+  let parts: unknown;
+  try {
+    parts = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    invalidCursor();
+  }
+  if (!Array.isArray(parts) || parts.length !== 2 || parts[0] !== 'revisions') invalidCursor();
+  const version = parts[1];
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) invalidCursor();
+  return version;
+}
+
 /** Decodes a cursor made for the same sort order; anything else answers `400 invalid_request`. */
 export function decodeCursor(order: Order, cursor: string): ArticleCursor | null {
   if (!cursor) return null;

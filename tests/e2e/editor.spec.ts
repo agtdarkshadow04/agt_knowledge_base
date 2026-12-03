@@ -189,6 +189,35 @@ test.describe('as a moderator', () => {
     await expect(page.locator('.article-body')).toContainText('Earlier instructions.');
   });
 
+  test('pages through the complete history with Load more and compares revisions from different pages (#86)', async ({ page }) => {
+    let article = await createArticle(page.request, { title: 'Long History Guide', content: '# Long History Guide\n\nEdit 1 of the instructions.', visibility: 'Public' });
+    for (let edit = 2; edit <= 23; edit += 1) {
+      const updated = await page.request.put(`/api/articles/${article.id}`, {
+        headers: csrf, data: { title: 'Long History Guide', content: `# Long History Guide\n\nEdit ${edit} of the instructions.`, tagIds: [], visibility: 'Public', version: article.version },
+      });
+      expect(updated.status(), await updated.text()).toBe(200);
+      article = await updated.json();
+    }
+    await page.goto(`/?article=${article.id}&view=history`);
+    await expect(page.getByText('Compare any two versions of “Long History Guide”.')).toBeVisible();
+    const list = page.getByRole('list', { name: 'Article revisions' });
+    await expect(list.getByRole('listitem')).toHaveCount(20);
+    await expectAccessible(page, 'the revision history with Load more');
+    await page.setViewportSize({ width: 300, height: 800 });
+    await expectNoHorizontalScroll(page, 'the revision history at 300 px');
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await expect(list.getByRole('listitem')).toHaveCount(23);
+    await expect(page.getByRole('button', { name: 'Load more' })).toBeHidden();
+
+    // The first version, from the second page, against the latest.
+    await page.getByLabel('Earlier revision').selectOption({ label: 'Version 1' });
+    await expect(page.getByText('Edit 1 of the instructions.')).toBeVisible();
+    await expect(page.getByText('Edit 23 of the instructions.')).toBeVisible();
+    await page.getByRole('button', { name: 'Restore version 1' }).click();
+    await page.getByRole('alertdialog', { name: 'Restore version 1?' }).getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(page.locator('.article-body')).toContainText('Edit 1 of the instructions.');
+  });
+
   test('the rich editor works under the CSP, with the dark theme, three heading levels, and popovers that return focus', async ({ page }) => {
     await watchViolations(page);
     const response = await page.goto('/?view=new');

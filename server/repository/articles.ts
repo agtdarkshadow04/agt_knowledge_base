@@ -172,18 +172,7 @@ async function recordRevision(client: pg.PoolClient, id: string) {
      WHERE id = $1`,
     [id],
   );
-  await client.query(
-    `DELETE FROM article_revisions
-     WHERE article_id = $1
-       AND version NOT IN (
-         SELECT version
-         FROM article_revisions
-         WHERE article_id = $1
-         ORDER BY version DESC
-         LIMIT 5
-       )`,
-    [id],
-  );
+  // #86: every revision is kept.
 }
 
 /**
@@ -340,16 +329,20 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
     return result.rows[0] ? toArticle(result.rows[0]) : null;
   }
 
-  async listRevisions(id: string) {
+  async listRevisions(id: string, viewer: Viewer, page: { limit: number; before: number | null }) {
     const pool = await this.db.pool();
+    // A revision is read at its own visibility, like its images (#86, #74): an article whose level was lowered
+    // never shows its older, higher-level versions to readers below that level.
     const result = await pool.query<ArticleRevisionRow>(
       `SELECT ${revisionSelect}
        FROM article_revisions r
        JOIN app_users editor ON editor.user_id = r.revised_by
        WHERE r.article_id = $1
+         AND ${visibilityLevelSql('r.visibility')} <= $2::integer
+         AND ($3::integer IS NULL OR r.version < $3::integer)
        ORDER BY r.version DESC
-       LIMIT 5`,
-      [id],
+       LIMIT $4`,
+      [id, viewerLevel(viewer), page.before, page.limit],
     );
     return result.rows.map(toRevision);
   }

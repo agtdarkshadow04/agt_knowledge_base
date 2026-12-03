@@ -22,7 +22,11 @@ export interface ArticleRepository {
   /** One page in the query's order, starting after `query.after` (or at `query.page`, deprecated). */
   list(query: ArticlePageQuery, viewer: Viewer): Promise<ArticlePage>;
   get(id: string, viewer: Viewer): Promise<ArticleRecord | null>;
-  listRevisions(id: string): Promise<ArticleRevisionRecord[]>;
+  /**
+   * Revisions newest first, only those whose own visibility the viewer may read (#86), at most `limit`, older
+   * than `before` when it is given (a version number, for the next page).
+   */
+  listRevisions(id: string, viewer: Viewer, page: { limit: number; before: number | null }): Promise<ArticleRevisionRecord[]>;
   getRevision(id: string, version: number): Promise<ArticleRevisionRecord | null>;
   create(input: ArticleWrite, actor: Actor): Promise<ArticleRecord>;
   update(id: string, input: ArticleWrite & { version: number }, actor: Actor): Promise<ArticleRecord | null>;
