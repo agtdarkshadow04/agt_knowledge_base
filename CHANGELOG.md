@@ -39,6 +39,20 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **The complete revision history starts with the upgrade** (#86): every save from now on keeps its revision.
   Revisions that 2.x pruned (all but the five newest of each article) cannot be recovered. Backups grow with the
   history.
+- **AGT sign-in: check `iam.roleMap` and `iam.appId`** (the 2.2.0 changes, which 2.1.0 installations meet now; see
+  *Changed*). The role map is matched against AGT IAM's tiers (`WRITE`, `SUBADMIN1`, `SUBADMIN2`, `ADMIN`), so a
+  map of role names matches nothing and every AGT member gets `iam.defaultRole`. A sign-in needs AGT IAM's
+  `verified`, AGT sessions end at AGT IAM's `expiresIn` (24 hours) unless remembered, a `NONE` tier gets
+  `iam.defaultRole`, and a wrong `iam.appId` now answers `503 iam_unavailable` with a server-log error.
+- **Deprecated in 3.0.0, removed in 4.0.0** (see *Deprecated*): the 2.x member routes under `/api/admin/users`,
+  `sub` on the member, the `PATCH` article flag routes, `GET /api/articles/{id}/revisions`, and `createdBy`/
+  `modifiedBy` in public article responses. They still work; move API clients to their replacements.
+- **New settings, all with safe defaults** (see *Added*): Remember me is **off** until the Admin switches on
+  `session.rememberMe`; `uploads.maxImageBytes`, `storage.uploadsDir` and `rateLimits.imageUploads` limit images.
+- **Images are stored in the data directory** (`uploads` in `storage.dataDir`; the `knowledge-base-data` volume with
+  Docker Compose, `/var/lib/agt-knowledge-base` for a local installation), and backups include them, so backups and
+  pre-restore backups grow with the images and the complete history. Check the free space of the data directory and
+  the proxy's request size limit against `backup.maxZipBytes`.
 
 ### Added
 
@@ -140,8 +154,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - **Spec:** the app follows AGT Web Application Specification **7.1.0** (tag `v7.1.0`). 7.0.0 standardized member
   accounts (§9.4) and AGT sign-in (§9.5), so they are no longer deviations. 7.1.0 adds optional Remember me
-  (MEM-11), which the app does not offer yet, and a link to AGT IAM for the AGT password (IAM-10), listed as a
-  deviation to fix.
+  (MEM-11) and a link to AGT IAM for the AGT password (IAM-10), which this release adds (see *Added*).
 - The admin panel's **Users** tab is now **Members** (UI-8), and lists members newest first with **Load more**.
 - The sign-in page chooses between **Local account** and **AGT account** with a radio group instead of tabs (IAM-10).
 - The account details moved from the **Settings** dialog to the **Account** dialog.
