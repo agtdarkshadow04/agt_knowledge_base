@@ -242,6 +242,14 @@ export function parseTagWrite(value: unknown): TagWrite {
   return tagSchema.parse(value);
 }
 
+/** A page of an article's revisions (#86, API-8). */
+export function parseRevisionListQuery(query: Record<string, string | string[] | undefined>) {
+  return z.object({
+    limit: z.coerce.number().int().min(1).max(200).default(20),
+    cursor: z.string().max(200).default(''),
+  }).parse({ limit: first(query.limit), cursor: first(query.cursor) });
+}
+
 export function parseTagListQuery(query: Record<string, string | string[] | undefined>) {
   return tagListSchema.parse({ search: first(query.search) });
 }

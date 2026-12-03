@@ -249,7 +249,20 @@ describe('backup and restore on PostgreSQL (BAK-2..BAK-4, LOG-17)', () => {
   it('round-trips the data, dumps only public, keeps the logs and empties the sessions', async () => {
     const a = await server();
     const { admin, member } = await setUp(a);
-    assert.equal((await createArticle(a, member, 'Portal Guide')).statusCode, 201);
+    const created = await createArticle(a, member, 'Portal Guide');
+    assert.equal(created.statusCode, 201);
+    // #86: every revision is kept, and a backup carries them all.
+    let article = JSON.parse(created.body) as { id: string; version: number };
+    for (let edit = 1; edit <= 6; edit += 1) {
+      const updated = await a.app.inject({
+        method: 'PUT', url: `/api/articles/${article.id}`, headers: { ...csrf, cookie: member },
+        payload: { title: 'Portal Guide', content: `How to find and use the portals across the galaxy, edit ${edit}.`, tagIds: [], visibility: 'Public', version: article.version },
+      });
+      assert.equal(updated.statusCode, 200, updated.body);
+      article = JSON.parse(updated.body);
+    }
+    const revisions = async () => (await query(a.database, 'SELECT version FROM article_revisions ORDER BY version')).rows.map((row) => row.version as number);
+    assert.deepEqual(await revisions(), [1, 2, 3, 4, 5, 6, 7]);
     const backup = await backupArchive(a, admin);
     assert.equal(backup.statusCode, 200, backup.body);
     const files = await unzip(backup.rawPayload);
@@ -273,6 +286,7 @@ describe('backup and restore on PostgreSQL (BAK-2..BAK-4, LOG-17)', () => {
     const restored = await restore(a, admin, 'restore', backup.rawPayload);
     assert.equal(restored.statusCode, 200, restored.body);
     assert.deepEqual(await titles(a), ['Portal Guide']);
+    assert.deepEqual(await revisions(), [1, 2, 3, 4, 5, 6, 7]);
     // BAK-4: everyone is signed out, the pre-restore backup exists, and the logs were left in place and appended to.
     const session = await a.app.inject({ method: 'GET', url: '/api/member/session', headers: { cookie: member } });
     assert.equal(session.statusCode, 401);

@@ -35,6 +35,8 @@ export function ArticleHistoryPage({ id }: { id: string }) {
   const [leftVersion, setLeftVersion] = useState<number>();
   const [rightVersion, setRightVersion] = useState<number>();
   const [loading, setLoading] = useState(true);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,8 +46,9 @@ export function ArticleHistoryPage({ id }: { id: string }) {
       setLoading(true);
       setError('');
       try {
-        const history = await listArticleRevisions(id, controller.signal);
+        const { items: history, nextCursor: next } = await listArticleRevisions(id, '', controller.signal);
         setRevisions(history);
+        setNextCursor(next);
         setLeftVersion(history[1]?.version ?? history[0]?.version);
         setRightVersion(history[0]?.version);
       } catch (cause) {
@@ -69,6 +72,22 @@ export function ArticleHistoryPage({ id }: { id: string }) {
     [revisions, rightVersion],
   );
   const latest = revisions[0];
+
+  /** Appends the next, older page of revisions; both selectors offer them (#86). */
+  async function loadMore() {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const page = await listArticleRevisions(id, nextCursor);
+      setRevisions((current) => [...current, ...page.items]);
+      setNextCursor(page.nextCursor);
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function restore() {
     if (!left || !latest || user?.role !== 'Moderator' || left.version === latest.version) return;
@@ -115,6 +134,11 @@ export function ArticleHistoryPage({ id }: { id: string }) {
           </li>
         ))}
       </ol>
+      {nextCursor && (
+        <button className="button button-secondary" type="button" disabled={loadingMore} onClick={() => void loadMore()}>
+          {loadingMore ? t.common.loading : t.home.loadMore}
+        </button>
+      )}
 
       <section className="comparison-panel" aria-labelledby="comparison-title">
         <div className="comparison-heading">

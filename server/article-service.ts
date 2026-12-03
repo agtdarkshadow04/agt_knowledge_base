@@ -11,7 +11,7 @@ import {
   type ListArticlesQuery,
   type Viewer,
 } from './domain.js';
-import { decodeCursor, encodeCursor } from './pagination.js';
+import { decodeCursor, decodeRevisionCursor, encodeCursor, encodeRevisionCursor } from './pagination.js';
 import type { ArticleRepository } from './repository.js';
 
 export class ArticleService {
@@ -42,9 +42,20 @@ export class ArticleService {
     return article;
   }
 
+  /** The deprecated array form (`GET /api/articles/{id}/revisions`, removed in 4.0.0): the five newest the member may read. */
   async listRevisions(id: string, actor: Actor) {
     if (!(await this.repository.get(id, actor.securityLevel))) throw new NotFoundError();
-    return this.repository.listRevisions(id);
+    return this.repository.listRevisions(id, actor.securityLevel, { limit: 5, before: null });
+  }
+
+  /** Every revision the member may read, newest first, a page at a time (#86, API-8). */
+  async listRevisionPage(id: string, actor: Actor, query: { limit: number; cursor: string }) {
+    const before = decodeRevisionCursor(query.cursor);
+    if (!(await this.repository.get(id, actor.securityLevel))) throw new NotFoundError();
+    const rows = await this.repository.listRevisions(id, actor.securityLevel, { limit: query.limit + 1, before });
+    const items = rows.slice(0, query.limit);
+    const last = items.at(-1);
+    return { items, nextCursor: rows.length > query.limit && last ? encodeRevisionCursor(last.version) : null };
   }
 
   create(input: ArticleWrite, actor: Actor) {

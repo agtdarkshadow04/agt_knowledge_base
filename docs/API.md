@@ -101,7 +101,7 @@ curl -sS -b admin.cookies "$SITE/api/admin/stats"
 
 ## Deprecated paths
 
-These paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. They are removed in 4.0.0, after a 3.x minor release has listed them as deprecated (VER-10): the 2.x member routes, deprecated in 2.2.0, which was never released, and the `PATCH` article flag routes, deprecated in 3.0.0. The 1.x paths deprecated in 2.0.0 (`/api/admin/setup/status`, `/api/admin/setup`, `/api/admin/auth/*`, `GET /api/settings` and `POST /api/admin/backup/restore`) were removed in 3.0.0 and answer `404`.
+These paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. They are removed in 4.0.0, after a 3.x minor release has listed them as deprecated (VER-10): the 2.x member routes, deprecated in 2.2.0, which was never released, and the `PATCH` article flag routes and the array form of an article's revisions, deprecated in 3.0.0. The 1.x paths deprecated in 2.0.0 (`/api/admin/setup/status`, `/api/admin/setup`, `/api/admin/auth/*`, `GET /api/settings` and `POST /api/admin/backup/restore`) were removed in 3.0.0 and answer `404`.
 
 | Deprecated | Use instead | Removed in |
 | --- | --- | --- |
@@ -113,6 +113,7 @@ These paths still work, with the same request and response as before, and are ma
 | `PUT /api/admin/users/{userId}` (since 2.2.0) | `PUT /api/admin/members/{id}`, which answers `200 { member, notices }` | 4.0.0 |
 | `PUT /api/admin/users/{userId}/password` (since 2.2.0) | `POST /api/admin/members/{id}/password`, which answers `200` with the member | 4.0.0 |
 | `DELETE /api/admin/users/{userId}` (since 2.2.0) | `DELETE /api/admin/members/{id}` | 4.0.0 |
+| `GET /api/articles/{id}/revisions` (since 3.0.0; the five newest as an array) | `GET /api/member/articles/{id}/revisions`, which pages with `limit` and `cursor` | 4.0.0 |
 
 Two fields are deprecated the same way and removed in 4.0.0: the member's `sub` (use `id`), deprecated since 2.2.0, and `createdBy` and `modifiedBy` in public article responses (use `createdByName` and `modifiedByName`; see [pagination](#lists-filters-and-pagination)), deprecated since 3.0.0.
 
@@ -197,6 +198,8 @@ Pinned articles sort first, then the `sort` field, then the article ID as a tie-
 `sort=relevance` (#82) ranks the matches of `search` by how well they match, with words in the title counting more than words in the content (PostgreSQL `ts_rank` over the title and content), the best match first and then the article ID. It ignores `direction` and does not put pinned articles first: the best match comes first, pinned or not. Without a `search` term it answers `400 validation_failed` with a `not_allowed` field error on `sort`. Like every order, it lists only articles the reader may read. Items are summaries with an `excerpt` instead of `content`; fetch an article by ID for its full Markdown.
 
 The public routes `GET /api/articles` and `GET /api/articles/{id}` answer with their own schemas (API-3), so the serializer drops any field they do not list. They still carry `createdBy` and `modifiedBy`, the member user IDs, marked `deprecated: true`; these leave public responses in 4.0.0. Show `createdByName` and `modifiedByName` instead.
+
+`GET /api/member/articles/{id}/revisions` (#86) lists every revision of an article the member may read, newest first by version, `limit` (1–200, default 20) at a time, with `cursor` and `nextCursor` as above. It lists only the revisions whose own visibility the member's security level allows, so a page can hold fewer than `limit` items before `nextCursor` is `null`. An article the member may not read answers `404 not_found`. Every revision is kept since 3.0.0. The deprecated `GET /api/articles/{id}/revisions` answers the five newest of those as an array.
 
 `GET /api/admin/members` (spec MEM-7) lists members newest first, `limit` (1–200, default 50) at a time, with `cursor` and `nextCursor` as above, and takes `q` (username, Traveller Name, display name, or email), `role` (`all`, `Editor`, `Moderator`) and `active` (`all`, `active`, `inactive`). The deprecated `GET /api/admin/users` still takes `search`, `role`, `active`, `page` and `pageSize` (1–100, default 25). Each member in the admin routes' answers carries `passwordResetRequired`: `true` for a local member whose stored password hash can no longer verify, such as one still in the 1.x format that 3.0.0 removed (AUTH-2). They cannot sign in until their password is reset, which clears it. The hash itself is never returned. Tag lists (`GET /api/tags`, `GET /api/member/tags`) take `search` (up to 40 characters) and return every match without pagination.
 

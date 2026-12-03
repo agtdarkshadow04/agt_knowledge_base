@@ -109,8 +109,11 @@ export function removeOrphanTagReference(
   );
 }
 
-export function listArticleRevisions(id: string, signal?: AbortSignal) {
-  return request<ArticleRevision[]>(`/articles/${encodeURIComponent(id)}/revisions`, { signal });
+/** One page of an article's revisions the member may read, newest first (#86, API-8). */
+export function listArticleRevisions(id: string, cursor = '', signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: '20' });
+  if (cursor) query.set('cursor', cursor);
+  return request<{ items: ArticleRevision[]; nextCursor: string | null }>(`/member/articles/${encodeURIComponent(id)}/revisions?${query}`, { signal });
 }
 
 export function createArticle(input: ArticleWrite) {

@@ -227,21 +227,21 @@ describe('uploading and reading images (#74)', () => {
     assert.equal((await writeArticle(target, other, showing('/api/images/0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71'))).statusCode, 201);
   });
 
-  it('keeps an image while a kept revision shows it, and deletes it with its last reference and with the article', async () => {
+  it('keeps an image while any revision shows it, which with the complete history (#86) is until its article is deleted', async () => {
     const { target, scribe } = await server();
     const image = await uploaded(target, scribe);
     const created = await writeArticle(target, scribe, showing(image.url));
     let article = JSON.parse(created.body) as { id: string; version: number };
-    let removedAt: number | null = null;
-    for (let step = 0; step < 6 && removedAt === null; step += 1) {
+    for (let step = 0; step < 7; step += 1) {
       const updated = await writeArticle(target, scribe, `No picture any more, edit number ${step + 1} of this article.`, 'Public', article.id, article.version);
       assert.equal(updated.statusCode, 200, updated.body);
       article = JSON.parse(updated.body);
-      if (!storedFiles(target).length) removedAt = article.version;
-      else assert.equal((await readImage(target, image.id)).statusCode, 200, 'an old revision still shows it');
+      // The first revision still shows it, so it stays: restoring that revision shows it again.
+      assert.deepEqual(storedFiles(target), [`${image.id}.png`]);
+      assert.equal((await readImage(target, image.id)).statusCode, 200, 'an old revision still shows it');
     }
-    // The first revision, the only one showing it, is pruned once five newer ones exist.
-    assert.equal(removedAt, 6);
+    const removed = await target.app.inject({ method: 'DELETE', url: `/api/articles/${article.id}?version=${article.version}`, headers: { 'x-agt-request': '1', cookie: scribe } });
+    assert.equal(removed.statusCode, 204, removed.body);
     assert.equal((await readImage(target, image.id, scribe)).statusCode, 404);
 
     const kept = await uploaded(target, scribe);

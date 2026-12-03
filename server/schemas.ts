@@ -319,6 +319,7 @@ export const AuditLogEntry = object({
 const nextCursor = nullable(Type.String({ description: 'Pass as `cursor` to get the next page; null on the last page.' }));
 export const ServerLogList = object({ items: Type.Array(ServerLogEntry), nextCursor });
 export const AuditLogList = object({ items: Type.Array(AuditLogEntry), nextCursor });
+export const RevisionPage = object({ items: Type.Array(Revision), nextCursor });
 export const ServerLogSummary = object({
   unseenWarnings: Type.Integer(),
   unseenErrors: Type.Integer({ description: 'Unseen `error` and `fatal` entries.' }),
@@ -483,6 +484,11 @@ export const ArticleListQuery = object({
 });
 
 export const TagListQuery = object({ search: Type.Optional(text()) });
+
+export const RevisionListQuery = object({
+  limit: Type.Optional(text('1–200, default 20 (API-8).')),
+  cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
+});
 
 export const UserListQuery = object({
   search: Type.Optional(text()),

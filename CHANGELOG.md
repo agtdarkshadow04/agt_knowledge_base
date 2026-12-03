@@ -36,6 +36,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `400 validation_failed`; send `/api/admin/settings` changes as `{ "values": { … } }` and read `states`; read
   `adminExists` from `GET /api/setup/status`, `setupPasswordStillSet` from the Admin session, and `schemaVersion`
   from restore previews and reports.
+- **The complete revision history starts with the upgrade** (#86): every save from now on keeps its revision.
+  Revisions that 2.x pruned (all but the five newest of each article) cannot be recovered. Backups grow with the
+  history.
 
 ### Added
 
@@ -102,6 +105,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `session.ttlHours`; lowering the days shortens every remembered session. `POST /api/member/login` and
   `POST /api/member/iam/login` take an optional `rememberMe`, and `GET /api/settings/public` answers
   `rememberMe: { enabled, days }`. Migration `0023` adds `member_sessions.remembered`.
+- **The complete revision history** ([#86](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/86)):
+  every save keeps its revision; before, all but the five newest were deleted. The **History** page lists them
+  newest first, 20 at a time with **Load more**, and compares or restores any two. The new
+  `GET /api/member/articles/{id}/revisions` pages through them with `limit` (1–200, default 20) and `cursor` (API-8).
+  An image an article showed now stays until the article is deleted, since a revision may show it again.
 - **Search results by relevance** ([#82](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/82)): a
   search is sorted by **Relevance** unless the reader picked another sort, so an article titled with the search words
   comes before one that only mentions them; clearing the search returns to the previous sort. The best match comes
@@ -157,6 +165,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - `sub` on the member in the member routes' answers: read `id` instead. It is removed in 4.0.0.
 - `PATCH /api/articles/{id}/protection`, `/pinning` and `/verification`: use `POST` on the same paths. They are
   removed in 4.0.0 (API-2).
+- `GET /api/articles/{id}/revisions`, which answers the five newest revisions as an array: use the paged
+  `GET /api/member/articles/{id}/revisions` (#86). It is removed in 4.0.0.
 - `createdBy` and `modifiedBy` in the public article responses (`GET /api/articles`, `GET /api/articles/{id}`),
   which now have their own response schemas (API-3): show `createdByName` and `modifiedByName`. The member user IDs
   leave public responses in 4.0.0.
@@ -214,6 +224,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Security
 
+- A revision is listed only to members whose security level allows that revision's own visibility (#86), as its
+  images already were (#74): when an article's level is lowered, its earlier versions at a higher level no longer
+  appear in its history to members below that level. Both revision routes apply it.
 - An AGT IAM error answer's `message` and `travellerFound` are never read, logged or passed on; `travellerFound`
   would confirm that an account exists.
 

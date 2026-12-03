@@ -59,8 +59,7 @@ class MemoryRepository implements ArticleRepository {
       version: record.version,
     };
     const history = [revision, ...(this.revisions.get(record.id) ?? [])]
-      .sort((left, right) => right.version - left.version)
-      .slice(0, 5);
+      .sort((left, right) => right.version - left.version);
     this.revisions.set(record.id, history);
   }
 
@@ -108,7 +107,11 @@ class MemoryRepository implements ArticleRepository {
     if (!article) return null;
     return canViewArticleVisibility(viewer, article.visibility) ? article : null;
   }
-  async listRevisions(id: string) { return this.revisions.get(id) ?? []; }
+  async listRevisions(id: string, viewer: Viewer, page: { limit: number; before: number | null }) {
+    return (this.revisions.get(id) ?? [])
+      .filter((revision) => canViewArticleVisibility(viewer, revision.visibility) && (page.before === null || revision.version < page.before))
+      .slice(0, page.limit);
+  }
   async getRevision(id: string, version: number) {
     return this.revisions.get(id)?.find((revision) => revision.version === version) ?? null;
   }
@@ -240,7 +243,7 @@ describe('ArticleService authorization and persistence', () => {
       message: 'No changes were made to the article.',
     });
     assertMatches(repository.records.get(created.id), { version: 1 });
-    assert.equal((await repository.listRevisions(created.id)).length, 1);
+    assert.equal((await repository.listRevisions(created.id, 'System', { limit: 100, before: null })).length, 1);
   });
 
   it('allows Editors to edit open articles but blocks protected articles', async () => {
@@ -441,7 +444,7 @@ describe('ArticleService authorization and persistence', () => {
     assertMatches(await service.get(secret.id, highEditor), { title: 'Top Secret Guide' });
   });
 
-  it('retains five dated revisions for Editors and restricts restoration to Moderators', async () => {
+  it('keeps every dated revision, pages them, and restricts restoration to Moderators (#86)', async () => {
     const repository = new MemoryRepository();
     const service = new ArticleService(repository);
     let article = await service.create(articleInput('Portal Guide v1'), editor);
@@ -449,15 +452,23 @@ describe('ArticleService authorization and persistence', () => {
       article = await service.update(article.id, { ...articleInput(`Portal Guide v${version}`), version: article.version }, editor);
     }
 
+    // The deprecated array form still answers the five newest.
     const history = await service.listRevisions(article.id, editor);
     assert.deepEqual(history.map((revision) => revision.version), [7, 6, 5, 4, 3]);
     assert.equal(history.every((revision) => revision.revisedAt.endsWith('Z')), true);
+    // Pages reach every revision, without overlapping or skipping (API-8).
+    const first = await service.listRevisionPage(article.id, editor, { limit: 4, cursor: '' });
+    assert.deepEqual(first.items.map((revision) => revision.version), [7, 6, 5, 4]);
+    const second = await service.listRevisionPage(article.id, editor, { limit: 4, cursor: first.nextCursor ?? '' });
+    assert.deepEqual(second.items.map((revision) => revision.version), [3, 2, 1]);
+    assert.equal(second.nextCursor, null);
+    await rejectsMatching(service.listRevisionPage(article.id, editor, { limit: 4, cursor: 'not-a-cursor' }), { statusCode: 400, error: 'invalid_request' });
     await assert.rejects(service.restore(article.id, 4, article.version, editor), ForbiddenError);
 
-    const restored = await service.restore(article.id, 4, article.version, moderator);
-    assertMatches(restored, { title: 'Portal Guide v4', version: 8, modifiedBy: moderator.sub });
-    await rejectsMatching(service.restore(article.id, 2, restored.version, moderator), { statusCode: 404 });
+    const restored = await service.restore(article.id, 2, article.version, moderator);
+    assertMatches(restored, { title: 'Portal Guide v2', version: 8, modifiedBy: moderator.sub });
+    await rejectsMatching(service.restore(article.id, 99, restored.version, moderator), { statusCode: 404 });
     await assert.rejects(service.restore(article.id, 4, 7, moderator), ConflictError);
-    assertEquals(await service.listRevisions(article.id, moderator), match.arrayContaining([match.objectContaining({ version: 8, title: 'Portal Guide v4' })]),);
+    assertEquals(await service.listRevisions(article.id, moderator), match.arrayContaining([match.objectContaining({ version: 8, title: 'Portal Guide v2' })]),);
   });
 });
