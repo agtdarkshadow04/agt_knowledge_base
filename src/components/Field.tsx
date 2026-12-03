@@ -1,8 +1,10 @@
-import { type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, useId } from 'react';
+import { type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../lib/client';
 import { errorText, fieldErrorText, type FieldError } from '../lib/errors';
 import type { Validation } from '../lib/validation';
 import type { Translations } from '../translations';
+import { useI18n } from './I18n';
+import { EyeIcon, EyeOffIcon } from './Icons';
 
 /**
  * Form fields with the UI-9 `.field` markup (A11Y-5): a visible label, the help
@@ -32,13 +34,62 @@ function useDescription({ help, error }: FieldParts) {
   };
 }
 
-export function TextField({ label, help, error, ...input }: FieldParts & InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
+type InputProps = InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> };
+
+export function TextField({ label, help, error, ...input }: FieldParts & InputProps) {
   const { id, describedBy, after } = useDescription({ label, help, error });
+  const props = { id, ...input, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy };
   return (
     <div className="field">
       <span><label htmlFor={input.id ?? id}>{label}</label></span>
-      <input id={id} {...input} aria-invalid={error ? true : undefined} aria-describedby={describedBy} />
+      {input.type === 'password' ? <PasswordInput {...props} /> : <input {...props} />}
       {after}
+    </div>
+  );
+}
+
+/**
+ * A password input with a Show password toggle (#76): a `.button-icon` with a fixed
+ * name and `aria-pressed`, so a screen reader hears whether the password is shown.
+ * Shown, the input turns off autocorrection; submitting the form hides it again,
+ * so a password manager or the browser never stores it as plain text.
+ */
+function PasswordInput({ ref, ...input }: InputProps) {
+  const { t } = useI18n();
+  const [shown, setShown] = useState(false);
+  const own = useRef<HTMLInputElement | null>(null);
+  const setRef = (element: HTMLInputElement | null) => {
+    own.current = element;
+    if (typeof ref === 'function') ref(element);
+    else if (ref) ref.current = element;
+  };
+  useEffect(() => {
+    const form = own.current?.form;
+    if (!form) return undefined;
+    const hide = () => setShown(false);
+    form.addEventListener('submit', hide);
+    return () => form.removeEventListener('submit', hide);
+  }, []);
+  const Icon = shown ? EyeOffIcon : EyeIcon;
+  return (
+    <div className="password-input">
+      <input
+        {...input}
+        ref={setRef}
+        type={shown ? 'text' : 'password'}
+        {...(shown ? { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false } : {})}
+      />
+      <button
+        className="button button-icon password-toggle"
+        type="button"
+        aria-label={t.common.showPassword}
+        aria-pressed={shown}
+        aria-controls={input.id}
+        disabled={input.disabled}
+        onClick={() => setShown((value) => !value)}
+      >
+        <Icon />
+      </button>
     </div>
   );
 }

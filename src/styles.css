@@ -385,6 +385,10 @@ a.button:not(.button-icon) { display: inline-block; }
 
 /* Fields with a label element inside the UI-9 span. */
 .field > span label { cursor: pointer; }
+/* A password field with its Show password toggle (#76). */
+.password-input { display: flex; align-items: center; gap: 0.5rem; }
+.password-input > input { flex: 1; min-width: 0; }
+.password-toggle { flex: 0 0 auto; }
 .tag-color-row { display: flex; align-items: flex-start; gap: 0.75rem; }
 .tag-color-row > :last-child { flex: 1; }
 .tag-color-swatch { width: 2.75rem; height: 2.75rem; flex: 0 0 auto; margin-top: 1.3rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }

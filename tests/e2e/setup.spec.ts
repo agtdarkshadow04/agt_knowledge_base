@@ -40,7 +40,7 @@ for (const [name, member] of [['moderator', moderator], ['editor', editor]] as c
   test(`the ${name} signs in to the knowledge base`, async ({ page }) => {
     await page.goto('/?view=login');
     await page.getByLabel('Username or email').fill(member.username);
-    await page.getByLabel('Password').fill(member.password);
+    await page.getByLabel('Password', { exact: true }).fill(member.password);
     await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
     await page.context().storageState({ path: auth[name] });

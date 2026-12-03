@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { auth, csrf, expectAccessible, expectDialogBehaviour, expectNoHorizontalScroll } from './fixtures';
+import { auth, csrf, expectAccessible, expectDialogBehaviour, expectNoHorizontalScroll, preferences } from './fixtures';
 
 /**
  * The member's account (spec MEM-8): the account button in the header shows the username and role and opens the
@@ -33,7 +33,7 @@ test.afterAll(async ({ browser }) => {
 test('lets a local member change their own password from the account button, then sign out', async ({ page }) => {
   await page.goto('/?view=login');
   await page.getByLabel('Username or email').fill(member.username);
-  await page.getByLabel('Password').fill(member.password);
+  await page.getByLabel('Password', { exact: true }).fill(member.password);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
 
   const opener = page.getByRole('button', { name: `${member.username} · Editor` });
@@ -71,7 +71,7 @@ test('lets a local member change their own password from the account button, the
 
   await page.goto('/?view=login');
   await page.getByLabel('Username or email').fill(member.username);
-  await page.getByLabel('Password').fill(member.next);
+  await page.getByLabel('Password', { exact: true }).fill(member.next);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: `${member.username} · Editor` })).toBeVisible();
 });
@@ -80,10 +80,59 @@ test('offers the account as an icon button on a phone (UI-12)', async ({ page })
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/?view=login');
   await page.getByLabel('Username or email').fill(member.username);
-  await page.getByLabel('Password').fill(member.next);
+  await page.getByLabel('Password', { exact: true }).fill(member.next);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: `${member.username} · Editor` })).toBeHidden();
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Account' })).toBeVisible();
   await expectNoHorizontalScroll(page, 'account dialog on a phone');
+});
+
+test('shows and hides a typed password with the toggle, by mouse and keyboard, and hides it again on submit (#76)', async ({ page }) => {
+  await page.goto('/?view=login');
+  const password = page.getByLabel('Password', { exact: true });
+  const toggle = page.getByRole('button', { name: 'Show password' });
+  await password.fill('Typed-Secret-1!');
+  await expect(password).toHaveAttribute('type', 'password');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expectAccessible(page, 'sign-in page with the password toggle');
+
+  await toggle.click();
+  await expect(password).toHaveAttribute('type', 'text');
+  await expect(password).toHaveValue('Typed-Secret-1!');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  // The toggle follows the field in the tab order and works with the keyboard.
+  await password.focus();
+  await page.keyboard.press('Tab');
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(password).toHaveAttribute('type', 'password');
+  await page.keyboard.press('Enter');
+  await expect(password).toHaveAttribute('type', 'text');
+
+  // Submitting hides it again, so nothing is stored or shown as plain text afterwards.
+  await page.getByLabel('Username or email').fill(member.username);
+  await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The username or password is wrong.');
+  await expect(password).toHaveAttribute('type', 'password');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+  // Every password field has its own toggle: the Admin's sign-in too.
+  await page.goto('/admin');
+  const adminPassword = page.getByLabel('Password', { exact: true });
+  await adminPassword.fill('Admin-Typed-1!');
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(adminPassword).toHaveAttribute('type', 'text');
+});
+
+test('keeps the password toggle beside its field at 300 px with the 2× text size (UI-12, #76)', async ({ page }) => {
+  await page.setViewportSize({ width: 300, height: 740 });
+  await preferences(page, { fontScale: '2' });
+  await page.goto('/?view=login');
+  await expect(page.locator('html')).toHaveAttribute('data-font-scale', '2');
+  const field = await page.getByLabel('Password', { exact: true }).boundingBox();
+  const toggle = await page.getByRole('button', { name: 'Show password' }).boundingBox();
+  expect(field && toggle && toggle.x >= field.x + field.width && Math.abs(toggle.y + toggle.height / 2 - (field.y + field.height / 2)) < 2).toBe(true);
+  await expectNoHorizontalScroll(page, 'sign-in with the password toggle at 300 px');
 });
