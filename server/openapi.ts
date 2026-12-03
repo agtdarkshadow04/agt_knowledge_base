@@ -1,8 +1,10 @@
 import fastifySwagger from '@fastify/swagger';
 import type { FastifyInstance } from 'fastify';
 import { adminSessionCookie, memberSessionCookie } from './session.js';
-import type { CompiledRoute } from './routes.js';
+import { apiRoutes, type CompiledRoute } from './routes.js';
 import { ErrorBodySchema, FieldErrorSchema, ImageUploadDocument, RestoreUploadDocument } from './schemas.js';
+
+const optionalBodyRoutes = apiRoutes.filter((route) => route.optionalBody);
 
 /** What each route really requires (API-11, AUTH-9, SEC-5); one value per kind of route. */
 export const SECURITY = {
@@ -67,6 +69,15 @@ export function registerOpenApi(app: FastifyInstance, version: string) {
       if (!apiRoute?.multipart || !schema) return { schema, url };
       const body = apiRoute.multipart === 'image' ? ImageUploadDocument : RestoreUploadDocument;
       return { schema: { ...schema, body } as typeof schema, url };
+    },
+    // Fastify's swagger marks every body as required; a route with `optionalBody` takes none too (#79).
+    transformObject: (document) => {
+      if (!('openapiObject' in document)) return document.swaggerObject;
+      for (const route of optionalBodyRoutes) {
+        const operation = (document.openapiObject.paths?.[route.path] as Record<string, { requestBody?: { required?: boolean } }> | undefined)?.[route.method.toLowerCase()];
+        if (operation?.requestBody) operation.requestBody.required = false;
+      }
+      return document.openapiObject;
     },
     refResolver: { buildLocalReference: (json, _baseUri, _fragment, index) => (typeof json.$id === 'string' ? json.$id : `def-${index}`) },
   });

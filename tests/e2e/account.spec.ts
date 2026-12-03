@@ -66,7 +66,7 @@ test('lets a local member change their own password from the account button, the
   // The renewed session still works; then Sign out in the dialog ends it.
   await page.reload();
   await page.getByRole('button', { name: `${member.username} · Editor` }).click();
-  await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
 
   await page.goto('/?view=login');
@@ -135,4 +135,64 @@ test('keeps the password toggle beside its field at 300 px with the 2× text siz
   const toggle = await page.getByRole('button', { name: 'Show password' }).boundingBox();
   expect(field && toggle && toggle.x >= field.x + field.width && Math.abs(toggle.y + toggle.height / 2 - (field.y + field.height / 2)) < 2).toBe(true);
   await expectNoHorizontalScroll(page, 'sign-in with the password toggle at 300 px');
+});
+
+/** A second device: the member signed in through the API in a context of its own. */
+async function otherDevice(browser: import('@playwright/test').Browser) {
+  const context = await browser.newContext();
+  const signedIn = await context.request.post('/api/member/login', { headers: csrf, data: { username: member.username, password: member.next } });
+  expect(signedIn.status(), await signedIn.text()).toBe(200);
+  return context;
+}
+
+test('signs out on all devices from the account dialog, behind a confirmation (#79)', async ({ browser, page }) => {
+  const phone = await otherDevice(browser);
+  await page.goto('/?view=login');
+  await page.getByLabel('Username or email').fill(member.username);
+  await page.getByLabel('Password', { exact: true }).fill(member.next);
+  await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
+  const opener = page.getByRole('button', { name: `${member.username} · Editor` });
+
+  // Cancelling keeps every session, and focus goes back to the account button.
+  await opener.click();
+  await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Sign out on all devices' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Sign out on all devices?' });
+  await expect(confirm).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Account' })).toBeHidden();
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expectAccessible(page, 'sign out on all devices confirmation');
+  await expectNoHorizontalScroll(page, 'sign out on all devices confirmation');
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
+  await expect(opener).toBeFocused();
+  expect((await phone.request.get('/api/member/session')).status()).toBe(200);
+
+  await opener.click();
+  await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Sign out on all devices' }).click();
+  await page.getByRole('alertdialog', { name: 'Sign out on all devices?' }).getByRole('button', { name: 'Sign out everywhere' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+  expect((await page.request.get('/api/member/session')).status()).toBe(401);
+  expect((await phone.request.get('/api/member/session')).status(), 'the other device is signed out too').toBe(401);
+  await phone.close();
+});
+
+test('lets the Admin sign a member out on every device without deactivating them (#79)', async ({ browser }) => {
+  const phone = await otherDevice(browser);
+  const context = await browser.newContext({ storageState: auth.admin });
+  const page = await context.newPage();
+  await page.goto('/admin');
+  const card = page.locator('details.admin-user-card').filter({ hasText: member.displayName });
+  await card.locator('summary').click();
+  const opener = card.getByRole('button', { name: 'Sign out', exact: true });
+  await expectDialogBehaviour(page, opener, `Sign out “${member.displayName}”?`, 'alertdialog');
+  await opener.click();
+  const confirm = page.getByRole('alertdialog', { name: `Sign out “${member.displayName}”?` });
+  await expect(confirm).toContainText('The account stays active');
+  await expectAccessible(page, 'the Admin\'s sign-out confirmation');
+  await confirm.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'was signed out' })).toHaveText(`“${member.displayName}” was signed out on every device.`);
+  expect((await phone.request.get('/api/member/session')).status()).toBe(401);
+  await expect(card.locator('.status-pill.active')).toHaveText('Active');
+  await phone.close();
+  await context.close();
 });

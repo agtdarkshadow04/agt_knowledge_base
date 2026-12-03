@@ -53,7 +53,7 @@ import {
 } from './session.js';
 import { SettingsService } from './settings-service.js';
 import { TagService } from './tag-service.js';
-import { parseAdminAccountPassword, parseAdminSetup, parseCredentials, parseIamCredentials, parseListQuery, parseMemberPasswordChange, parseTagListQuery } from '../src/lib/validation.js';
+import { parseAdminAccountPassword, parseAdminSetup, parseCredentials, parseIamCredentials, parseListQuery, parseMemberLogout, parseMemberPasswordChange, parseTagListQuery } from '../src/lib/validation.js';
 
 export { csrfHeader } from './adminRoutes.js';
 
@@ -132,7 +132,7 @@ export interface BuildAppOptions {
   handlers?: { request?: RequestHandler; admin?: AdminRequestHandler };
   /** Replace the authentication and settings services, for tests of the HTTP pipeline. */
   services?: {
-    memberAuth?: Pick<MemberAuthService, 'login' | 'session' | 'logout'> & Partial<Pick<MemberAuthService, 'verifyIam' | 'completeIamLogin' | 'changePassword'>>;
+    memberAuth?: Pick<MemberAuthService, 'login' | 'session' | 'logout'> & Partial<Pick<MemberAuthService, 'verifyIam' | 'completeIamLogin' | 'changePassword' | 'logoutEverywhere'>>;
     /** AGT IAM, in place of the `IamClient` that calls `iam.baseUrl`. */
     iam?: IamVerifier;
     adminAuth?: Pick<AdminAuthService, 'setupStatus' | 'setup' | 'login' | 'session' | 'logout' | 'changePassword'>;
@@ -457,6 +457,9 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
           ...(limit ? { rateLimit: { max: limit.max, timeWindow: limit.windowMinutes * 60_000, groupId: route.rateLimit } } : {}),
         },
         schema: routeSchema(route),
+        ...(route.optionalBody ? {
+          preValidation: async (request: FastifyRequest) => { if (request.body === undefined) request.body = {}; },
+        } : {}),
         // Uploads are limited by the effective backup.maxZipBytes or uploads.maxImageBytes
         // setting in preParsing; Fastify's own limit there is only the hard ceiling.
         bodyLimit: route.maxBodyBytes === 'backup' ? maxBackupBodyBytes : route.maxBodyBytes === 'image' ? maxImageBytes + multipartOverhead : route.maxBodyBytes ?? defaultMaxBodyBytes,
@@ -595,7 +598,13 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
         });
       }
       case 'POST /api/member/logout':
-        await memberAuth.logout(request.sessionToken);
+        if (parseMemberLogout(body).allDevices) {
+          if (!memberAuth.logoutEverywhere) throw new HttpError(404, 'not_found', 'Route not found.');
+          await memberAuth.logoutEverywhere(request.member!.id);
+          request.audit = { ...request.audit, details: { allDevices: true } };
+        } else {
+          await memberAuth.logout(request.sessionToken);
+        }
         return { statusCode: 204, headers: { 'set-cookie': clearedCookie(memberSessionCookie, secureCookie(request)) } };
       case 'GET /api/member/session':
         return json(200, request.member);

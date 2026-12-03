@@ -7,7 +7,7 @@ import { LoadingState } from '../components/States';
 import { parseAdminPasswordWrite, parseAdminUserCreate, parseAdminUserUpdate, validate } from '../lib/validation';
 import type { Role, SecurityLevel } from '../lib/api';
 import { agtVisibilityOptions } from '../lib/visibility';
-import { createMember, deleteMember, listMembers, setMemberPassword, updateMember } from './api';
+import { createMember, deleteMember, listMembers, setMemberPassword, signOutMember, updateMember } from './api';
 import type { LocalUser } from './types';
 
 const roleOptions: Role[] = ['Editor', 'Moderator'];
@@ -30,11 +30,12 @@ function useSecurityLevelLabel() {
   return (level: SecurityLevel) => formatTranslation(a.users.securityLevelOption, { level: number(level), name: t.visibility[agtVisibilityOptions[level].className] });
 }
 
-function UserEditor({ account, busy, onChanged, onDelete }: {
+function UserEditor({ account, busy, onChanged, onDelete, onSignOut }: {
   account: LocalUser;
   busy: boolean;
   onChanged(): Promise<void>;
   onDelete(): void;
+  onSignOut(): void;
 }) {
   const { t, a } = useAdminI18n();
   const levelLabel = useSecurityLevelLabel();
@@ -104,6 +105,7 @@ function UserEditor({ account, busy, onChanged, onDelete }: {
         <label className="check-field"><input name="isActive" type="checkbox" defaultChecked={account.isActive} /> {a.users.active}</label>
         <div className="dialog-actions">
           <button className="button button-primary" disabled={busy} type="submit">{a.users.save}</button>
+          <button className="button button-secondary" disabled={busy} type="button" aria-haspopup="dialog" onClick={onSignOut}>{a.users.signOut}</button>
           <button className="button button-danger" disabled={busy} type="button" aria-haspopup="dialog" onClick={onDelete}>{a.users.delete}</button>
         </div>
       </form>
@@ -127,11 +129,12 @@ function UserEditor({ account, busy, onChanged, onDelete }: {
  * A member who signs in with their AGT account (AGT IAM): their name and role
  * come from IAM at every sign-in, so only activation and deletion are offered.
  */
-function AgtUserEditor({ account, busy, onChanged, onDelete }: {
+function AgtUserEditor({ account, busy, onChanged, onDelete, onSignOut }: {
   account: LocalUser;
   busy: boolean;
   onChanged(): Promise<void>;
   onDelete(): void;
+  onSignOut(): void;
 }) {
   const { t, a } = useAdminI18n();
   const levelLabel = useSecurityLevelLabel();
@@ -173,6 +176,7 @@ function AgtUserEditor({ account, busy, onChanged, onDelete }: {
         <label className="check-field"><input name="isActive" type="checkbox" defaultChecked={account.isActive} /> {a.users.active}</label>
         <div className="dialog-actions">
           <button className="button button-primary" disabled={busy} type="submit">{a.users.save}</button>
+          <button className="button button-secondary" disabled={busy} type="button" aria-haspopup="dialog" onClick={onSignOut}>{a.users.signOut}</button>
           <button className="button button-danger" disabled={busy} type="button" aria-haspopup="dialog" onClick={onDelete}>{a.users.delete}</button>
         </div>
       </form>
@@ -195,6 +199,7 @@ export function MembersPanel() {
   const [error, setError] = useState('');
   const [createErrors, setCreateErrors] = useState(noFormErrors);
   const [pendingDelete, setPendingDelete] = useState<LocalUser | null>(null);
+  const [pendingSignOut, setPendingSignOut] = useState<LocalUser | null>(null);
   const [notice, setNotice] = useState('');
 
   // Reloading after a change keeps as many members on screen as were loaded.
@@ -265,6 +270,22 @@ export function MembersPanel() {
     }
   }
 
+  /** #79, spec MEM-11: ends every session of the member; the account stays active. */
+  async function signOut(account: LocalUser) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await signOutMember(account.id);
+      setNotice(formatTranslation(a.users.signedOut, { name: account.displayName }));
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setBusy(false);
+      setPendingSignOut(null);
+    }
+  }
+
   return (
     <div className="admin-data-sections">
       {error && <p className="error-note" role="alert">{error}</p>}
@@ -306,6 +327,7 @@ export function MembersPanel() {
                 busy={busy}
                 onChanged={async () => { setBusy(true); try { await load(undefined, users.items.length); } finally { setBusy(false); } }}
                 onDelete={() => setPendingDelete(account)}
+                onSignOut={() => setPendingSignOut(account)}
               />
             );
           })}
@@ -314,6 +336,16 @@ export function MembersPanel() {
           )}
         </section>
       </div>
+      {pendingSignOut && (
+        <ConfirmDialog
+          title={formatTranslation(a.users.signOutTitle, { name: pendingSignOut.displayName })}
+          description={a.users.signOutText}
+          confirmLabel={a.users.signOut}
+          busy={busy}
+          onConfirm={() => void signOut(pendingSignOut)}
+          onCancel={() => setPendingSignOut(null)}
+        />
+      )}
       {pendingDelete && (
         <ConfirmDialog
           title={formatTranslation(a.users.deleteTitle, { name: pendingDelete.displayName })}

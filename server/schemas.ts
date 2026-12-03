@@ -518,6 +518,9 @@ export const MemberUpdateBody = object({
   securityLevel: Type.Optional(Type.Integer({ description: '0-5; left out, the current level stays. A change ends the member\'s sessions.' })),
   isActive: Type.Boolean(),
 }, 'For an AGT member only `isActive` can change: `role` and any other field sent must be as they are, or the request is refused with `409 managed_by_iam`.');
+export const MemberLogoutBody = object({
+  allDevices: Type.Optional(Type.Boolean({ description: '`true` ends every session of the member, on every device; left out or `false`, only this one (#79).' })),
+}, 'Optional: without a body only the current session ends.');
 export const MemberPasswordChangeBody = object({
   currentPassword: password(),
   password: password('12–1024 characters with a lowercase letter, an uppercase letter, a number and a symbol.'),

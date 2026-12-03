@@ -16,7 +16,7 @@ import { IamLink } from './LoginPage';
  * AGT member's password belongs to their AGT account, so there is no form, only a note and a link to AGT IAM (IAM-10). Passwords are never
  * kept anywhere in the browser (IAM-9).
  */
-export function AccountDialog({ user, onSignOut, onClose }: { user: SessionUser; onSignOut(): void; onClose(): void }) {
+export function AccountDialog({ user, onSignOut, onSignOutEverywhere, onClose }: { user: SessionUser; onSignOut(): void; onSignOutEverywhere(): void; onClose(): void }) {
   const { t, number } = useI18n();
   const { changePassword } = useAuth();
   const { settings } = useAppSettings();
@@ -61,6 +61,8 @@ export function AccountDialog({ user, onSignOut, onClose }: { user: SessionUser;
         </dl>
         <div className="dialog-actions">
           <button className="button button-secondary" type="button" onClick={onSignOut}><LogOutIcon />{t.account.signOut}</button>
+          {/* #79, spec MEM-11: for local and AGT members alike, behind a confirmation. */}
+          <button className="button button-secondary" type="button" aria-haspopup="dialog" onClick={onSignOutEverywhere}><LogOutIcon />{t.account.signOutEverywhere}</button>
         </div>
       </section>
 

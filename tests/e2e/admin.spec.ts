@@ -65,7 +65,7 @@ test.describe('sign-in and sessions', () => {
     await signIn(page);
     await page.reload();
     await expect(page.getByRole('tablist')).toBeVisible();
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Admin sign-in' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Admin sign-in' })).toBeVisible();

@@ -42,7 +42,7 @@ for (const [name, member] of [['moderator', moderator], ['editor', editor]] as c
     await page.getByLabel('Username or email').fill(member.username);
     await page.getByLabel('Password', { exact: true }).fill(member.password);
     await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
     await page.context().storageState({ path: auth[name] });
   });
 }

@@ -95,7 +95,7 @@ test('signs a traveller in with their AGT account once the Admin switches it on'
 
   await page.getByLabel('Password', { exact: true }).fill(traveller.password);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
   // MEM-8: the account button shows the Traveller Name and role, and opens the account dialog.
   await page.getByRole('button', { name: `${traveller.name} · Moderator` }).click();
   const dialog = page.getByRole('dialog', { name: 'Account' });
@@ -149,7 +149,7 @@ test('signs every AGT member out when the Admin switches AGT sign-in off', async
   await page.getByLabel('Traveller Name').fill(traveller.name);
   await page.getByLabel('Password', { exact: true }).fill(traveller.password);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
 
   await setAgtSignIn(browser, false);
   await page.goto('/?view=login');
@@ -158,5 +158,5 @@ test('signs every AGT member out when the Admin switches AGT sign-in off', async
   await expect(page.getByText('Forgot your AGT password?')).toHaveCount(0);
   const settings = await (await page.request.get('/api/settings/public')).json();
   expect(settings.iam, 'no address of AGT IAM while AGT sign-in is off (IAM-1)').toEqual({ signIn: false });
-  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
 });

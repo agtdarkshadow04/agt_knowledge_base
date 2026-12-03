@@ -178,8 +178,8 @@ test.describe('member sign-in (FE-3)', () => {
     expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key !== 'agt_knowledge_base_settings'))).toEqual([]);
     // The session is the HttpOnly cookie, which survives a reload.
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
@@ -209,7 +209,7 @@ test.describe('member sign-in (FE-3)', () => {
     const page = await context.newPage();
     await page.route('**/api/member/logout', (route) => route.abort());
     await page.goto('/');
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await context.close();
   });

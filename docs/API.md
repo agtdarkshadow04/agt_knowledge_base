@@ -56,10 +56,10 @@ curl -sS -b member.cookies -X POST "$SITE/api/articles" -H 'x-agt-request: 1' -H
 
 - `POST /api/member/login` answers `{ id, username, displayName, email, role, securityLevel, authSource }` (spec MEM-6; `sub`, the same as `id`, is deprecated since 2.2.0 and removed in 4.0.0) and sets the member cookie. Wrong credentials and inactive accounts both answer `401 invalid_credentials`. It is rate-limited per client address (`rateLimits.login`, see [Limits and caching](#limits-and-caching)).
 - `GET /api/member/session` returns the signed-in member.
-- `POST /api/member/logout` ends the session on the server and clears the cookie.
+- `POST /api/member/logout` ends the session on the server and clears the cookie. With the body `{ "allDevices": true }` it ends every session of the member, on every device, this one included (**Sign out on all devices**, #79, spec MEM-11); without a body, or with `false`, only this one. It writes only session rows, so it works during a backup.
 - `POST /api/member/password` with `{ currentPassword, password }` changes a local member's own password (`passwordConfirmation` is optional and must match when sent). It ends every session of the member and answers `200` with the member and a new cookie. A wrong current password answers `401 invalid_credentials`, an AGT member `409 managed_by_iam`. It has its own counter on `rateLimits.login`.
 
-A member's sessions all end when the Admin changes the member's role or security level, deactivates the account, sets a new password, or deletes it (AUTH-4).
+A member's sessions all end when the Admin changes the member's role or security level, deactivates the account, sets a new password, or deletes it (AUTH-4). `POST /api/admin/members/{id}/logout` (the Members tab's **Sign out**, #79) ends them without changing the account, for AGT members too; it answers `204`, or `404 not_found` for an unknown member.
 
 Only members with a local account (`authSource: "local"`) sign in here; members with an AGT account use [AGT sign-in](#agt-sign-in).
 

@@ -331,6 +331,11 @@ export class MemberAuthService {
     return toMember(member);
   }
 
+  /** Sign out on all devices (#79): every session of the member ends, this one included. Only session rows change. */
+  async logoutEverywhere(memberId: string) {
+    await repo.deleteMemberSessions(await this.context.db.pool(), memberId);
+  }
+
   async logout(token: string | undefined) {
     if (!plausibleToken(token)) return;
     await repo.deleteMemberSession(await this.context.db.pool(), hashSessionToken(token));

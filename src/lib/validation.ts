@@ -186,6 +186,8 @@ const memberUpdateSchema = z.object({
 }).strict();
 
 /** A member changes their own password (spec MEM-6): the current one, and a new one by the AUTH-3 rules. */
+const memberLogoutSchema = z.object({ allDevices: z.boolean().optional() }).strict();
+
 const memberPasswordChangeSchema = z.object({
   currentPassword: z.string().max(1024),
   password: passwordSchema,
@@ -242,6 +244,11 @@ export function parseTagListQuery(query: Record<string, string | string[] | unde
 
 export function parseAdminSetup(value: unknown) {
   return adminSetupSchema.parse(value);
+}
+
+/** A member's sign-out: without a body only this session ends; `allDevices` ends every session (#79). */
+export function parseMemberLogout(value: unknown) {
+  return { allDevices: value === undefined || value === null ? false : memberLogoutSchema.parse(value).allDevices === true };
 }
 
 /** Username and password for member or Admin sign-in. */

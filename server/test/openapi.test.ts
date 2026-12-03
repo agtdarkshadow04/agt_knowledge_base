@@ -154,6 +154,12 @@ describe('OpenAPI document', () => {
     for (const code of documented) assert.ok(String(properties.error.description).includes(`\`${code}\``), code);
   });
 
+  it('marks an optional body as not required: a plain member sign-out sends none (#79)', () => {
+    const requestBody = (path: string) => ((document.paths as Record<string, Node>)[path].post as Node).requestBody as Node;
+    assert.equal(requestBody('/api/member/logout').required, false);
+    assert.equal(requestBody('/api/member/login').required, true);
+  });
+
   it('lists every error code in docs/API.md', () => {
     const guide = readFileSync('docs/API.md', 'utf8');
     for (const code of errorCodes) assert.ok(guide.includes(`\`${code}\``), code);

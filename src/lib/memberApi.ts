@@ -50,8 +50,9 @@ export function changeMemberPassword(input: { currentPassword: string; password:
   return request<SessionUser>('/member/password', { method: 'POST', body: input });
 }
 
-export function deleteLocalSession() {
-  return request<void>('/member/logout', { method: 'POST' });
+/** Signs out this browser; with `allDevices`, every session of the member on every device (#79). */
+export function deleteLocalSession(allDevices = false) {
+  return request<void>('/member/logout', { method: 'POST', ...(allDevices ? { body: { allDevices: true } } : {}) });
 }
 
 export function getApplicationSettings(signal?: AbortSignal) {

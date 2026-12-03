@@ -87,6 +87,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the browser has one, **Share with…** for the system's share sheet. The link keeps working after the title, content
   or tags change, and opens the article only for readers who may read it. Where the browser does not allow copying,
   the link is selected to copy by hand.
+- **Sign out on all devices** ([#79](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/79), spec MEM-11):
+  the **Account** dialog offers **Sign out on all devices**, behind a confirmation, which ends every session of the
+  member on every device (`POST /api/member/logout` with `{ "allDevices": true }`; without a body only the current
+  session ends, as before). The admin panel's **Members** tab offers **Sign out** on each member, behind a
+  confirmation, which ends their sessions without deactivating them (`POST /api/admin/members/{id}/logout`), for AGT
+  members too.
 - **Pinned toolbars while writing** ([#80](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/80)): in the
   article editor, the Save/Cancel bar stays below the site header and the visual editor's formatting toolbar below
   that bar while a long article scrolls, at every width. Where the header and the bar would take more than about a
