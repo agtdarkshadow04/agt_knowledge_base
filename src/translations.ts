@@ -129,6 +129,7 @@ const en = {
     deleting: 'Deleting…',
     skipToContent: 'Skip to main content',
     showPassword: 'Show password',
+    opensInNewTab: '(opens in a new tab)',
   },
   roles: {
     Editor: 'Editor',
@@ -190,6 +191,7 @@ const en = {
     submitting: 'Changing…',
     passwordChanged: 'Your password was changed. Your other sessions were signed out.',
     agtPassword: 'You signed in with your AGT account: change your password there.',
+    agtChange: 'Change your password at AGT IAM',
     signOut: 'Sign out',
   },
   states: {
@@ -221,6 +223,8 @@ const en = {
     agtTab: 'AGT account',
     agtText: 'Sign in with your AGT Traveller Name and password. AGT IAM checks them; the Knowledge Base never stores your AGT password.',
     travellerName: 'Traveller Name',
+    agtForgot: 'Forgot your AGT password?',
+    agtReset: 'Reset it at AGT IAM',
   },
   visibility: {
     "agt-public": 'Public',
@@ -593,6 +597,7 @@ const fr: Translations = {
     deleting: 'Suppression…',
     skipToContent: 'Aller au contenu principal',
     showPassword: 'Afficher le mot de passe',
+    opensInNewTab: '(s\'ouvre dans un nouvel onglet)',
   },
   roles: {
     Editor: 'Rédacteur',
@@ -654,6 +659,7 @@ const fr: Translations = {
     submitting: 'Modification…',
     passwordChanged: 'Votre mot de passe a été changé. Vos autres sessions ont été déconnectées.',
     agtPassword: 'Vous vous êtes connecté avec votre compte AGT : changez votre mot de passe depuis celui-ci.',
+    agtChange: 'Changez votre mot de passe sur AGT IAM',
     signOut: 'Se déconnecter',
   },
   states: {
@@ -685,6 +691,8 @@ const fr: Translations = {
     agtTab: 'Compte AGT',
     agtText: 'Connectez-vous avec votre nom de voyageur AGT et votre mot de passe. AGT IAM les vérifie ; la base de connaissances ne stocke jamais votre mot de passe AGT.',
     travellerName: 'Nom de voyageur',
+    agtForgot: 'Mot de passe AGT oublié ?',
+    agtReset: 'Réinitialisez-le sur AGT IAM',
   },
   visibility: {
     "agt-public": 'Public',
@@ -1055,6 +1063,7 @@ const de: Translations = {
     deleting: 'Wird gelöscht…',
     skipToContent: 'Zum Hauptinhalt springen',
     showPassword: 'Passwort anzeigen',
+    opensInNewTab: '(öffnet in einem neuen Tab)',
   },
   roles: {
     Editor: 'Redakteur',
@@ -1116,6 +1125,7 @@ const de: Translations = {
     submitting: 'Wird geändert…',
     passwordChanged: 'Ihr Passwort wurde geändert. Ihre anderen Sitzungen wurden abgemeldet.',
     agtPassword: 'Sie haben sich mit Ihrem AGT-Konto angemeldet: Ändern Sie Ihr Passwort dort.',
+    agtChange: 'Passwort bei AGT IAM ändern',
     signOut: 'Abmelden',
   },
   states: {
@@ -1147,6 +1157,8 @@ const de: Translations = {
     agtTab: 'AGT-Konto',
     agtText: 'Melden Sie sich mit Ihrem AGT-Reisendennamen und Passwort an. AGT IAM prüft beides; die Wissensdatenbank speichert Ihr AGT-Passwort nie.',
     travellerName: 'Reisendenname',
+    agtForgot: 'AGT-Passwort vergessen?',
+    agtReset: 'Bei AGT IAM zurücksetzen',
   },
   visibility: {
     "agt-public": 'Öffentlich',
@@ -1517,6 +1529,7 @@ const es: Translations = {
     deleting: 'Eliminando…',
     skipToContent: 'Saltar al contenido principal',
     showPassword: 'Mostrar contraseña',
+    opensInNewTab: '(se abre en una pestaña nueva)',
   },
   roles: {
     Editor: 'Editor',
@@ -1578,6 +1591,7 @@ const es: Translations = {
     submitting: 'Cambiando…',
     passwordChanged: 'Se cambió tu contraseña. Se cerraron tus otras sesiones.',
     agtPassword: 'Iniciaste sesión con tu cuenta AGT: cambia tu contraseña allí.',
+    agtChange: 'Cambia tu contraseña en AGT IAM',
     signOut: 'Cerrar sesión',
   },
   states: {
@@ -1609,6 +1623,8 @@ const es: Translations = {
     agtTab: 'Cuenta AGT',
     agtText: 'Inicia sesión con tu nombre de viajero AGT y tu contraseña. AGT IAM los comprueba; la base de conocimiento nunca guarda tu contraseña AGT.',
     travellerName: 'Nombre de viajero',
+    agtForgot: '¿Olvidaste tu contraseña AGT?',
+    agtReset: 'Restablécela en AGT IAM',
   },
   visibility: {
     "agt-public": 'Público',
@@ -1979,6 +1995,7 @@ const pt: Translations = {
     deleting: 'Excluindo…',
     skipToContent: 'Pular para o conteúdo principal',
     showPassword: 'Mostrar senha',
+    opensInNewTab: '(abre em uma nova guia)',
   },
   roles: {
     Editor: 'Editor',
@@ -2040,6 +2057,7 @@ const pt: Translations = {
     submitting: 'Trocando…',
     passwordChanged: 'Sua senha foi alterada. Suas outras sessões foram encerradas.',
     agtPassword: 'Você entrou com sua conta AGT: altere sua senha por lá.',
+    agtChange: 'Altere sua senha no AGT IAM',
     signOut: 'Sair',
   },
   states: {
@@ -2071,6 +2089,8 @@ const pt: Translations = {
     agtTab: 'Conta AGT',
     agtText: 'Entre com seu nome de viajante AGT e sua senha. O AGT IAM verifica os dados; a base de conhecimento nunca guarda sua senha AGT.',
     travellerName: 'Nome de viajante',
+    agtForgot: 'Esqueceu sua senha AGT?',
+    agtReset: 'Redefina-a no AGT IAM',
   },
   visibility: {
     "agt-public": 'Público',
@@ -2441,6 +2461,7 @@ const it: Translations = {
     deleting: 'Eliminazione…',
     skipToContent: 'Vai al contenuto principale',
     showPassword: 'Mostra password',
+    opensInNewTab: '(si apre in una nuova scheda)',
   },
   roles: {
     Editor: 'Redattore',
@@ -2502,6 +2523,7 @@ const it: Translations = {
     submitting: 'Modifica…',
     passwordChanged: 'La password è stata cambiata. Le altre sessioni sono state chiuse.',
     agtPassword: 'Hai effettuato l\'accesso con il tuo account AGT: cambia la password lì.',
+    agtChange: 'Cambia la password su AGT IAM',
     signOut: 'Esci',
   },
   states: {
@@ -2533,6 +2555,8 @@ const it: Translations = {
     agtTab: 'Account AGT',
     agtText: 'Accedi con il tuo nome di viaggiatore AGT e la password. AGT IAM li verifica; la knowledge base non memorizza mai la tua password AGT.',
     travellerName: 'Nome del viaggiatore',
+    agtForgot: 'Hai dimenticato la password AGT?',
+    agtReset: 'Reimpostala su AGT IAM',
   },
   visibility: {
     "agt-public": 'Pubblico',
@@ -2903,6 +2927,7 @@ const th: Translations = {
     deleting: 'กำลังลบ…',
     skipToContent: 'ข้ามไปยังเนื้อหาหลัก',
     showPassword: 'แสดงรหัสผ่าน',
+    opensInNewTab: '(เปิดในแท็บใหม่)',
   },
   roles: {
     Editor: 'ผู้เขียน',
@@ -2964,6 +2989,7 @@ const th: Translations = {
     submitting: 'กำลังเปลี่ยน…',
     passwordChanged: 'เปลี่ยนรหัสผ่านแล้ว เซสชันอื่นของคุณถูกออกจากระบบแล้ว',
     agtPassword: 'คุณเข้าสู่ระบบด้วยบัญชี AGT: เปลี่ยนรหัสผ่านที่บัญชีนั้น',
+    agtChange: 'เปลี่ยนรหัสผ่านที่ AGT IAM',
     signOut: 'ออกจากระบบ',
   },
   states: {
@@ -2995,6 +3021,8 @@ const th: Translations = {
     agtTab: 'บัญชี AGT',
     agtText: 'เข้าสู่ระบบด้วยชื่อนักเดินทาง AGT และรหัสผ่านของคุณ AGT IAM จะตรวจสอบข้อมูล ฐานความรู้จะไม่เก็บรหัสผ่าน AGT ของคุณ',
     travellerName: 'ชื่อนักเดินทาง',
+    agtForgot: 'ลืมรหัสผ่าน AGT ใช่ไหม',
+    agtReset: 'รีเซ็ตได้ที่ AGT IAM',
   },
   visibility: {
     "agt-public": 'สาธารณะ',
@@ -3365,6 +3393,7 @@ const zh: Translations = {
     deleting: '正在删除…',
     skipToContent: '跳到主要内容',
     showPassword: '显示密码',
+    opensInNewTab: '（在新标签页中打开）',
   },
   roles: {
     Editor: '编辑者',
@@ -3426,6 +3455,7 @@ const zh: Translations = {
     submitting: '正在更改…',
     passwordChanged: '您的密码已更改。您的其他会话已退出登录。',
     agtPassword: '您是使用 AGT 账户登录的：请在那里更改密码。',
+    agtChange: '在 AGT IAM 更改密码',
     signOut: '退出登录',
   },
   states: {
@@ -3457,6 +3487,8 @@ const zh: Translations = {
     agtTab: 'AGT 账户',
     agtText: '使用你的 AGT 旅行者名称和密码登录。由 AGT IAM 验证；知识库从不保存你的 AGT 密码。',
     travellerName: '旅行者名称',
+    agtForgot: '忘记了 AGT 密码？',
+    agtReset: '在 AGT IAM 重置',
   },
   visibility: {
     "agt-public": '公开',
@@ -3827,6 +3859,7 @@ const hi: Translations = {
     deleting: 'हटाया जा रहा है…',
     skipToContent: 'मुख्य सामग्री पर जाएँ',
     showPassword: 'पासवर्ड दिखाएँ',
+    opensInNewTab: '(नए टैब में खुलता है)',
   },
   roles: {
     Editor: 'संपादक',
@@ -3888,6 +3921,7 @@ const hi: Translations = {
     submitting: 'बदला जा रहा है…',
     passwordChanged: 'आपका पासवर्ड बदल दिया गया। आपके अन्य सत्र साइन आउट कर दिए गए।',
     agtPassword: 'आपने अपने AGT खाते से साइन इन किया है: अपना पासवर्ड वहीं बदलें।',
+    agtChange: 'AGT IAM पर अपना पासवर्ड बदलें',
     signOut: 'साइन आउट करें',
   },
   states: {
@@ -3919,6 +3953,8 @@ const hi: Translations = {
     agtTab: 'AGT खाता',
     agtText: 'अपने AGT यात्री नाम और पासवर्ड से साइन इन करें। AGT IAM इनकी जाँच करता है; नॉलेज बेस आपका AGT पासवर्ड कभी संग्रहीत नहीं करता।',
     travellerName: 'यात्री नाम',
+    agtForgot: 'अपना AGT पासवर्ड भूल गए?',
+    agtReset: 'AGT IAM पर इसे रीसेट करें',
   },
   visibility: {
     "agt-public": 'सार्वजनिक',
@@ -4289,6 +4325,7 @@ const ja: Translations = {
     deleting: '削除中…',
     skipToContent: 'メインコンテンツへ移動',
     showPassword: 'パスワードを表示',
+    opensInNewTab: '（新しいタブで開きます）',
   },
   roles: {
     Editor: '編集者',
@@ -4350,6 +4387,7 @@ const ja: Translations = {
     submitting: '変更しています…',
     passwordChanged: 'パスワードを変更しました。他のセッションはサインアウトされました。',
     agtPassword: 'AGT アカウントでサインインしています。パスワードは AGT アカウントで変更してください。',
+    agtChange: 'AGT IAM でパスワードを変更する',
     signOut: 'サインアウト',
   },
   states: {
@@ -4381,6 +4419,8 @@ const ja: Translations = {
     agtTab: 'AGT アカウント',
     agtText: 'AGT のトラベラー名とパスワードでサインインします。確認は AGT IAM が行い、ナレッジベースが AGT のパスワードを保存することはありません。',
     travellerName: 'トラベラー名',
+    agtForgot: 'AGT のパスワードを忘れましたか？',
+    agtReset: 'AGT IAM で再設定する',
   },
   visibility: {
     "agt-public": '公開',

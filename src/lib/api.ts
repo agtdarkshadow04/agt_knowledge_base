@@ -104,8 +104,8 @@ export interface ApplicationSettings {
   site: { title: string; subtitle: string; supportUrl: string };
   articles: { defaultVisibility: ArticleVisibility };
   access: { allowPublicBrowsing: boolean };
-  /** `signIn`: members can sign in with their AGT account. */
-  iam: { signIn: boolean };
+  /** `signIn`: members can sign in with their AGT account; `url`: AGT IAM's address while `signIn` is true (IAM-10). */
+  iam: { signIn: boolean; url?: string };
   /** `maxImageBytes`: the largest image a member may upload into an article (#74). */
   uploads: { maxImageBytes: number };
 }

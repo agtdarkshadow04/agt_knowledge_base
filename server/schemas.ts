@@ -138,7 +138,10 @@ export const PublicSettings = object({
   site: object({ title: Type.String(), subtitle: Type.String(), supportUrl: Type.String() }),
   articles: object({ defaultVisibility: Visibility }),
   access: object({ allowPublicBrowsing: Type.Boolean() }),
-  iam: object({ signIn: Type.Boolean({ description: 'Members can sign in with their AGT account: `iam.enabled` is on and AGT IAM is configured.' }) }),
+  iam: object({
+    signIn: Type.Boolean({ description: 'Members can sign in with their AGT account: `iam.enabled` is on and AGT IAM is configured.' }),
+    url: Type.Optional(Type.String({ description: 'AGT IAM\'s address (`iam.baseUrl`), where travellers manage their AGT password; present only while `signIn` is true (IAM-10).' })),
+  }),
   uploads: object({ maxImageBytes: Type.Integer({ description: 'The largest image, in bytes, a member may upload into an article (`uploads.maxImageBytes`).' }) }),
 });
 

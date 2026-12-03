@@ -25,7 +25,8 @@ function service(configText: string, iamApiKey: string | null = null) {
   return new SettingsService({ config: parseConfig(configText), db: fakeDatabase(database), iamApiKey });
 }
 
-const iamConfig = 'iam:\n  baseUrl: https://iam.example.com\n  appId: app01\n';
+const IAM_URL = 'https://iam.example.com';
+const iamConfig = `iam:\n  baseUrl: ${IAM_URL}\n  appId: app01\n`;
 
 /** A transaction client that stores writes in `table` and reads it back. */
 function transaction(table: Map<string, unknown>) {
@@ -91,12 +92,12 @@ describe('SettingsService', () => {
     assertCalledWith(database.query, 'SELECT key, value FROM settings');
   });
 
-  dataWriteIt('offers AGT sign-in only while iam.enabled is on and AGT IAM is fully configured', async () => {
-    assertMatches(await service(`${iamConfig}  enabled: true\n`, 'key').getPublic(), { iam: { signIn: true } });
-    // Off by default (CFG-6), and unavailable with any part of the configuration missing.
-    assertMatches(await service(iamConfig, 'key').getPublic(), { iam: { signIn: false } });
-    assertMatches(await service(`${iamConfig}  enabled: true\n`).getPublic(), { iam: { signIn: false } });
-    assertMatches(await service('iam:\n  enabled: true\n  appId: app01\n', 'key').getPublic(), { iam: { signIn: false } });
+  dataWriteIt('offers AGT sign-in, and AGT IAM\'s address for the links to it, only while iam.enabled is on and AGT IAM is fully configured (IAM-10)', async () => {
+    assert.deepEqual((await service(`${iamConfig}  enabled: true\n`, 'key').getPublic()).iam, { signIn: true, url: IAM_URL });
+    // Off by default (CFG-6), and unavailable with any part of the configuration missing: then no address either.
+    assert.deepEqual((await service(iamConfig, 'key').getPublic()).iam, { signIn: false });
+    assert.deepEqual((await service(`${iamConfig}  enabled: true\n`).getPublic()).iam, { signIn: false });
+    assert.deepEqual((await service('iam:\n  enabled: true\n  appId: app01\n', 'key').getPublic()).iam, { signIn: false });
   });
 
   dataWriteIt('reports the AGT sign-in status and what it is missing to the Admin', async () => {

@@ -1,4 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { iamPort } from './environment';
 import { auth, expectAccessible, expectNoHorizontalScroll } from './fixtures';
 
 /**
@@ -32,6 +33,13 @@ async function setAgtSignIn(browser: Browser, on: boolean) {
   await page.context().close();
 }
 
+/** A link to AGT IAM (IAM-10): `iam.baseUrl`, in a new tab, without an opener or referrer. */
+async function expectIamLink(link: Locator) {
+  await expect(link).toHaveAttribute('href', `http://127.0.0.1:${iamPort}`);
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+}
+
 async function chooseAgt(page: Page) {
   // IAM-10: a labelled radio group, Local account first and chosen.
   const group = page.getByRole('group', { name: 'Sign-in method' });
@@ -60,8 +68,13 @@ test('shows only the local sign-in while AGT sign-in is off', async ({ page }) =
 test('signs a traveller in with their AGT account once the Admin switches it on', async ({ browser, page }) => {
   await setAgtSignIn(browser, true);
   await page.goto('/?view=login');
+  // The link to AGT IAM belongs to the AGT form only.
+  await expect(page.getByText('Forgot your AGT password?')).toHaveCount(0);
   await chooseAgt(page);
   await expect(page.getByText(/AGT IAM checks them/)).toBeVisible();
+  // IAM-10: AGT IAM's own site, where travellers reset their AGT password, in a new tab without a referrer.
+  await expect(page.getByText('Forgot your AGT password?')).toBeVisible();
+  await expectIamLink(page.getByRole('link', { name: 'Reset it at AGT IAM (opens in a new tab)' }));
   await expectAccessible(page, 'AGT sign-in');
   await expectNoHorizontalScroll(page, 'AGT sign-in');
 
@@ -93,6 +106,7 @@ test('signs a traveller in with their AGT account once the Admin switches it on'
   // IAM-10: the password belongs to the AGT account, so there is no form.
   await expect(dialog.getByText('You signed in with your AGT account: change your password there.')).toBeVisible();
   await expect(dialog.getByLabel('Current password')).toHaveCount(0);
+  await expectIamLink(dialog.getByRole('link', { name: 'Change your password at AGT IAM (opens in a new tab)' }));
   await expectAccessible(page, 'AGT member account dialog');
 });
 
@@ -141,5 +155,8 @@ test('signs every AGT member out when the Admin switches AGT sign-in off', async
   await page.goto('/?view=login');
   await expect(page.getByLabel('Username or email')).toBeVisible();
   await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(page.getByText('Forgot your AGT password?')).toHaveCount(0);
+  const settings = await (await page.request.get('/api/settings/public')).json();
+  expect(settings.iam, 'no address of AGT IAM while AGT sign-in is off (IAM-1)').toEqual({ signIn: false });
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });

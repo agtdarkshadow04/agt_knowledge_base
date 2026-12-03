@@ -3,20 +3,23 @@ import type { SessionUser } from '../lib/api';
 import { parseMemberPasswordChange, validate } from '../lib/validation';
 import { agtVisibilityOptions } from '../lib/visibility';
 import { formatTranslation } from '../translations';
+import { useAppSettings } from './AppSettingsContext';
 import { useAuth } from './AuthContext';
 import { Dialog } from './Dialog';
 import { formErrors, noFormErrors, TextField } from './Field';
 import { useI18n } from './I18n';
 import { LogOutIcon } from './Icons';
+import { IamLink } from './LoginPage';
 
 /**
  * The signed-in member's account (spec MEM-8): who they are, Sign out, and Change password for a local member. An
- * AGT member's password belongs to their AGT account, so there is no form, only a note (IAM-10). Passwords are never
+ * AGT member's password belongs to their AGT account, so there is no form, only a note and a link to AGT IAM (IAM-10). Passwords are never
  * kept anywhere in the browser (IAM-9).
  */
 export function AccountDialog({ user, onSignOut, onClose }: { user: SessionUser; onSignOut(): void; onClose(): void }) {
   const { t, number } = useI18n();
   const { changePassword } = useAuth();
+  const { settings } = useAppSettings();
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState(noFormErrors);
@@ -64,7 +67,10 @@ export function AccountDialog({ user, onSignOut, onClose }: { user: SessionUser;
       <section className="settings-section" aria-labelledby={`${id}-password`}>
         <h3 id={`${id}-password`}>{t.account.changePassword}</h3>
         {user.authSource === 'agt_iam' ? (
-          <p className="field-help">{t.account.agtPassword}</p>
+          <p className="field-help">
+            {t.account.agtPassword}
+            {settings.iam.url && <> <IamLink url={settings.iam.url}>{t.account.agtChange}</IamLink></>}
+          </p>
         ) : (
           <>
             {errors.form && <p className="error-note" role="alert">{errors.form}</p>}

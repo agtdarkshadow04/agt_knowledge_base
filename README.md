@@ -440,7 +440,8 @@ A Moderator at a low security level moderates only the articles that level lets 
 Editors and Moderators are member accounts that sign in from the sign-in button in the header (`/?view=login`). Once
 signed in, the account button in the header shows their username and role; it opens the **Account** dialog with their
 details, **Sign out** and, for local members, **Change password** (the current password is needed, and every other
-session of theirs is signed out). Members who sign in with their AGT account change their password there. The
+session of theirs is signed out). Members who sign in with their AGT account change their password at AGT IAM, which
+the dialog links to. The
 **Admin** is not a member role: it is the single installation account, which signs in only at `/admin` and manages
 member accounts, settings, statistics, and backups. It cannot sign in to the knowledge base or write articles; use a
 separate member account for that. Its inventory in the **Data** tab shows every article at every level. No API call
@@ -460,7 +461,7 @@ To set it up:
 3. In `.env`, set `AGT_KNOWLEDGE_BASE_IAM_API_KEY` to the API access key, then restart.
 4. In the admin panel, **Settings** → **AGT sign-in**: tick "Let members sign in with their AGT account" and save. The section says "AGT IAM is configured" once nothing is missing.
 
-The sign-in page then offers a choice between **Local account** and **AGT account**. What happens at an AGT sign-in:
+The sign-in page then offers a choice between **Local account** and **AGT account**. Under the AGT form, **Forgot your AGT password? Reset it at AGT IAM** opens AGT IAM (`iam.baseUrl`) in a new tab, and an AGT member's **Account** dialog links there to change the password: AGT IAM has no separate reset page, and the browser follows these links, not the server. What happens at an AGT sign-in:
 
 - The server sends the Traveller Name, the password and the App ID to `POST <iam.baseUrl>/api/v1/auth/verify` with the API key, and nowhere else. It never stores, caches or logs the password, and never retries. This is the only outbound request the server makes (spec §9.5). AGT IAM's token is never stored either, and from its error answers only the error code is read.
 - A traveller AGT IAM does not authorize for this app (not authorized, or the tier `NOACCESS`) is refused with a message saying so; nothing is created. An email address entered as the Traveller Name gets its own message: AGT IAM accepts only Traveller Names.

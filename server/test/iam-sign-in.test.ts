@@ -162,7 +162,7 @@ describe('AGT sign-in (issue #30)', () => {
 
   it('creates the member at the first sign-in, maps the role at every sign-in, and never stores the password', async () => {
     const target = await server('  enabled: true\n');
-    assert.deepEqual(JSON.parse((await target.app.inject({ method: 'GET', url: '/api/settings/public' })).body).iam, { signIn: true });
+    assert.deepEqual(JSON.parse((await target.app.inject({ method: 'GET', url: '/api/settings/public' })).body).iam, { signIn: true, url: iamUrl }, 'the address of AGT IAM for the links to it (IAM-10)');
 
     const first = await agtSignIn(target, 'Atlas Walker', agtPassword);
     assert.equal(first.statusCode, 200, first.body);
