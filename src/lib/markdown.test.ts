@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createSlugger, extractHeadings, isExternal, remarkHtmlAsText, safeUrl } from './markdown.js';
+import { ARTICLE_TOP_ID, createSlugger, extractHeadings, isExternal, remarkHtmlAsText, safeUrl } from './markdown.js';
 
 describe('Markdown rendering rules (SEC-12, SEC-13)', () => {
   it('keeps only http(s) and same-site URLs', () => {
@@ -32,5 +32,14 @@ describe('Markdown rendering rules (SEC-12, SEC-13)', () => {
     assert.deepEqual(extractHeadings('```\n# not a heading\n```\n### **Bold** [link]').map((heading) => [heading.depth, heading.text]), [[3, 'Bold link']]);
     const slug = createSlugger();
     assert.deepEqual([slug('Ünïcode é'), slug('!!!')], ['ünïcode-é', 'section']);
+  });
+
+  it('never gives a heading the id of the article title that Top and Back to top link to (#85)', () => {
+    const headings = extractHeadings('# article_top\n## Article top\n## article-top\n## ARTICLE_TOP\n## article\\_top\n## article top');
+    assert.equal(headings.length, 6);
+    for (const heading of headings) {
+      assert.notEqual(heading.id, ARTICLE_TOP_ID, heading.text);
+      assert.doesNotMatch(heading.id, /_/, heading.text);
+    }
   });
 });

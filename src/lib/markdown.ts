@@ -40,6 +40,13 @@ export function isExternal(url: string | undefined) {
   return Boolean(url && /^https?:/i.test(url));
 }
 
+/**
+ * The id of an article's title, which the Contents box's Top entry and Back to top
+ * link to (#85). Heading ids never contain `_` (the slugger drops it), so no heading
+ * of an article can take it.
+ */
+export const ARTICLE_TOP_ID = 'article_top';
+
 export function createSlugger() {
   const counts = new Map<string, number>();
   return (text: string) => {
