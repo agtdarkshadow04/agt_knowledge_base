@@ -6,7 +6,7 @@ import { Type } from '@sinclair/typebox';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { randomUUID } from 'node:crypto';
-import { createWriteStream, existsSync, readdirSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, readdirSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
@@ -16,11 +16,12 @@ import { json as apiJson, pathId } from './api-response.js';
 import { ArticleService } from './article-service.js';
 import { auditHook, writeSummary } from './audit.js';
 import { toActor, type AuthenticatedUser } from './auth.js';
-import type { AppConfig } from './config.js';
+import { maxImageBytes, type AppConfig } from './config.js';
 import type { AppContext } from './context.js';
 import { withDataWrite } from './dataWrite.js';
 import { noStoreHeaders, securityHeaders } from './headers.js';
 import { BodyTooLargeError, errorReply, HttpError, RateLimitedError } from './http.js';
+import { ImageService } from './images.js';
 import { IamClient, iamUnavailable, type IamTraveller, type IamVerifier } from './iam.js';
 import { createMemberRequestHandler, type MemberRequestHandler } from './memberRoutes.js';
 import type { Admission } from './operation.js';
@@ -72,6 +73,7 @@ export type RequestHandler = MemberRequestHandler;
  */
 export function createRequestHandler(context: Pick<AppContext, 'config' | 'db'>): RequestHandler {
   const handleMember = createMemberRequestHandler(context);
+  const images = new ImageService(context);
   const repository = new PostgresArticleRepository(context.db);
   const articles = new ArticleService(repository);
   const tags = new TagService(repository);
@@ -94,6 +96,17 @@ export function createRequestHandler(context: Pick<AppContext, 'config' | 'db'>)
           throw new HttpError(403, 'public_browsing_closed', 'Public browsing is disabled.', { legacyCode: 'PUBLIC_BROWSING_DISABLED' });
         }
         return apiJson(200, await articles.get(pathId(request, 'id', 'article', 'INVALID_ID'), null));
+      }
+      case 'GET /api/images/{id}': {
+        // #74: read like the article versions that show it; a visitor only while public browsing is on.
+        const publicBrowsing = (await settings.values())['access.allowPublicBrowsing'];
+        const { image, path } = await images.read(request.pathParameters.id ?? '', request.actor, publicBrowsing);
+        return {
+          statusCode: 200,
+          // SEC-9: the detected type, inline, with nosniff from SEC-2; never cached, like every API response (SEC-3).
+          headers: { 'content-type': image.mimeType, 'content-disposition': 'inline', 'content-length': String(image.sizeBytes) },
+          body: createReadStream(path),
+        };
       }
       case 'GET /api/tags': {
         if (!(await settings.values())['access.allowPublicBrowsing']) {
@@ -150,6 +163,9 @@ declare module 'fastify' {
 }
 
 const jsonType = { 'content-type': 'application/json; charset=utf-8' };
+
+/** Room for a multipart body's boundaries and part headers on top of the file it carries. */
+const multipartOverhead = 64 * 1024;
 
 /** Sends an error body as is (the success response schemas do not apply to it). */
 function sendError(reply: FastifyReply, statusCode: number, body: unknown, headers: Record<string, string> = {}) {
@@ -213,6 +229,7 @@ function rateLimitRule(config: AppConfig, name: RateLimitName) {
     case 'adminPassword': return limits.adminPassword ?? limits.login;
     case 'setup': return limits.setup;
     case 'adminUploads': return limits.adminUploads;
+    case 'imageUploads': return limits.imageUploads;
   }
 }
 
@@ -461,14 +478,15 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
           ...(limit ? { rateLimit: { max: limit.max, timeWindow: limit.windowMinutes * 60_000, groupId: route.rateLimit } } : {}),
         },
         schema: routeSchema(route),
-        // The restore upload is limited by the effective backup.maxZipBytes setting
-        // in preParsing; Fastify's own limit there is only the hard ceiling.
-        bodyLimit: route.maxBodyBytes === 'backup' ? maxBackupBodyBytes : route.maxBodyBytes ?? defaultMaxBodyBytes,
-        ...(route.maxBodyBytes === 'backup' ? {
+        // Uploads are limited by the effective backup.maxZipBytes or uploads.maxImageBytes
+        // setting in preParsing; Fastify's own limit there is only the hard ceiling.
+        bodyLimit: route.maxBodyBytes === 'backup' ? maxBackupBodyBytes : route.maxBodyBytes === 'image' ? maxImageBytes + multipartOverhead : route.maxBodyBytes ?? defaultMaxBodyBytes,
+        ...(route.maxBodyBytes === 'backup' || route.maxBodyBytes === 'image' ? {
           preParsing: async (request: FastifyRequest, _reply: FastifyReply, payload: NodeJS.ReadableStream) => {
-            const limit = (await settingsService.values())['backup.maxZipBytes'];
+            const limit = await uploadLimit(route);
+            // A multipart body carries its part headers too; the file itself is limited exactly while it streams.
             const declared = Number(request.headers['content-length']);
-            if (Number.isFinite(declared) && declared > limit) throw new BodyTooLargeError(limit);
+            if (Number.isFinite(declared) && declared > limit + (route.multipart ? multipartOverhead : 0)) throw new BodyTooLargeError(limit);
             // @fastify/multipart reads the raw request itself and enforces the limit as fileSize.
             return route.multipart ? payload : payload.pipe(limitStream(limit));
           },
@@ -489,26 +507,44 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
     return directory;
   }
 
-  /** Reads the multipart restore upload: the `backup` file into `directory`, `action` as text (BAK-1). */
-  async function readUpload(request: FastifyRequest, directory: string) {
-    if (!request.isMultipart()) throw new HttpError(415, 'multipart_required', 'Send the backup as multipart/form-data with the backup file and action.');
-    const maxBytes = (await settingsService.values())['backup.maxZipBytes'];
+  /** The effective upload limit of a route: `backup.maxZipBytes`, or `uploads.maxImageBytes` (never above 10 MB, SEC-9). */
+  async function uploadLimit(route: CompiledRoute) {
+    const values = await settingsService.values();
+    return route.maxBodyBytes === 'image' ? Math.min(values['uploads.maxImageBytes'], maxImageBytes) : values['backup.maxZipBytes'];
+  }
+
+  /**
+   * Reads a multipart upload of one file into `directory`, enforcing the
+   * limit while it streams (SEC-9): a restore's `backup` file with its
+   * `action` (BAK-1), or an article's `image` file with no other field.
+   */
+  async function readUpload(route: CompiledRoute, request: FastifyRequest, directory: string): Promise<ApiRequestUpload> {
+    const field = route.multipart ?? 'backup';
+    const image = field === 'image';
+    if (!request.isMultipart()) {
+      throw new HttpError(415, 'multipart_required', image
+        ? 'Send the image as multipart/form-data with the image file.'
+        : 'Send the backup as multipart/form-data with the backup file and action.');
+    }
+    const maxBytes = await uploadLimit(route);
     let action: string | undefined;
-    let file: string | undefined;
+    let upload: ApiRequestUpload | undefined;
     for await (const part of request.parts({ limits: { fileSize: maxBytes, files: 1, fields: 2, fieldSize: 100 } })) {
       if (part.type === 'field') {
-        if (part.fieldname !== 'action') throw new HttpError(400, 'invalid_request', `Unexpected form field ${part.fieldname.slice(0, 50)}.`);
+        if (image || part.fieldname !== 'action') throw new HttpError(400, 'invalid_request', `Unexpected form field ${part.fieldname.slice(0, 50)}.`);
         action = String(part.value);
         continue;
       }
-      if (part.fieldname !== 'backup' || file) throw new HttpError(400, 'invalid_request', 'Send exactly one file, named backup.');
-      const target = join(directory, 'upload.zip');
+      if (part.fieldname !== field || upload) throw new HttpError(400, 'invalid_request', `Send exactly one file, named ${field}.`);
+      const target = join(directory, image ? 'upload.bin' : 'upload.zip');
       await pipeline(part.file, createWriteStream(target, { flags: 'wx', mode: 0o600 }));
       if (part.file.truncated) throw new BodyTooLargeError(maxBytes);
-      file = target;
+      upload = { action: '', file: target, fileName: part.filename || null, mimeType: part.mimetype || null };
     }
-    if (!file) throw new HttpError(400, 'file_required', 'Upload a backup archive as the backup file.');
-    return { action: action ?? '', file };
+    if (!upload) {
+      throw new HttpError(400, 'file_required', image ? 'Upload an image as the image file.' : 'Upload a backup archive as the backup file.');
+    }
+    return { ...upload, action: action ?? '' };
   }
 
   async function serve(route: CompiledRoute, request: FastifyRequest, reply: FastifyReply) {
@@ -531,13 +567,13 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
       let upload: ApiRequestUpload | undefined;
       if (route.multipart) {
         directory = await uploadDirectory();
-        upload = await readUpload(request, directory);
+        upload = await readUpload(route, request, directory);
       } else if (route.rawBody) {
         // The deprecated restore path: the body is the archive itself.
         directory = await uploadDirectory();
         const file = join(directory, 'upload.zip');
         await writeFile(file, Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0), { mode: 0o600 });
-        upload = { action: (request.query as Record<string, string>).action ?? '', file };
+        upload = { action: (request.query as Record<string, string>).action ?? '', file, fileName: null, mimeType: null };
       }
       // AGT sign-in asks IAM before the data write, so a slow IAM never holds the write lock (BAK-8).
       const traveller = route.handlerKey === 'POST /api/member/iam/login' ? await verifyIamLogin(request) : undefined;

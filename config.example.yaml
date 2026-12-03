@@ -11,7 +11,7 @@
 # AGT_KNOWLEDGE_BASE_IAM_API_KEY and LOCAL_AUTH_SECRET belong in .env, which is
 # never included in backups.
 #
-# The keys under site, articles, access and backup (except backup.preRestore),
+# The keys under site, uploads, articles, access and backup (except backup.preRestore),
 # the logs retention keys and iam.enabled can also be changed in the admin
 # dashboard's Settings tab. When this file
 # sets one, the file wins: the dashboard shows it read-only.
@@ -40,6 +40,8 @@ storage:
   # dataDir: data
   # Pre-restore backups, relative to dataDir.
   # backupsDir: backups
+  # Images members upload into articles, relative to dataDir. Backups include them.
+  # uploadsDir: uploads
 
 database:
   # PostgreSQL connection; the password is AGT_KNOWLEDGE_BASE_DB_PASSWORD in .env.
@@ -72,6 +74,9 @@ rateLimits:
   # adminUploads:     # backup restore uploads
   #   max: 120
   #   windowMinutes: 15
+  # imageUploads:     # members' image uploads into articles
+  #   max: 120
+  #   windowMinutes: 15
 
 # Keys that can also be set in the dashboard
 site:
@@ -81,6 +86,11 @@ site:
   # subtitle: Field-tested guides, community procedures, and traveller intelligence.
   # Support link: an absolute http: or https: URL.
   # supportUrl: https://www.nms-agt.com/support
+
+uploads:
+  # Largest image a member may upload into an article, in bytes (1024 to
+  # 10485760, 10 MB).
+  # maxImageBytes: 10485760
 
 backup:
   # Largest backup upload in bytes (1024 to 2147483648, 2 GiB). A TLS proxy in

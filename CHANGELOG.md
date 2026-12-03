@@ -33,6 +33,21 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `0.0.0.0` does. The file wins, so the app then listens only inside its container: the healthcheck passes, but the
   published port resets every connection and a reverse proxy answers `502`. Remove `server.host` from `config.yaml`
   with Docker Compose ([#73](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/73)).
+- **Images in articles**, server side ([#74](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/74)):
+  `POST /api/images` takes a member's PNG, JPEG, WebP or GIF upload (`multipart/form-data`, field `image`), recognised
+  by its contents; SVG, and a file name or declared type of another type, answer `415 image_rejected` (SEC-9). Images
+  are stored under `storage.uploadsDir` (default `uploads` in `storage.dataDir`) with server-generated names and read
+  with `GET /api/images/{id}`, by whoever may read an article version that shows them; anyone else gets `404`. A new
+  upload is visible only to its uploader until they save an article that shows it; unused uploads are deleted after
+  24 hours. An article showing another article's image, or another member's upload, answers `400 validation_failed`
+  with the field code `image_unavailable`. Images go when no kept revision shows them any more, and with their article.
+  New settings: `uploads.maxImageBytes` (dashboard-editable, at most 10 MB), `storage.uploadsDir` and
+  `rateLimits.imageUploads` (120 per 15 minutes); `GET /api/settings/public` has `uploads.maxImageBytes`. Migration
+  022 adds the `article_images` table.
+- **Backups include the images** (BAK-2): `uploads/<id>.<ext>`, copied under the backup lock (BAK-9). A preview checks
+  that the archive has exactly the files the database refers to, each with its size, SHA-256 and image type (new
+  rejection reasons `missing_image` and `invalid_image`), and a restore swaps the uploads folder after the database
+  and swaps it back on a rollback (BAK-4, BAK-10). Backups made by 2.x, without images, still restore.
 
 ### Changed
 

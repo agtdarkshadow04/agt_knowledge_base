@@ -29,6 +29,7 @@ const publicRoutes = [
   'GET /api/articles',
   'GET /api/articles/{id}',
   'GET /api/tags',
+  'GET /api/images/{id}',
 ];
 
 const articleId = '00000000-0000-4000-8000-000000000001';
@@ -97,6 +98,7 @@ describe('route table', () => {
       ['GET', '/api/articles'],
       ['GET', `/api/articles/${articleId}`],
       ['GET', '/api/tags'],
+      ['GET', `/api/images/${articleId}`],
       ['GET', '/api/admin/setup/status'],
       ['POST', '/api/admin/setup'],
       ['POST', '/api/admin/auth/login'],
@@ -120,6 +122,7 @@ describe('route table', () => {
       ['GET', '/api/member/tags'],
       ['GET', '/api/tags/orphans'],
       ['POST', '/api/tags'],
+      ['POST', '/api/images'],
     ];
     for (const [method, path] of memberRoutes) {
       assertMatches(await route(method, path), { status: 401, body: { error: 'unauthorized', code: 'UNAUTHENTICATED', message: 'Sign-in is required.' } });
@@ -156,6 +159,8 @@ describe('route table', () => {
     assert.equal(rateLimit('POST /api/admin/password'), 'adminPassword');
     assert.equal(rateLimit('POST /api/admin/restore'), 'adminUploads');
     assert.equal(rateLimit('POST /api/admin/backup/restore'), 'adminUploads');
+    // Members' image uploads count separately from the Admin's (#74).
+    assert.equal(rateLimit('POST /api/images'), 'imageUploads');
     // Each deprecated path shares its replacement's limit.
     assert.equal(rateLimit('POST /api/admin/auth/login'), 'adminLogin');
     assert.equal(rateLimit('POST /api/admin/setup'), 'setup');
@@ -167,6 +172,7 @@ describe('route table', () => {
       'POST /api/admin/password',
       'POST /api/admin/restore',
       'POST /api/admin/setup',
+      'POST /api/images',
       'POST /api/member/iam/login',
       'POST /api/member/login',
       'POST /api/member/password',
@@ -178,9 +184,12 @@ describe('route table', () => {
   it('takes the restore body limit from the effective backup.maxZipBytes setting', () => {
     const restore = apiRoutes.find((entry) => entry.routeKey === 'POST /api/admin/restore');
     const deprecated = apiRoutes.find((entry) => entry.routeKey === 'POST /api/admin/backup/restore');
-    assertMatches(restore, { maxBodyBytes: 'backup', multipart: true, writesData: false });
+    const image = apiRoutes.find((entry) => entry.routeKey === 'POST /api/images');
+    assertMatches(restore, { maxBodyBytes: 'backup', multipart: 'backup', writesData: false });
     assertMatches(deprecated, { maxBodyBytes: 'backup', rawBody: true, replacedBy: 'POST /api/admin/restore' });
-    for (const entry of apiRoutes.filter((candidate) => candidate !== restore && candidate !== deprecated)) {
+    // An image upload's limit is the effective uploads.maxImageBytes (#74, SEC-9).
+    assertMatches(image, { maxBodyBytes: 'image', multipart: 'image', writesData: true });
+    for (const entry of apiRoutes.filter((candidate) => candidate !== restore && candidate !== deprecated && candidate !== image)) {
       assert.equal(entry.maxBodyBytes, undefined, entry.routeKey);
       assert.equal(entry.rawBody, undefined, entry.routeKey);
     }
@@ -210,7 +219,8 @@ describe('route table', () => {
     assert.deepEqual(canonical.filter((key) => !serverRoutes.includes(key)).sort(), [...publicRoutes, ...member, ...admin].sort());
     const served = handledRoutes('server/app.ts');
     assert.deepEqual(served.sort(), [...serverRoutes, ...publicRoutes].sort());
-    assert.equal(publicRoutes.every((key) => apiRoutes.find((entry) => entry.routeKey === key)?.auth === 'none'), true);
+    // Public reads need no session; an image also answers a signed-in member what they may read (#74).
+    assert.equal(publicRoutes.every((key) => ['none', 'memberOptional'].includes(apiRoutes.find((entry) => entry.routeKey === key)!.auth)), true);
     // A deprecated path is served by the handler of its replacement, unless its response differs (ownHandler).
     for (const entry of apiRoutes.filter((candidate) => candidate.replacedBy)) {
       assert.equal(entry.handlerKey, entry.ownHandler ? entry.routeKey : entry.replacedBy, entry.routeKey);

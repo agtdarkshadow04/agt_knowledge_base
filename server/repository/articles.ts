@@ -149,7 +149,7 @@ function excerpt(markdown: string) {
     .slice(0, 240);
 }
 
-async function upsertActor(client: pg.PoolClient, actor: Actor) {
+export async function upsertActor(client: Pick<pg.PoolClient, 'query'>, actor: Actor) {
   await client.query(
     `INSERT INTO app_users (user_id, display_name, email, last_seen_at)
      VALUES ($1, $2, $3, now())

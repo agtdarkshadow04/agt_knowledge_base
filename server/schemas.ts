@@ -28,7 +28,7 @@ export const errorCodes = [
   'setup_password_missing',
   'file_too_large', 'body_too_large',
   'multipart_required',
-  'archive_rejected',
+  'archive_rejected', 'image_rejected',
   'iam_disabled', 'app_access_denied', 'managed_by_iam',
   'iam_unavailable', 'iam_bad_gateway', 'iam_timeout',
   'rate_limited',
@@ -38,7 +38,7 @@ export const errorCodes = [
 
 const fieldCodes = [
   'required', 'too_long', 'too_short', 'out_of_range', 'too_many', 'invalid_format', 'invalid_url', 'not_allowed',
-  'duplicate', 'mismatch', 'same_as_setup_password', 'email_not_allowed',
+  'duplicate', 'mismatch', 'same_as_setup_password', 'email_not_allowed', 'image_unavailable',
 ];
 
 const Params = Type.Record(Type.String(), Type.Union([Type.String(), Type.Number(), Type.Boolean()]), {
@@ -128,6 +128,7 @@ export const PublicSettings = object({
   articles: object({ defaultVisibility: Visibility }),
   access: object({ allowPublicBrowsing: Type.Boolean() }),
   iam: object({ signIn: Type.Boolean({ description: 'Members can sign in with their AGT account: `iam.enabled` is on and AGT IAM is configured.' }) }),
+  uploads: object({ maxImageBytes: Type.Integer({ description: 'The largest image, in bytes, a member may upload into an article (`uploads.maxImageBytes`).' }) }),
 });
 
 export const LegacyPublicSettings = object({
@@ -275,7 +276,7 @@ const restorePreviewFields = {
   }),
   ignoredSettings: Type.Array(Type.String(), { description: 'Dashboard settings in the backup that config.yaml defines; a restore drops them.' }),
   warnings: Type.Array(Type.String(), { description: 'English text of each warning.' }),
-  warningCodes: Type.Array(Type.Union([Type.Literal('log_tables_ignored'), Type.Literal('no_admin')]), { description: 'The warnings as codes, for translation: `log_tables_ignored`, `no_admin`.' }),
+  warningCodes: Type.Array(Type.Union([Type.Literal('log_tables_ignored'), Type.Literal('no_admin'), Type.Literal('uploads_left_behind')]), { description: 'The warnings as codes, for translation: `log_tables_ignored`, `no_admin`, and after a restore `uploads_left_behind` (the previous image files could not be deleted).' }),
 };
 
 export const RestorePreview = object(restorePreviewFields);
@@ -296,7 +297,7 @@ export const ServerLogEntry = object({
   id: Id,
   at: Timestamp,
   level: Type.Union(['info', 'warn', 'error', 'fatal'].map((level) => Type.Literal(level))),
-  source: Type.String({ description: 'The subsystem: `startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `http`, `auth`, `security` or `server`.' }),
+  source: Type.String({ description: 'The subsystem: `startup`, `shutdown`, `config`, `migrations`, `retention`, `uploads`, `backup`, `http`, `auth`, `security` or `server`.' }),
   message: Type.String(),
   requestId: nullable(Type.String()),
   details: Details,
@@ -394,6 +395,41 @@ export const RestoreUploadDocument = {
     },
   },
 };
+
+/** An article image (#74): the file with its detected type, never JSON. */
+export const ImageFile = {
+  description: 'The image file, with the type its contents were detected as.',
+  content: { 'image/png': binary, 'image/jpeg': binary, 'image/webp': binary, 'image/gif': binary },
+} as unknown as TSchema;
+
+/** An image upload (#74, SEC-9): `multipart/form-data` with the `image` file; `ImageUploadDocument` is what the OpenAPI document shows. */
+export const ImageUpload = {
+  description: 'The image file.',
+  content: { 'multipart/form-data': { schema: {} } },
+} as unknown as TSchema;
+
+export const ImageUploadDocument = {
+  description: 'The image file.',
+  required: true,
+  content: {
+    'multipart/form-data': {
+      schema: {
+        type: 'object',
+        properties: {
+          image: { type: 'string', format: 'binary', description: 'A PNG, JPEG, WebP or GIF image, at most `uploads.maxImageBytes`. Its contents decide the type; a file name or declared type that names another type is refused.' },
+        },
+        required: ['image'],
+      },
+    },
+  },
+};
+
+export const UploadedImage = object({
+  id: Id,
+  url: Type.String({ description: 'The path to put in article Markdown: `/api/images/{id}`.' }),
+  mimeType: Type.Union(['image/png', 'image/jpeg', 'image/webp', 'image/gif'].map((type) => Type.Literal(type))),
+  size: Type.Integer({ description: 'Bytes.' }),
+});
 
 /** A deprecated backup upload: the request body is the ZIP archive itself. */
 export const BackupUpload = {

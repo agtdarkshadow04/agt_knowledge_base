@@ -1,14 +1,16 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import type pg from 'pg';
 import { z } from 'zod';
 import { lockedSettingKeys, type AppContext } from './context.js';
 import { applyAppMigrations, migrationId, MIGRATIONS, schemaVersion, type ConnectionParameters } from './db.js';
+import { detectImageType, imageFileName, storedImageName, uploadsDirectory } from './images.js';
 import { ping } from './repository.js';
+import { allImages, type ImageRow } from './repository/images.js';
 import * as sqlBackup from './repository/backup.js';
 import { advisoryUnlock, tryAdvisoryLock } from './repository/control.js';
 import { restoreWarnings, type RestoreWarningCode } from './backupCodes.js';
@@ -49,7 +51,20 @@ export const EXPECTED_TABLES = [
   'admin',
   'sessions',
   'member_sessions',
+  'article_images',
 ] as const;
+
+/** The schema version that created each table added after 2.0.0, so older backups still restore (BAK-7). */
+const tableSince: Partial<Record<typeof EXPECTED_TABLES[number], number>> = { article_images: 22 };
+
+/** The tables a dump of schema `version` has. */
+function expectedTablesAt(version: number) {
+  return EXPECTED_TABLES.filter((table) => (tableSince[table] ?? 0) <= version);
+}
+
+/** Where an image file is in the archive (BAK-2). */
+const imagesFolder = 'uploads/';
+const isImagePath = (path: string) => path.startsWith(imagesFolder) && storedImageName.test(path.slice(imagesFolder.length));
 
 /** Tables whose rows a backup never contains (AUTH-8) and every restore empties (BAK-4 step 6.1). */
 export const sessionTables = ['sessions', 'member_sessions'] as const;
@@ -68,7 +83,7 @@ const manifestSchema = z.object({
     path: z.string().max(200),
     size: z.number().int().nonnegative(),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  }).strict()).max(100),
+  }).strict()).max(100_000),
 }).strict();
 
 export type BackupManifest = z.output<typeof manifestSchema>;
@@ -264,6 +279,8 @@ export function allowlistToc(listing: string): { list: string; warnings: string[
 
 interface ValidatedArchive {
   manifest: BackupManifest;
+  /** The image files, extracted and checked against their rows (BAK-3). */
+  images: Array<{ name: string; file: string }>;
   /** The extracted dump and the allowlisted TOC written next to it. */
   dumpFile: string;
   listFile: string;
@@ -344,10 +361,35 @@ export class BackupService {
     ], { signal });
   }
 
-  /** Writes a backup archive from a dump file (BAK-2). */
-  private async writeArchive(target: string, dumpFile: string, version: number, createdAt: Date) {
+  /**
+   * BAK-9: copies the file of every image row into `directory`, while the
+   * caller holds the lock, so the archive has each file the dump refers to as
+   * it was then. A missing file fails the backup: its restore could never pass
+   * the BAK-3 check.
+   */
+  private async copyImages(run: OperationRun, directory: string) {
+    const rows: ImageRow[] = await run.control((client) => allImages(client));
+    const uploads = uploadsDirectory(this.context.config);
+    const copied: Array<{ path: string; file: string }> = [];
+    if (rows.length) await mkdir(directory, { recursive: true, mode: 0o700 });
+    for (const row of rows) {
+      const name = imageFileName(row);
+      const target = join(directory, name);
+      try {
+        await copyFile(join(uploads, name), target);
+      } catch (error) {
+        this.log.error(`The image file ${join(uploads, name)} could not be copied into the backup: ${message(error)}`);
+        throw new HttpError(500, 'internal', `The image file ${name} is missing from ${this.context.config.storage.uploadsDir}, so no backup could be made. The server log has the details.`);
+      }
+      copied.push({ path: `${imagesFolder}${name}`, file: target });
+    }
+    return copied;
+  }
+
+  /** Writes a backup archive from a dump file and the copied image files (BAK-2). */
+  private async writeArchive(target: string, dumpFile: string, version: number, createdAt: Date, images: Array<{ path: string; file: string }>) {
     const configText = this.context.configFile.text;
-    const files: Array<{ path: string; file?: string; data?: Buffer }> = [{ path: databaseFile, file: dumpFile }];
+    const files: Array<{ path: string; file?: string; data?: Buffer }> = [{ path: databaseFile, file: dumpFile }, ...images];
     if (configText !== null) files.push({ path: configFile, data: Buffer.from(configText, 'utf8') });
     const listed = [];
     for (const file of files) {
@@ -375,16 +417,16 @@ export class BackupService {
     try {
       const createdAt = this.now();
       const dumpFile = join(directory, databaseFile);
-      const version = await this.operations.run('backup', {}, async (run) => {
+      const { version, images } = await this.operations.run('backup', {}, async (run) => {
         const current = await run.control(async (client) => {
           await this.checkTools(client);
           return schemaVersion(client);
         });
         await this.dump(dumpFile, run.signal);
-        return current;
+        return { version: current, images: await this.copyImages(run, join(directory, 'uploads')) };
       });
       const archive = join(directory, 'backup.zip');
-      await this.writeArchive(archive, dumpFile, version, createdAt);
+      await this.writeArchive(archive, dumpFile, version, createdAt, images);
       const { size } = await stat(archive);
       const stream = createReadStream(archive);
       const cleanup = () => void rm(directory, { recursive: true, force: true });
@@ -427,7 +469,7 @@ export class BackupService {
 
     let entries: ExtractedEntry[];
     try {
-      entries = await extractZip(upload, directory, (path) => [manifestFile, databaseFile, configFile, legacyDatabaseFile].includes(path), {
+      entries = await extractZip(upload, directory, (path) => [manifestFile, databaseFile, configFile, legacyDatabaseFile].includes(path) || isImagePath(path), {
         maxEntries: limits['backup.maxEntries'],
         maxUncompressedBytes: limits['backup.maxUncompressedBytes'],
       });
@@ -491,6 +533,7 @@ export class BackupService {
     if (checked.schemaVersion !== manifest.schemaVersion) {
       throw new ArchiveRejectedError('schema_mismatch', `The dump's schema version (${checked.schemaVersion}) does not match the manifest (${manifest.schemaVersion}).`);
     }
+    const images = await checkImages(checked.images, entries.filter((entry) => isImagePath(entry.path)));
 
     const currentConfig = this.context.configFile.text;
     const backupIds = MIGRATIONS.filter((migration) => migration.version <= checked.schemaVersion).map(migrationId);
@@ -514,7 +557,7 @@ export class BackupService {
       warnings: [...warningCodes, ...checked.warningCodes].map((code) => restoreWarnings[code]),
       warningCodes: [...warningCodes, ...checked.warningCodes],
     };
-    return { manifest, dumpFile, listFile, configText, preview };
+    return { manifest, images, dumpFile, listFile, configText, preview };
   }
 
   /** `pg_restore --list` through the allowlist (BAK-3). */
@@ -626,21 +669,41 @@ export class BackupService {
           preRestore = await this.writePreRestoreBackup(run, directory);
           await run.setPreRestoreBackup(preRestore.name);
         }
+        const paths = uploadPaths(this.context.config, fileTimestamp(this.now()));
+        let swap: { asideExists: boolean } | null = null;
         try {
+          await this.stageImages(archive.images, paths.staged);
           await this.replaceDatabase(run, archive.dumpFile, archive.listFile);
+          swap = await this.swapUploads(paths);
           await this.migrateAndCheck(run);
           await run.control((client) => sqlBackup.commitRestore(client, locked, sessionTables));
         } catch (error) {
           this.log.error(`The restore failed: ${message(error)}`);
+          await rm(paths.staged, { recursive: true, force: true }).catch(() => undefined);
           if (recovery || !preRestore) {
             run.fail(run.preRestoreBackup);
             throw new HttpError(500, 'internal', 'The restore failed. The app stays in maintenance.');
           }
-          await this.rollBack(run, preRestore);
+          await this.rollBack(run, preRestore, swap ? { ...paths, ...swap } : null);
           throw new HttpError(500, 'internal', 'The restore failed and was rolled back. Nothing was changed.');
         }
         this.log.info(`Restored a backup created ${archive.manifest.createdAt}.`);
-        return { ...archive.preview, preRestoreBackup: preRestore?.name ?? null };
+        // BAK-4 step 6.2: the restore stands; a set-aside folder left behind is only a warning.
+        const warningCodes = [...archive.preview.warningCodes];
+        if (swap.asideExists) {
+          try {
+            await rm(paths.aside, { recursive: true, force: true });
+          } catch (error) {
+            this.log.warn(`The previous image files in ${paths.aside} could not be deleted after the restore: ${message(error)}. Delete the folder by hand.`);
+            warningCodes.push('uploads_left_behind');
+          }
+        }
+        return {
+          ...archive.preview,
+          warningCodes,
+          warnings: warningCodes.map((code) => restoreWarnings[code]),
+          preRestoreBackup: preRestore?.name ?? null,
+        };
       });
     } finally {
       await rm(directory, { recursive: true, force: true }).catch((error: unknown) => {
@@ -666,9 +729,10 @@ export class BackupService {
         return schemaVersion(client);
       });
       await this.dump(dumpFile, run.signal);
+      const images = await this.copyImages(run, join(directory, 'pre-restore-uploads'));
       const { list } = allowlistToc((await this.tools('pg_restore', ['--list', dumpFile], { signal: run.signal })).stdout);
       await mkdir(backups, { recursive: true });
-      await this.writeArchive(join(backups, name), dumpFile, version, createdAt);
+      await this.writeArchive(join(backups, name), dumpFile, version, createdAt, images);
       await writeFile(listFile, list, { flag: 'wx', mode: 0o600 });
     } catch (error) {
       this.log.error(`The pre-restore backup failed: ${message(error)}`);
@@ -711,11 +775,57 @@ export class BackupService {
     const tables = await sqlBackup.publicTables(pool);
     const missing = EXPECTED_TABLES.filter((table) => !tables.has(table));
     if (missing.length) throw new Error(`The restored database lacks ${missing.join(', ')}.`);
+    // Every image the restored data refers to is in uploads/, with its size.
+    const uploads = uploadsDirectory(this.context.config);
+    for (const image of await allImages(pool)) {
+      const file = join(uploads, imageFileName(image));
+      const size = await stat(file).then((info) => info.size, () => null);
+      if (size !== image.sizeBytes) throw new Error(`The image file ${file} is ${size === null ? 'missing' : 'not the size its row records'}.`);
+    }
+  }
+
+  /** BAK-4 step 4, before the database changes: the backup's image files in a new folder beside the live one. */
+  private async stageImages(images: ValidatedArchive['images'], staged: string) {
+    await mkdir(staged, { recursive: true, mode: 0o750 });
+    for (const image of images) {
+      const target = join(staged, image.name);
+      await rename(image.file, target).catch(async (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EXDEV') throw error;
+        await copyFile(image.file, target);
+      });
+    }
+  }
+
+  /** BAK-4 step 4, after the database: sets the live uploads folder aside and puts the staged one in its place. */
+  private async swapUploads(paths: ReturnType<typeof uploadPaths>) {
+    const asideExists = await exists(paths.live);
+    if (asideExists) await rename(paths.live, paths.aside);
+    try {
+      await rename(paths.staged, paths.live);
+    } catch (error) {
+      if (asideExists) await rename(paths.aside, paths.live);
+      throw error;
+    }
+    return { asideExists };
+  }
+
+  /** BAK-10: the restored uploads folder goes, and the set-aside one comes back. */
+  private async swapUploadsBack(paths: ReturnType<typeof uploadPaths> & { asideExists: boolean }) {
+    if (await exists(paths.live)) await rename(paths.live, paths.discarded);
+    if (paths.asideExists) await rename(paths.aside, paths.live);
+    await rm(paths.discarded, { recursive: true, force: true }).catch((error: unknown) => {
+      this.log.warn(`The image files of the failed restore in ${paths.discarded} could not be deleted: ${message(error)}.`);
+    });
   }
 
   /** BAK-10: restores the pre-restore dump with its own rollback list and checks it; a failure ends in `restore_failed` (BAK-11). */
-  private async rollBack(run: OperationRun, preRestore: { name: string; dumpFile: string; listFile: string }) {
+  private async rollBack(
+    run: OperationRun,
+    preRestore: { name: string; dumpFile: string; listFile: string },
+    uploads: (ReturnType<typeof uploadPaths> & { asideExists: boolean }) | null,
+  ) {
     try {
+      if (uploads) await this.swapUploadsBack(uploads);
       await this.replaceDatabase(run, preRestore.dumpFile, preRestore.listFile);
       await this.migrateAndCheck(run);
       this.log.error(`The restore was rolled back to ${preRestore.name}.`);
@@ -732,17 +842,69 @@ async function inspectRestored(client: Pick<pg.Client, 'query'>, locked: string[
   const tables = await sqlBackup.publicTables(client);
   if (!tables.has('schema_migrations')) throw new ArchiveRejectedError('missing_tables', 'The dump has no schema_migrations table.');
   const version = await schemaVersion(client);
-  const missing = EXPECTED_TABLES.filter((table) => !tables.has(table));
+  const expected = expectedTablesAt(version);
+  const missing = expected.filter((table) => !tables.has(table));
   if (missing.length) throw new ArchiveRejectedError('missing_tables', `The dump lacks the tables ${missing.join(', ')}.`);
   const counts: Record<string, number> = {};
   for (const table of EXPECTED_TABLES) {
-    if (!sessionTables.includes(table as typeof sessionTables[number])) counts[table] = await sqlBackup.rowCount(client, table);
+    if (sessionTables.includes(table as typeof sessionTables[number])) continue;
+    // A table the backup's schema did not have yet is empty after the migrations.
+    counts[table] = expected.includes(table) ? await sqlBackup.rowCount(client, table) : 0;
   }
+  const images = expected.includes('article_images') ? await allImages(client) : [];
   const admins = await sqlBackup.adminPasswordHashes(client);
   if (admins.length > 1) throw new ArchiveRejectedError('invalid_admin', 'The backup contains more than one Admin account.');
   if (admins.length === 1 && !parseHash(admins[0])) {
     throw new ArchiveRejectedError('invalid_admin', 'The Admin password hash in the backup is malformed or uses unsupported parameters, so it could never sign in.');
   }
   const warningCodes: RestoreWarningCode[] = admins.length === 0 ? ['no_admin'] : [];
-  return { schemaVersion: version, counts, ignoredSettings: await sqlBackup.storedSettingKeys(client, locked), warningCodes };
+  return { schemaVersion: version, counts, images, ignoredSettings: await sqlBackup.storedSettingKeys(client, locked), warningCodes };
+}
+
+/**
+ * BAK-3: every image row of the dump has its file in the archive, and every
+ * file a row: with the row's extension, size and SHA-256, and contents of the
+ * row's type by their magic bytes (SEC-9). Returns the files to restore.
+ */
+async function checkImages(rows: readonly ImageRow[], entries: readonly ExtractedEntry[]) {
+  const byName = new Map(rows.map((row) => [imageFileName(row), row]));
+  const files: Array<{ name: string; file: string }> = [];
+  for (const entry of entries) {
+    const name = entry.path.slice(imagesFolder.length);
+    const row = byName.get(name);
+    if (!row) throw new ArchiveRejectedError('missing_image', `${entry.path} belongs to no image in the database dump.`);
+    if (row.sizeBytes !== entry.size || row.sha256 !== entry.sha256) {
+      throw new ArchiveRejectedError('invalid_image', `${entry.path} does not match its image row (size or SHA-256).`);
+    }
+    const head = Buffer.alloc(32);
+    const handle = await open(entry.file, 'r');
+    try {
+      await handle.read(head, 0, head.length, 0);
+    } finally {
+      await handle.close();
+    }
+    if (detectImageType(head.subarray(0, Math.min(head.length, entry.size))) !== row.mimeType) {
+      throw new ArchiveRejectedError('invalid_image', `${entry.path} is not a ${row.mimeType} image.`);
+    }
+    files.push({ name, file: entry.file });
+    byName.delete(name);
+  }
+  const absent = [...byName.keys()];
+  if (absent.length) throw new ArchiveRejectedError('missing_image', `The archive lacks the image file ${imagesFolder}${absent[0]}${absent.length > 1 ? ` and ${absent.length - 1} more` : ''}.`);
+  return files;
+}
+
+/** The live uploads directory and the paths a restore stages into and sets aside (BAK-4 step 4). */
+export function uploadPaths(config: AppContext['config'], timestamp: string) {
+  const live = uploadsDirectory(config);
+  return { live, staged: `${live}.restore-new-${timestamp}`, aside: `${live}.restore-old-${timestamp}`, discarded: `${live}.restore-failed-${timestamp}` };
+}
+
+async function exists(path: string) {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
 }

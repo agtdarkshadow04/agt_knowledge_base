@@ -41,6 +41,8 @@ function expectedSecurity(key: string) {
   const route = apiRoutes.find((candidate) => candidate.routeKey === key)!;
   if (route.auth === 'member') return route.method === 'GET' ? [{ memberSessionCookie: [] }] : [{ memberSessionCookie: [], csrfHeader: [] }];
   if (route.auth === 'admin') return route.method === 'GET' ? [{ sessionCookie: [] }] : [{ sessionCookie: [], csrfHeader: [] }];
+  // Images (#74): visitors and members alike, each reading what they may.
+  if (route.auth === 'memberOptional') return [{}, { memberSessionCookie: [] }];
   if (['POST /api/setup', 'POST /api/admin/login', 'POST /api/admin/setup', 'POST /api/admin/auth/login', 'POST /api/member/login', 'POST /api/member/iam/login'].includes(key)) return [{ csrfHeader: [] }];
   return [];
 }
@@ -137,7 +139,7 @@ describe('the admin panel\'s API reference', () => {
     const reference = parseOpenApi(document);
     assert.equal(reference.title, 'AGT Knowledge Base API');
     assert.equal(reference.version, '9.8.7');
-    assert.deepEqual(reference.groups.map((group) => group.name), ['public', 'auth', 'articles', 'tags', 'admin']);
+    assert.deepEqual(reference.groups.map((group) => group.name), ['public', 'auth', 'articles', 'images', 'tags', 'admin']);
     const all = reference.groups.flatMap((group) => group.operations);
     assert.equal(all.length, apiRoutes.length);
     const find = (method: string, path: string) => all.find((operation) => operation.method === method && operation.path === path)!;

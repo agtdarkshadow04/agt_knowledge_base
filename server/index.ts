@@ -4,6 +4,8 @@ import type { AppContext } from './context.js';
 import { BackupService } from './backup.js';
 import { CONTROL_MIGRATIONS, createDatabase, LOG_MIGRATIONS, MIGRATIONS } from './db.js';
 import { iamMissingName, iamStatus } from './iam.js';
+import { ImageService, startImageExpiry } from './images.js';
+import { withDataWrite } from './dataWrite.js';
 import { createLogger, LogStore, logStoreStream, startRetention } from './logs.js';
 import { MaintenanceError } from './http.js';
 import { PostgresOperations, type OperationLog } from './operation.js';
@@ -128,6 +130,17 @@ async function main() {
     throw error;
   }));
   await retention.first;
+  // #74: unused image uploads expire after 24 hours; checked now and every hour, as a data write (BAK-8).
+  const imageExpiry = startImageExpiry(
+    new ImageService(context),
+    (work) => withDataWrite(context.db, work),
+    () => operations.admit({ routeKey: 'job image-expiry' }).catch((error: unknown) => {
+      if (error instanceof MaintenanceError) return null;
+      throw error;
+    }),
+    logger,
+  );
+  await imageExpiry.first;
 
   let closing = false;
   async function shutdown(signal: string) {
@@ -135,6 +148,7 @@ async function main() {
     closing = true;
     logger.info({ source: 'shutdown' }, `${signal} received; shutting down.`);
     retention.stop();
+    imageExpiry.stop();
     await app.close();
     await logs.flush();
     await operations.stop();
@@ -152,6 +166,7 @@ async function main() {
     // SRV-8, #73: one fatal line, also kept in the server log, instead of an uncaught exception.
     logger.fatal({ source: 'startup' }, listenFailureMessage(error, host, port));
     retention.stop();
+    imageExpiry.stop();
     await logs.flush();
     process.exit(1);
   }

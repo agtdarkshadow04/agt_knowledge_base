@@ -123,10 +123,12 @@ describe('MIGRATIONS (DATA-3)', () => {
     const sql = byName('settings_table').sql;
     assert.ok(sql.includes("('backup.maxZipBytes', to_jsonb(source.backup_max_bytes))"));
     const allowed = (migration: string) => byName(migration).sql.match(/CHECK \(key IN \(([^)]*)\)\)/)![1].match(/'[^']+'/g)!.map((key) => key.slice(1, -1));
-    assert.deepEqual(allowed('settings_table'), settingKeys.filter((key) => !key.startsWith('logs.') && key !== 'iam.enabled'));
-    // 0019 adds the LOG-16 retention settings, 0020 iam.enabled; the latest CHECK list is every EDITABLE_SETTINGS key.
-    assert.deepEqual(allowed('log_settings'), settingKeys.filter((key) => key !== 'iam.enabled'));
-    assert.deepEqual(allowed('agt_iam_members'), settingKeys);
+    const before22 = settingKeys.filter((key) => key !== 'uploads.maxImageBytes');
+    assert.deepEqual(allowed('settings_table'), before22.filter((key) => !key.startsWith('logs.') && key !== 'iam.enabled'));
+    // 0019 adds the LOG-16 retention settings, 0020 iam.enabled, 0022 uploads.maxImageBytes (#74); the latest CHECK list is every EDITABLE_SETTINGS key.
+    assert.deepEqual(allowed('log_settings'), before22.filter((key) => key !== 'iam.enabled'));
+    assert.deepEqual(allowed('agt_iam_members'), before22);
+    assert.deepEqual(allowed('article_images'), settingKeys);
     assert.ok(byName('drop_application_settings').sql.includes('DROP TABLE application_settings'));
   });
 

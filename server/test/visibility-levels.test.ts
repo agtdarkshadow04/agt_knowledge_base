@@ -134,15 +134,15 @@ describe('member security levels (#70)', () => {
     const db = client(database.name);
     await db.connect();
     try {
-      for (const migration of MIGRATIONS.slice(0, -1)) await db.query(migration.sql);
+      const index = MIGRATIONS.findIndex((migration) => migration.name === 'member_security_level');
+      for (const migration of MIGRATIONS.slice(0, index)) await db.query(migration.sql);
       for (const [id, username, role] of [
         ['10000000-0000-4000-8000-000000000001', 'editor', 'Editor'],
         ['10000000-0000-4000-8000-000000000002', 'moderator', 'Moderator'],
       ]) {
         await db.query("INSERT INTO local_users (id, username, password_hash, display_name, role) VALUES ($1, $2, 'scrypt$x', $2, $3)", [id, username, role]);
       }
-      assert.equal(MIGRATIONS.at(-1)!.name, 'member_security_level');
-      await db.query(MIGRATIONS.at(-1)!.sql);
+      await db.query(MIGRATIONS[index].sql);
       const rows = (await db.query('SELECT username, security_level FROM local_users ORDER BY username')).rows;
       assert.deepEqual(rows, [{ username: 'editor', security_level: 1 }, { username: 'moderator', security_level: 5 }]);
       // The server writes every new member's level itself: the column has no default any more.

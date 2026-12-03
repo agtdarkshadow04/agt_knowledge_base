@@ -14,6 +14,7 @@ const defaults: ApplicationSettings = {
   articles: { defaultVisibility: 'Internal' },
   access: { allowPublicBrowsing: true },
   iam: { signIn: false },
+  uploads: { maxImageBytes: 10 * 1024 * 1024 },
 };
 
 interface AppSettingsContextValue {

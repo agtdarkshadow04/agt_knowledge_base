@@ -2,8 +2,11 @@ import { ArticleService } from './article-service.js';
 import { json, noContent, parseBody, pathId } from './api-response.js';
 import { requireActor } from './auth.js';
 import { HttpError, invalidField } from './http.js';
+import { ImageService } from './images.js';
+import { SettingsService } from './settings-service.js';
 import { PostgresArticleRepository } from './repository/articles.js';
 import type { AppContext } from './context.js';
+import type { Actor } from './domain.js';
 import type { ApiRequest, ApiResponse } from './routes.js';
 import { TagService } from './tag-service.js';
 import {
@@ -40,10 +43,24 @@ export type MemberRequestHandler = (request: ApiRequest) => Promise<ApiResponse>
  * Builds the member route dispatcher. Errors are thrown, never turned into
  * responses here: the app's single error handler does that (SRV-5).
  */
-export function createMemberRequestHandler(context: Pick<AppContext, 'db'>): MemberRequestHandler {
+export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 'db'>): MemberRequestHandler {
   const repository = new PostgresArticleRepository(context.db);
   const service = new ArticleService(repository);
   const tagService = new TagService(repository);
+  const images = new ImageService(context);
+  const settings = new SettingsService(context);
+
+  /**
+   * #74: after an article write, in the same data write. The images the
+   * content shows must be the article's own or the member's pending uploads
+   * (checked after the write, so a refused write answers as before); those
+   * are attached, and images nothing references any more are deleted.
+   */
+  async function saveImages<A extends { id: string; content: string }>(article: A, actor: Actor) {
+    const pending = await images.checkReferences(article.id, article.content, actor);
+    await images.afterSave(article.id, pending, actor);
+    return article;
+  }
 
   return async function handleRequest(request: ApiRequest): Promise<ApiResponse> {
     switch (request.routeKey) {
@@ -60,8 +77,18 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'db'>): Mem
         const actor = requireActor(request);
         return json(200, await service.listRevisions(articleId(request), actor));
       }
-      case 'POST /api/articles':
-        return json(201, await service.create(parseArticleWrite(parseBody(request)), requireActor(request)));
+      case 'POST /api/images': {
+        const actor = requireActor(request);
+        if (!request.upload) throw new HttpError(400, 'file_required', 'Upload an image as the image file.');
+        const maxBytes = (await settings.values())['uploads.maxImageBytes'];
+        const image = await images.upload(request.upload, actor, maxBytes);
+        return { ...json(201, image), audit: { targetType: 'image', targetId: image.id, details: { mimeType: image.mimeType, size: image.size } } };
+      }
+      case 'POST /api/articles': {
+        const input = parseArticleWrite(parseBody(request));
+        const actor = requireActor(request);
+        return json(201, await saveImages(await service.create(input, actor), actor));
+      }
       case 'POST /api/tags':
         return json(201, await tagService.create(parseTagWrite(parseBody(request)), requireActor(request)));
       case 'PUT /api/tags/{tagId}':
@@ -71,43 +98,50 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'db'>): Mem
         return noContent();
       case 'GET /api/tags/orphans':
         return json(200, await tagService.listOrphans(requireActor(request)));
-      case 'PUT /api/articles/{id}':
-        return json(200, await service.update(articleId(request), parseArticleWrite(parseBody(request)), requireActor(request)));
+      case 'PUT /api/articles/{id}': {
+        const id = articleId(request);
+        const input = parseArticleWrite(parseBody(request));
+        const actor = requireActor(request);
+        return json(200, await saveImages(await service.update(id, input, actor), actor));
+      }
       case 'PATCH /api/articles/{id}/protection': {
         const input = parseProtectionWrite(parseBody(request));
-        return json(200, await service.setProtection(articleId(request), input.isProtected, input.version, requireActor(request)));
+        return json(200, await saveImages(await service.setProtection(articleId(request), input.isProtected, input.version, requireActor(request)), requireActor(request)));
       }
       case 'PATCH /api/articles/{id}/pinning': {
         const input = parsePinWrite(parseBody(request));
-        return json(200, await service.setPinned(articleId(request), input.isPinned, input.version, requireActor(request)));
+        return json(200, await saveImages(await service.setPinned(articleId(request), input.isPinned, input.version, requireActor(request)), requireActor(request)));
       }
       case 'PATCH /api/articles/{id}/verification': {
         const input = parseVerificationWrite(parseBody(request));
-        return json(200, await service.setVerified(articleId(request), input.isVerified, input.version, requireActor(request)));
+        return json(200, await saveImages(await service.setVerified(articleId(request), input.isVerified, input.version, requireActor(request)), requireActor(request)));
       }
       case 'POST /api/articles/{id}/revisions/{version}/restore': {
         const input = parseRestoreWrite(parseBody(request));
-        return json(200, await service.restore(
+        return json(200, await saveImages(await service.restore(
           articleId(request),
           revisionVersion(request),
           input.currentVersion,
           requireActor(request),
-        ));
+        ), requireActor(request)));
       }
       case 'DELETE /api/articles/{id}/orphan-tags/{tagId}': {
         const version = Number(request.query.version);
         if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.', 'INVALID_VERSION');
-        return json(200, await service.removeOrphanTag(
+        return json(200, await saveImages(await service.removeOrphanTag(
           articleId(request),
           tagId(request),
           version,
           requireActor(request),
-        ));
+        ), requireActor(request)));
       }
       case 'DELETE /api/articles/{id}': {
         const version = Number(request.query.version);
         if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.', 'INVALID_VERSION');
-        await service.delete(articleId(request), version, requireActor(request));
+        const id = articleId(request);
+        // #74: the image rows go with the article; their files once the delete has committed.
+        await images.beforeDelete(id);
+        await service.delete(id, version, requireActor(request));
         return noContent();
       }
       default:
