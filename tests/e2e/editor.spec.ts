@@ -391,6 +391,23 @@ test.describe('pinned toolbars while writing (#80)', () => {
     });
   }
 
+  test('pins both bars when an existing article is edited, after it has loaded', async ({ page }) => {
+    // The editor shows a loading state first; the bars appear only once the article has arrived.
+    const article = await createArticle(page.request, { title: 'Pinned toolbar on an existing article', content: long });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/?article=${article.id}&view=edit`);
+    await expect(page.locator('.editor-page')).toHaveAttribute('data-pinned', 'true');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    await expect(page.locator('.rich-editor-content[contenteditable="true"]')).toContainText('Line 60');
+    await scrollToEditorEnd(page);
+    const header = await box(page.locator('.site-header'));
+    const bar = await box(page.locator('.editor-toolbar'));
+    const toolbar = await box(page.locator('.mdxeditor-toolbar'));
+    expect(Math.abs(bar.y - (header.y + header.height)), 'the bar sits right below the header').toBeLessThan(2);
+    expect(Math.abs(toolbar.y - (bar.y + bar.height)), 'the editor toolbar sits right below the bar').toBeLessThan(2);
+    await expect(page.getByRole('button', { name: 'Save article' })).toBeInViewport();
+  });
+
   test('leaves the window to the text where the header and the bar would take too much of it', async ({ page }) => {
     // 300 px with 2× text: the header alone is a large part of the window. A short window: the same.
     for (const { width, height, scale } of [{ width: 300, height: 800, scale: '2' }, { width: 760, height: 360, scale: '1' }]) {
