@@ -21,7 +21,7 @@ const mocks = {
   login: mock.fn(async (_username: string, _password: string): Promise<AdminSessionResult> => { throw new Error('unused'); }),
   logout: mock.fn(async (_token: string | undefined) => undefined),
   setup: mock.fn(async (_input: unknown): Promise<AdminSessionResult> => { throw new Error('unused'); }),
-  setupStatus: mock.fn(async () => ({ adminExists: true, setupPasswordConfigured: false, required: false })),
+  setupStatus: mock.fn(async () => ({ adminExists: true, setupPasswordConfigured: false })),
   changePassword: mock.fn(async (_current: string, _password: string): Promise<AdminSessionResult> => { throw new Error('unused'); }),
   memberSession: mock.fn(async (_token: string | undefined): Promise<MemberUser | null> => null),
   memberLogin: mock.fn(async (_identifier: string, _password: string): Promise<SessionResult<MemberUser>> => {
@@ -191,7 +191,7 @@ describe('session separation', () => {
   it('ignores bearer tokens: member routes need the session cookie (FE-3)', async () => {
     const reply = await send('GET', '/api/member/session', { headers: { authorization: 'Bearer member-token' } });
     assert.equal(reply.status, 401);
-    assert.deepEqual(JSON.parse(reply.body), { error: 'unauthorized', code: 'UNAUTHENTICATED', message: 'Sign-in is required.' });
+    assert.deepEqual(JSON.parse(reply.body), { error: 'unauthorized', message: 'Sign-in is required.' });
     assert.equal(mocks.memberSession.mock.callCount(), 1);
     assert.equal(callArgs(mocks.memberSession)[0], undefined);
   });
@@ -212,7 +212,7 @@ describe('CSRF protection', () => {
     for (const [method, path] of [['POST', '/api/admin/login'], ['POST', '/api/setup'], ['POST', '/api/member/login'], ...writes.map((route) => concrete(route.routeKey))]) {
       const reply = await send(method, path, { headers: { cookie: `${adminCookie.cookie}; ${memberCookie.cookie}` }, body: '{}' });
       assert.equal(reply.status, 403, `${method} ${path}`);
-      assertMatches(JSON.parse(reply.body), { error: 'csrf', code: 'CSRF_HEADER_REQUIRED' });
+      assertMatches(JSON.parse(reply.body), { error: 'csrf' });
     }
     assert.equal(mocks.session.mock.callCount(), 0);
     assert.equal(mocks.memberSession.mock.callCount(), 0);
@@ -241,7 +241,7 @@ describe('Admin session cookies', () => {
     mocks.login.mock.mockImplementation(async () => ({ token: 'new-token', expiresAt: new Date(Date.now() + 3_600_000), identity: { username: 'atlas' } }));
     const login = await send('POST', '/api/admin/login', { headers: csrf, body: JSON.stringify({ username: 'atlas', password: 'Permanent123!' }) });
     assert.equal(login.status, 200);
-    assert.deepEqual(JSON.parse(login.body), { username: 'atlas', setupPasswordStillSet: false, setupPasswordSet: false, version: '1.0.0' });
+    assert.deepEqual(JSON.parse(login.body), { username: 'atlas', setupPasswordStillSet: false, version: '1.0.0' });
     assert.match(login.headers['set-cookie']?.[0] ?? '', /^agt_knowledge_base_session=new-token; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Strict$/);
     assert.equal(login.headers['set-cookie']?.[1], 'agt_admin_session=; Path=/api/admin; Max-Age=0; HttpOnly; SameSite=Strict');
     assert.ok(!login.body.includes('new-token'));
@@ -291,7 +291,7 @@ describe('Admin session cookies', () => {
   it('reports a still-configured setup password so the dashboard can remind the Admin (AUTH-6)', async () => {
     await start('', 'still-here');
     const reply = await send('GET', '/api/admin/session', { headers: adminCookie });
-    assert.deepEqual(JSON.parse(reply.body), { username: 'atlas', setupPasswordStillSet: true, setupPasswordSet: true, version: '1.0.0' });
+    assert.deepEqual(JSON.parse(reply.body), { username: 'atlas', setupPasswordStillSet: true, version: '1.0.0' });
   });
 });
 
@@ -350,7 +350,7 @@ describe('request body limits', () => {
       body: form.body,
     });
     assert.equal(reply.status, 413);
-    assertMatches(JSON.parse(reply.body), { error: 'file_too_large', code: 'BODY_TOO_LARGE', params: { maxBytes: 1000 } });
+    assertMatches(JSON.parse(reply.body), { error: 'file_too_large', params: { maxBytes: 1000 } });
     assert.equal(mocks.handleAdminRequest.mock.callCount(), 0);
   });
 
@@ -399,7 +399,7 @@ describe('request body limits', () => {
   it('keeps the default 1 MB limit on other routes', async () => {
     const reply = await send('POST', '/api/articles', { headers: moderatorToken, body: 'x'.repeat(1_000_001) });
     assert.equal(reply.status, 413);
-    assertMatches(JSON.parse(reply.body), { error: 'body_too_large', code: 'BODY_TOO_LARGE', message: 'Request body is too large.' });
+    assertMatches(JSON.parse(reply.body), { error: 'body_too_large', message: 'Request body is too large.' });
   });
 });
 
@@ -407,14 +407,14 @@ describe('error bodies', () => {
   it('answers unknown routes with the JSON error body', async () => {
     const reply = await send('GET', '/api/nope');
     assert.equal(reply.status, 404);
-    assert.deepEqual(JSON.parse(reply.body), { error: 'not_found', code: 'NOT_FOUND', message: 'Route not found.' });
+    assert.deepEqual(JSON.parse(reply.body), { error: 'not_found', message: 'Route not found.' });
     assert.match(String(reply.headers['content-type']), /^application\/json/);
   });
 
   it('rejects malformed JSON on sign-in', async () => {
     const reply = await send('POST', '/api/member/login', { headers: csrf, body: '{' });
     assert.equal(reply.status, 400);
-    assertMatches(JSON.parse(reply.body), { error: 'invalid_request', code: 'INVALID_REQUEST' });
+    assertMatches(JSON.parse(reply.body), { error: 'invalid_request' });
   });
 
   it('answers a body that misses required fields with field errors (API-6)', async () => {
@@ -422,7 +422,6 @@ describe('error bodies', () => {
     assert.equal(reply.status, 400);
     assertMatches(JSON.parse(reply.body), {
       error: 'validation_failed',
-      code: 'VALIDATION_ERROR',
       fields: [{ field: 'username', code: 'required', message: 'username is required.' }],
     });
   });
@@ -434,7 +433,7 @@ describe('error bodies', () => {
     assert.equal(mocks.handleRequest.mock.callCount(), 0);
   });
 
-  it('turns semantic validation failures into field errors with the 1.x issues kept', async () => {
+  it('turns semantic validation failures into field errors, without the 1.x code and issues (#66, API-6)', async () => {
     mocks.handleRequest.mock.mockImplementation(async () => {
       const { parseArticleWrite } = await import('../../src/lib/validation.js');
       parseArticleWrite({ ...article, title: 'x' });
@@ -443,15 +442,15 @@ describe('error bodies', () => {
     const reply = await send('POST', '/api/articles', { headers: moderatorToken, body: JSON.stringify(article) });
     assert.equal(reply.status, 400);
     const body = JSON.parse(reply.body);
-    assertMatches(body, { error: 'validation_failed', code: 'VALIDATION_ERROR', fields: [{ field: 'title', code: 'too_short', params: { min: 3 } }] });
-    assert.ok(Array.isArray(body.issues));
+    assertMatches(body, { error: 'validation_failed', fields: [{ field: 'title', code: 'too_short', params: { min: 3 } }] });
+    assert.deepEqual(Object.keys(body).sort(), ['error', 'fields', 'message']);
   });
 
   it('hides unexpected errors behind a generic 500', async () => {
     mocks.handleRequest.mock.mockImplementation(async () => { throw new Error('database password is wrong'); });
     const reply = await send('GET', '/api/settings/public');
     assert.equal(reply.status, 500);
-    assert.deepEqual(JSON.parse(reply.body), { error: 'internal', code: 'INTERNAL_ERROR', message: 'An unexpected server error occurred.' });
+    assert.deepEqual(JSON.parse(reply.body), { error: 'internal', message: 'An unexpected server error occurred.' });
   });
 });
 
@@ -463,7 +462,7 @@ describe('rate limits (SEC-7)', () => {
     for (let attempt = 0; attempt < 10; attempt += 1) assert.equal((await login()).status, 401);
     const limited = await login();
     assert.equal(limited.status, 429);
-    assertMatches(JSON.parse(limited.body), { error: 'rate_limited', code: 'RATE_LIMITED', params: { retryAfterSeconds: match.any(Number) } });
+    assertMatches(JSON.parse(limited.body), { error: 'rate_limited', params: { retryAfterSeconds: match.any(Number) } });
     assert.ok(Number(limited.headers['retry-after']) > 14 * 60);
     assert.equal(mocks.memberLogin.mock.callCount(), 10);
     // The window ends.
@@ -572,7 +571,7 @@ describe('API paths (API-1)', () => {
     assert.equal(reply.status, 200);
     assert.match(reply.headers['set-cookie']?.[0] ?? '', /^agt_knowledge_base_session=t;/);
     assertMatches(JSON.parse((await send('GET', '/api/admin/session', { headers: adminCookie })).body), { username: 'atlas', version: '1.0.0' });
-    assert.deepEqual(JSON.parse((await send('GET', '/api/setup/status')).body), { adminExists: true, setupPasswordConfigured: false, required: false });
+    assert.deepEqual(JSON.parse((await send('GET', '/api/setup/status')).body), { adminExists: true, setupPasswordConfigured: false });
     assert.equal(mocks.login.mock.callCount(), 1);
   });
 
@@ -594,6 +593,20 @@ describe('API paths (API-1)', () => {
     }
     assert.equal(mocks.login.mock.callCount(), 0);
     assert.equal(mocks.setup.mock.callCount(), 0);
+    assert.equal(mocks.handleRequest.mock.callCount(), 0);
+    assert.equal(mocks.handleAdminRequest.mock.callCount(), 0);
+  });
+
+  it('refuses the 1.x request fields removed in 3.0.0 before any handler runs (#66)', async () => {
+    for (const path of ['/api/articles?page=2', '/api/articles?pageSize=12']) {
+      const reply = await send('GET', path);
+      assert.equal(reply.status, 400, path);
+      assertMatches(JSON.parse(reply.body), { error: 'validation_failed', fields: [{ code: 'not_allowed' }] });
+    }
+    for (const body of ['{"version":1,"applicationName":"Renamed"}', '{"values":{},"version":1}', '{}']) {
+      const reply = await send('PUT', '/api/admin/settings', { headers: { ...adminCookie, ...csrf }, body });
+      assert.equal(reply.status, 400, body);
+    }
     assert.equal(mocks.handleRequest.mock.callCount(), 0);
     assert.equal(mocks.handleAdminRequest.mock.callCount(), 0);
   });

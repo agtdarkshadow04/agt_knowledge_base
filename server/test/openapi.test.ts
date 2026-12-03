@@ -116,13 +116,39 @@ describe('OpenAPI document', () => {
     }
   });
 
-  it('documents the error body with its deprecated 1.x fields and every error code the server sends', () => {
+  it('gives public article responses their own schema, with createdBy and modifiedBy deprecated (API-3, #66)', () => {
+    const schemas = (document.components as Node | undefined)?.schemas as Record<string, Node> | undefined;
+    const resolve = (node: Node): Node => {
+      const ref = node.$ref;
+      if (typeof ref !== 'string') return node;
+      return schemas![ref.split('/').at(-1)!];
+    };
+    const ok = (path: string, method: string) => {
+      const operation = (document.paths as Record<string, Node>)[path][method] as Node;
+      const response = (operation.responses as Record<string, Node>)['200'];
+      return resolve(((response.content as Record<string, Node>)['application/json']).schema as Node);
+    };
+    const fields = (schema: Node) => schema.properties as Record<string, Node>;
+    const publicArticle = fields(ok('/api/articles/{id}', 'get'));
+    const publicSummary = fields(resolve((fields(ok('/api/articles', 'get')).items.items) as Node));
+    const memberArticle = fields(ok('/api/member/articles/{id}', 'get'));
+    for (const properties of [publicArticle, publicSummary]) {
+      assert.equal(properties.createdBy.deprecated, true);
+      assert.equal(properties.modifiedBy.deprecated, true);
+      assert.equal(properties.createdByName.deprecated, undefined);
+    }
+    assert.equal(memberArticle.createdBy.deprecated, undefined);
+    assert.deepEqual(Object.keys(publicArticle).sort(), Object.keys(memberArticle).sort());
+    const list = fields(ok('/api/articles', 'get'));
+    assert.deepEqual(Object.keys(list).sort(), ['items', 'nextCursor', 'total']);
+  });
+
+  it('documents the error body without the 1.x fields, and every error code the server sends', () => {
     const schemas = (document.components as Node).schemas as Record<string, Node>;
     const errorBody = Object.values(schemas).find((schema) => schema.title === 'ErrorBody' || (schema.properties as Node | undefined)?.error) as Node;
     const properties = errorBody.properties as Record<string, Node>;
-    assert.deepEqual((errorBody.required as string[]).sort(), ['code', 'error', 'message']);
-    assert.equal(properties.code.deprecated, true);
-    assert.equal(properties.issues.deprecated, true);
+    assert.deepEqual((errorBody.required as string[]).sort(), ['error', 'message']);
+    assert.deepEqual(Object.keys(properties).sort(), ['error', 'fields', 'message', 'params']);
     const documented = new Set(errorCodes as readonly string[]);
     for (const code of serverErrorCodes()) assert.ok(documented.has(code), `${code} is not in errorCodes`);
     for (const code of documented) assert.ok(String(properties.error.description).includes(`\`${code}\``), code);

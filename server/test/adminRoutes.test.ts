@@ -46,7 +46,7 @@ describe('admin request dispatch', () => {
       body: { username: 'second', displayName: 'Second', role: 'Admin', password: 'Permanent123!' },
     }));
     assert.equal(response.statusCode, 400);
-    assertMatches(body(response), { error: 'validation_failed', code: 'VALIDATION_ERROR' });
+    assertMatches(body(response), { error: 'validation_failed' });
     assert.equal((database.connect).mock.callCount(), 0);
   });
 
@@ -58,7 +58,6 @@ describe('admin request dispatch', () => {
     assert.equal(response.statusCode, 409);
     assertMatches(body(response), {
       error: 'defined_in_config',
-      code: 'SETTING_DEFINED_IN_FILE',
       message: 'site.title is defined in the configuration file and cannot be changed from the dashboard.',
       params: { key: 'site.title' },
     });
@@ -68,7 +67,7 @@ describe('admin request dispatch', () => {
   it('requires a preview or restore action and an archive before reading the backup', async () => {
     const missingAction = await handleAdminRequest(adminRequest({ routeKey: 'POST /api/admin/restore', upload: { action: '', file: '/nonexistent', fileName: null, mimeType: null } }));
     assert.equal(missingAction.statusCode, 400);
-    assertMatches(body(missingAction), { error: 'validation_failed', code: 'INVALID_ACTION', fields: [{ field: 'action' }] });
+    assertMatches(body(missingAction), { error: 'validation_failed', fields: [{ field: 'action' }] });
     const missingArchive = await handleAdminRequest(adminRequest({ routeKey: 'POST /api/admin/restore' }));
     assert.equal(missingArchive.statusCode, 400);
     assert.equal((database.connect).mock.callCount(), 0);
@@ -77,7 +76,7 @@ describe('admin request dispatch', () => {
   it('answers a malformed user id with 404 before accessing persistence (API-5)', async () => {
     const response = await handleAdminRequest(adminRequest({ routeKey: 'DELETE /api/admin/users/{userId}', pathParameters: { userId: 'nope' } }));
     assert.equal(response.statusCode, 404);
-    assertMatches(body(response), { error: 'not_found', code: 'INVALID_USER_ID' });
+    assertMatches(body(response), { error: 'not_found' });
   });
 });
 

@@ -287,7 +287,8 @@ describe('BackupService.preview (BAK-3, BAK-5, BAK-7)', () => {
     assert.deepEqual(preview.ignoredSettings, ['site.title']);
     assert.equal(preview.config.included, true);
     assert.ok(preview.config.diff!.some((line) => line.kind === '+' && line.text.includes('Old Archive')));
-    assert.deepEqual(preview.migrations.upgrade, []);
+    assert.equal(preview.schemaVersion.backup, preview.schemaVersion.current);
+    assert.equal('migrations' in preview, false);
   });
 
   it('refuses a 1.x archive with the agreed message', async () => {

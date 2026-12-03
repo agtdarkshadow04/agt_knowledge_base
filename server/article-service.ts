@@ -27,20 +27,12 @@ export class ArticleService {
   }
 
   private async page({ cursor, ...query }: ListArticlesQuery, viewer: Viewer): Promise<ArticleListResult> {
-    // Deprecated offset paging ignores the cursor.
-    const after = query.page === undefined ? decodeCursor(query, cursor) : null;
+    const after = decodeCursor(query, cursor);
     const page = await this.repository.list({ ...query, after }, viewer);
-    const result: ArticleListResult = {
+    return {
       items: page.items,
       nextCursor: page.next ? encodeCursor(query, page.next) : null,
       total: page.total,
-    };
-    if (query.page === undefined) return result;
-    return {
-      ...result,
-      page: query.page,
-      pageSize: query.limit,
-      totalPages: Math.max(1, Math.ceil(page.total / query.limit)),
     };
   }
 

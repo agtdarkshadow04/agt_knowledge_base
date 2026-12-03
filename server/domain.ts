@@ -186,10 +186,6 @@ export interface ArticleListResult {
   items: ArticleSummaryRecord[];
   nextCursor: string | null;
   total: number;
-  /** Deprecated 1.x paging fields, only with `page` (removed in 3.0.0). */
-  page?: number;
-  pageSize?: number;
-  totalPages?: number;
 }
 
 
@@ -209,7 +205,7 @@ export class ForbiddenError extends HttpError {
 }
 
 export class ConflictError extends HttpError {
-  constructor(message = 'The article has changed. Reload the latest version before saving.') { super(409, 'conflict', message, { legacyCode: 'VERSION_CONFLICT' }); }
+  constructor(message = 'The article has changed. Reload the latest version before saving.') { super(409, 'conflict', message); }
 }
 
 export class NoChangesError extends HttpError {
@@ -219,19 +215,19 @@ export class NoChangesError extends HttpError {
 export class InvalidTagIdsError extends HttpError {
   constructor() {
     const message = 'One or more selected tags do not exist. Refresh the tag list and try again.';
-    super(400, 'validation_failed', message, { fields: [fieldError('tagIds', 'not_allowed', message)], legacyCode: 'INVALID_TAG_IDS' });
+    super(400, 'validation_failed', message, { fields: [fieldError('tagIds', 'not_allowed', message)] });
   }
 }
 
 export class TagNameConflictError extends HttpError {
   constructor() {
     const message = 'A tag with that name already exists.';
-    super(409, 'conflict', message, { fields: [fieldError('name', 'duplicate', message)], legacyCode: 'TAG_NAME_CONFLICT' });
+    super(409, 'conflict', message, { fields: [fieldError('name', 'duplicate', message)] });
   }
 }
 
 export class TagNotFoundError extends HttpError {
-  constructor() { super(404, 'not_found', 'Tag not found.', { legacyCode: 'TAG_NOT_FOUND' }); }
+  constructor() { super(404, 'not_found', 'Tag not found.'); }
 }
 
 export class NotOrphanedTagError extends HttpError {

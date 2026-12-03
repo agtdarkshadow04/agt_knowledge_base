@@ -20,9 +20,9 @@ export function parseBody(request: Pick<ApiRequest, 'body'>) {
   return request.body;
 }
 
-export function pathId(request: ApiRequest, name: string, label: string, legacyCode: string) {
+export function pathId(request: ApiRequest, name: string, label: string) {
   const id = request.pathParameters[name];
   // A malformed ID names no resource: 404, like an unknown one (API-5).
-  if (!isUuidV4(id)) throw new HttpError(404, 'not_found', `No ${label} has the id ${JSON.stringify(id ?? '')}.`, { legacyCode });
+  if (!isUuidV4(id)) throw new HttpError(404, 'not_found', `No ${label} has the id ${JSON.stringify(id ?? '')}.`);
   return id;
 }

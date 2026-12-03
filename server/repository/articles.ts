@@ -269,7 +269,6 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
       after = ` AND (a.is_pinned < $8 OR (a.is_pinned = $8 AND (${column} ${later} $9::${cast}
         OR (${column} = $9::${cast} AND a.id ${later} $10::uuid))))`;
     }
-    const offset = query.page === undefined ? 0 : (query.page - 1) * query.limit;
     const limitIndex = params.length + pageParams.length + 1;
 
     const [countResult, dataResult] = await Promise.all([
@@ -287,8 +286,8 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
          JOIN app_users editor ON editor.user_id = a.modified_by
          WHERE ${where}${after}
          ORDER BY a.is_pinned DESC, ${column} ${direction}, a.id ${direction}
-         LIMIT $${limitIndex} OFFSET $${limitIndex + 1}`,
-        [...params, ...pageParams, query.limit + 1, offset],
+         LIMIT $${limitIndex}`,
+        [...params, ...pageParams, query.limit + 1],
       ),
     ]);
 

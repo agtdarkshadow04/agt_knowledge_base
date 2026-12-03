@@ -57,7 +57,7 @@ export function authenticationHook(options: AuthenticationHookOptions) {
       throw new HttpError(404, 'not_found', 'Route not found.');
     }
     if (route.csrf && request.headers[csrfHeader] !== '1') {
-      throw new HttpError(403, 'csrf', `Requests that change data must include the ${csrfHeader}: 1 header.`, { legacyCode: 'CSRF_HEADER_REQUIRED' });
+      throw new HttpError(403, 'csrf', `Requests that change data must include the ${csrfHeader}: 1 header.`);
     }
     if (route.auth === 'none') return;
     // The BAK-11 recovery session was recognised at admission; the restored sessions table is never consulted.
@@ -79,7 +79,7 @@ export function authenticationHook(options: AuthenticationHookOptions) {
     if (route.auth === 'admin' ? request.admin : request.member) return;
     // An unknown or expired session cookie is cleared so the browser stops sending it.
     if (token) reply.header('set-cookie', clearedCookie(cookie, options.secureCookie(request)));
-    throw new HttpError(401, 'unauthorized', route.auth === 'admin' ? 'Admin sign-in is required.' : 'Sign-in is required.', { legacyCode: 'UNAUTHENTICATED' });
+    throw new HttpError(401, 'unauthorized', route.auth === 'admin' ? 'Admin sign-in is required.' : 'Sign-in is required.');
   };
 }
 
@@ -90,13 +90,13 @@ export function authenticationHook(options: AuthenticationHookOptions) {
  * play no part here, and no member `Actor` is ever set.
  */
 
-const userId = (request: ApiRequest) => pathId(request, 'userId', 'user', 'INVALID_USER_ID');
-const memberId = (request: ApiRequest) => pathId(request, 'id', 'user', 'INVALID_USER_ID');
+const userId = (request: ApiRequest) => pathId(request, 'userId', 'user');
+const memberId = (request: ApiRequest) => pathId(request, 'id', 'user');
 
 function restoreAction(request: ApiRequest) {
   const action = request.upload?.action;
   if (action !== 'preview' && action !== 'restore') {
-    throw invalidField('action', 'not_allowed', 'The action field must be preview or restore.', 'INVALID_ACTION');
+    throw invalidField('action', 'not_allowed', 'The action field must be preview or restore.');
   }
   return action;
 }
@@ -221,7 +221,7 @@ export function createAdminRequestHandler(
         const tokenHash = hashSessionToken(token);
         const recovery = context.operations.state === 'restore_failed';
         const expiresAt = recovery ? new Date(0) : await adminSessionExpiry(await context.db.pool(), tokenHash);
-        if (!expiresAt) throw new HttpError(401, 'unauthorized', 'Admin sign-in is required.', { legacyCode: 'UNAUTHENTICATED' });
+        if (!expiresAt) throw new HttpError(401, 'unauthorized', 'Admin sign-in is required.');
         const report = await backupService.restore(upload.file, { tokenHash, username: request.admin!.username, expiresAt }, recovery);
         return {
           ...json(200, report),

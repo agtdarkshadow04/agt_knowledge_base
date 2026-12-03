@@ -30,7 +30,7 @@ async function openTab(page: Page, name: string) {
 
 test.describe('sign-in and sessions', () => {
   test('explains how to enable setup when the setup password is unset', async ({ page }) => {
-    await page.route('**/api/setup/status', (route) => route.fulfill({ json: { adminExists: false, setupPasswordConfigured: false, required: true } }));
+    await page.route('**/api/setup/status', (route) => route.fulfill({ json: { adminExists: false, setupPasswordConfigured: false } }));
     await page.goto('/admin');
     await expect(page.getByRole('alert')).toHaveText('Setup is unavailable: AGT_KNOWLEDGE_BASE_SETUP_PASSWORD is not set. Set it in .env and restart.');
     await expect(page.getByLabel('Setup password')).toHaveCount(0);

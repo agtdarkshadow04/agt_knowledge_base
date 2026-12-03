@@ -58,8 +58,6 @@ export interface ListArticlesQuery {
   limit: number;
   /** The opaque `nextCursor` of the previous page, or '' for the first page. */
   cursor: string;
-  /** Deprecated 1.x offset paging (removed in 3.0.0): when set, `limit` is the page size. */
-  page?: number;
 }
 
 export interface ArticleWrite {

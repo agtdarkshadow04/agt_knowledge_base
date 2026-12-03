@@ -73,12 +73,11 @@ function passwordReused() {
   const message = 'The new password must differ from the setup password.';
   return new HttpError(400, 'validation_failed', message, {
     fields: [fieldError('password', 'same_as_setup_password', message)],
-    legacyCode: 'PASSWORD_REUSED',
   });
 }
 
-function invalidCredentials(legacyCode?: string): never {
-  throw new HttpError(401, 'invalid_credentials', 'Invalid username or password.', legacyCode ? { legacyCode } : {});
+function invalidCredentials(): never {
+  throw new HttpError(401, 'invalid_credentials', 'Invalid username or password.');
 }
 
 /** A token as long as no real one can be is never looked up. */
@@ -122,10 +121,9 @@ export class AdminAuthService {
     return repo.adminExists(await this.context.db.pool());
   }
 
-  /** `GET /api/setup/status`: `required` is the deprecated 1.x name of `!adminExists`. */
+  /** `GET /api/setup/status`. */
   async setupStatus() {
-    const adminExists = await this.adminExists();
-    return { adminExists, setupPasswordConfigured: this.context.setupPassword !== null, required: !adminExists };
+    return { adminExists: await this.adminExists(), setupPasswordConfigured: this.context.setupPassword !== null };
   }
 
   /**
@@ -138,9 +136,7 @@ export class AdminAuthService {
     if (await this.adminExists()) throw this.setupComplete();
     const expected = this.context.setupPassword;
     if (expected === null) {
-      throw new HttpError(503, 'setup_password_missing', `Setup is unavailable: ${setupPasswordVariable} is not set. Set it in .env and restart.`, {
-        legacyCode: 'SETUP_DISABLED',
-      });
+      throw new HttpError(503, 'setup_password_missing', `Setup is unavailable: ${setupPasswordVariable} is not set. Set it in .env and restart.`);
     }
     if (!secretsEqual(input.setupPassword, expected)) {
       throw new HttpError(401, 'invalid_setup_password', 'The setup password is incorrect.');
@@ -156,7 +152,7 @@ export class AdminAuthService {
   }
 
   private setupComplete() {
-    return new HttpError(410, 'setup_complete', 'Setup has already been completed.', { legacyCode: 'SETUP_ALREADY_COMPLETED' });
+    return new HttpError(410, 'setup_complete', 'Setup has already been completed.');
   }
 
   /**
@@ -196,7 +192,7 @@ export class AdminAuthService {
     return withTransaction(await this.context.db.pool(), async (client) => {
       const admin = await repo.adminAccount(client, true);
       if (!admin || !(await this.passwordMatches(currentPassword, admin.password_hash)).ok) {
-        invalidCredentials('INVALID_CURRENT_PASSWORD');
+        invalidCredentials();
       }
       const expected = this.context.setupPassword;
       if (expected !== null && secretsEqual(password, expected)) throw passwordReused();
@@ -267,14 +263,14 @@ export class MemberAuthService {
   async changePassword(memberId: string, currentPassword: string, password: string): Promise<SessionResult<MemberUser>> {
     return withTransaction(await this.context.db.pool(), async (client) => {
       const member = await repo.activeMemberForUpdate(client, memberId);
-      if (!member) throw new HttpError(401, 'unauthorized', 'Sign-in is required.', { legacyCode: 'UNAUTHENTICATED' });
+      if (!member) throw new HttpError(401, 'unauthorized', 'Sign-in is required.');
       if (member.auth_source !== 'local' || !member.password_hash) {
         throw new HttpError(409, 'managed_by_iam', 'This member signs in with their AGT account; their password is changed there.');
       }
       const result = await this.passwords.verifyPassword(currentPassword, member.password_hash);
       if (!result.ok) {
         if (result.malformed) this.log.error('A stored member password hash is malformed or uses unsupported scrypt parameters.');
-        throw new HttpError(401, 'invalid_credentials', 'The current password is incorrect.', { legacyCode: 'INVALID_CURRENT_PASSWORD' });
+        throw new HttpError(401, 'invalid_credentials', 'The current password is incorrect.');
       }
       await repo.updateMemberPassword(client, member.id, await this.passwords.hashPassword(password));
       await repo.deleteMemberSessions(client, member.id);

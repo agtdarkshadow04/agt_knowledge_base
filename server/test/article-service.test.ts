@@ -90,12 +90,11 @@ class MemoryRepository implements ArticleRepository {
     const total = items.length;
     const after = query.after;
     if (after) items = items.filter((item) => compare(key(item), after) > 0);
-    const start = query.page === undefined ? 0 : (query.page - 1) * query.limit;
-    const page = items.slice(start, start + query.limit);
+    const page = items.slice(0, query.limit);
     const last = page.at(-1);
     return {
       items: page.map(({ content, ...item }) => ({ ...item, excerpt: content.slice(0, 240) })),
-      next: items.length > start + query.limit && last ? key(last) : null,
+      next: items.length > query.limit && last ? key(last) : null,
       total,
     };
   }
@@ -233,7 +232,7 @@ describe('ArticleService authorization and persistence', () => {
       editor,
     ), {
       statusCode: 400,
-      error: 'no_changes', legacyCode: 'NO_CHANGES',
+      error: 'no_changes',
       message: 'No changes were made to the article.',
     });
     assertMatches(repository.records.get(created.id), { version: 1 });
@@ -325,14 +324,6 @@ describe('ArticleService authorization and persistence', () => {
     await rejectsMatching(service.list({ ...query, cursor: 'not-a-cursor' }, editor), { statusCode: 400, error: 'invalid_request' });
     await rejectsMatching(service.list({ ...query, sort: 'createdAt', cursor: nextCursor! }, editor), { statusCode: 400, error: 'invalid_request' });
     await rejectsMatching(service.list({ ...query, direction: 'desc', cursor: nextCursor! }, editor), { statusCode: 400, error: 'invalid_request' });
-  });
-
-  it('keeps the deprecated page parameters working with their 1.x fields', async () => {
-    const service = new ArticleService(new MemoryRepository());
-    for (const title of ['Alpha Portal', 'Beta Portal', 'Gamma Portal']) await service.create(articleInput(title), editor);
-    const result = await service.list({ ...query, limit: 2, page: 2 }, editor);
-    assertMatches(result, { page: 2, pageSize: 2, total: 3, totalPages: 2, nextCursor: null });
-    assert.deepEqual(result.items.map((article) => article.title), ['Gamma Portal']);
   });
 
   it('places pinned articles first and filters to pinned articles', async () => {

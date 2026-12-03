@@ -121,7 +121,7 @@ describe('route table', () => {
       ['POST', '/api/images'],
     ];
     for (const [method, path] of memberRoutes) {
-      assertMatches(await route(method, path), { status: 401, body: { error: 'unauthorized', code: 'UNAUTHENTICATED', message: 'Sign-in is required.' } });
+      assertMatches(await route(method, path), { status: 401, body: { error: 'unauthorized', message: 'Sign-in is required.' } });
     }
   });
 
@@ -134,7 +134,7 @@ describe('route table', () => {
       const routed = await route(method, path.replace(/\{[^}]+\}/g, articleId));
       assert.equal(routed.routeKey, key);
       if (open.includes(key)) assert.notEqual(routed.status, 401, key);
-      else assertMatches(routed, { status: 401, body: { error: 'unauthorized', code: 'UNAUTHENTICATED', message: 'Admin sign-in is required.' } });
+      else assertMatches(routed, { status: 401, body: { error: 'unauthorized', message: 'Admin sign-in is required.' } });
     }
     // No member route lives under /admin, and no admin route outside it.
     for (const entry of apiRoutes) {
@@ -188,7 +188,7 @@ describe('route table', () => {
       ['GET', '/articles'],
       ['GET', '/admin/stats'],
     ]) {
-      assertMatches(await route(method, path), { status: 404, body: { error: 'not_found', code: 'NOT_FOUND', message: 'Route not found.' } });
+      assertMatches(await route(method, path), { status: 404, body: { error: 'not_found', message: 'Route not found.' } });
     }
   });
 

@@ -84,15 +84,15 @@ export function createRequestHandler(context: Pick<AppContext, 'config' | 'db'>)
         return apiJson(200, await settings.getPublic());
       case 'GET /api/articles': {
         if (!(await settings.values())['access.allowPublicBrowsing']) {
-          throw new HttpError(403, 'public_browsing_closed', 'Public browsing is disabled.', { legacyCode: 'PUBLIC_BROWSING_DISABLED' });
+          throw new HttpError(403, 'public_browsing_closed', 'Public browsing is disabled.');
         }
         return apiJson(200, await articles.list(parseListQuery(request.query), null));
       }
       case 'GET /api/articles/{id}': {
         if (!(await settings.values())['access.allowPublicBrowsing']) {
-          throw new HttpError(403, 'public_browsing_closed', 'Public browsing is disabled.', { legacyCode: 'PUBLIC_BROWSING_DISABLED' });
+          throw new HttpError(403, 'public_browsing_closed', 'Public browsing is disabled.');
         }
-        return apiJson(200, await articles.get(pathId(request, 'id', 'article', 'INVALID_ID'), null));
+        return apiJson(200, await articles.get(pathId(request, 'id', 'article'), null));
       }
       case 'GET /api/images/{id}': {
         // #74: read like the article versions that show it; a visitor only while public browsing is on.
@@ -107,7 +107,7 @@ export function createRequestHandler(context: Pick<AppContext, 'config' | 'db'>)
       }
       case 'GET /api/tags': {
         if (!(await settings.values())['access.allowPublicBrowsing']) {
-          throw new HttpError(403, 'public_browsing_closed', 'Public browsing is disabled.', { legacyCode: 'PUBLIC_BROWSING_DISABLED' });
+          throw new HttpError(403, 'public_browsing_closed', 'Public browsing is disabled.');
         }
         const input = parseTagListQuery(request.query);
         return apiJson(200, await tags.list(input.search));
@@ -359,8 +359,7 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
   }
 
   function adminSessionBody(username: string) {
-    const stillSet = context.setupPassword !== null;
-    return { username, setupPasswordStillSet: stillSet, setupPasswordSet: stillSet, version: context.version };
+    return { username, setupPasswordStillSet: context.setupPassword !== null, version: context.version };
   }
 
   /** The new Admin cookie, and the 1.x one cleared so browsers drop it. */
@@ -419,7 +418,7 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
     request.auditError = { error: result.body.error, ...(result.body.fields ? { fields: result.body.fields.map((field) => field.field) } : {}) };
     return sendError(reply, result.statusCode, result.body, result.headers);
   });
-  app.setNotFoundHandler((_request, reply) => sendError(reply, 404, { error: 'not_found', message: 'Route not found.', code: 'NOT_FOUND' }));
+  app.setNotFoundHandler((_request, reply) => sendError(reply, 404, { error: 'not_found', message: 'Route not found.' }));
 
   // BAK-12 admission: every /api/ request except the health check is admitted
   // under the activity lease, before authentication, so a restore never sees

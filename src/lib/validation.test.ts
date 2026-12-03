@@ -92,14 +92,17 @@ describe('request validation', () => {
   });
 
   it('bounds pagination and only accepts allowlisted sort fields', () => {
-    assert.partialDeepStrictEqual(parseListQuery({ visibility: 'internal', pinned: 'pinned', verification: 'verified', sort: 'title', direction: 'asc', page: '2' }), { visibility: 'internal', pinned: 'pinned', verification: 'verified', sort: 'title', direction: 'asc', page: 2 });
+    assert.partialDeepStrictEqual(parseListQuery({ visibility: 'internal', pinned: 'pinned', verification: 'verified', sort: 'title', direction: 'asc', limit: '20' }), { visibility: 'internal', pinned: 'pinned', verification: 'verified', sort: 'title', direction: 'asc', limit: 20 });
+    assert.equal(parseListQuery({}).limit, 50);
+    assert.equal('page' in parseListQuery({ page: '2' }), false);
     assert.throws(() => parseListQuery({ visibility: 'private' }));
     assert.equal(parseListQuery({ visibility: '5' }).visibility, '5');
     assert.throws(() => parseListQuery({ visibility: '6' }));
     assert.throws(() => parseListQuery({ pinned: 'true' }));
     assert.throws(() => parseListQuery({ verification: 'true' }));
     assert.throws(() => parseListQuery({ sort: 'created_at; DROP TABLE articles' }));
-    assert.throws(() => parseListQuery({ pageSize: '5000' }));
+    assert.throws(() => parseListQuery({ limit: '5000' }));
+    assert.throws(() => parseListQuery({ limit: '0' }));
     assert.equal(parseListQuery({ tagId }).tagId, tagId);
     assert.throws(() => parseListQuery({ tagId: 'portal' }));
   });

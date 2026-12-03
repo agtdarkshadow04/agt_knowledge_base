@@ -7,7 +7,7 @@ import type { Readable } from 'node:stream';
 import type pg from 'pg';
 import { z } from 'zod';
 import { lockedSettingKeys, type AppContext } from './context.js';
-import { applyAppMigrations, migrationId, MIGRATIONS, schemaVersion, type ConnectionParameters } from './db.js';
+import { applyAppMigrations, MIGRATIONS, schemaVersion, type ConnectionParameters } from './db.js';
 import { detectImageType, imageFileName, storedImageName, uploadsDirectory } from './images.js';
 import { ping } from './repository.js';
 import { allImages, type ImageRow } from './repository/images.js';
@@ -93,8 +93,6 @@ export interface RestorePreview {
   appVersion: string;
   formatVersion: number;
   schemaVersion: { backup: number; current: number };
-  /** Deprecated 1.x view of `schemaVersion`: migration ids in the backup and those the restore applies. */
-  migrations: { backup: string[]; upgrade: string[] };
   counts: Record<string, number>;
   config: {
     /** Whether the backup contains a config.yaml. It is never restored (BAK-5). */
@@ -536,16 +534,11 @@ export class BackupService {
     const images = await checkImages(checked.images, entries.filter((entry) => isImagePath(entry.path)));
 
     const currentConfig = this.context.configFile.text;
-    const backupIds = MIGRATIONS.filter((migration) => migration.version <= checked.schemaVersion).map(migrationId);
     const preview: RestorePreview = {
       createdAt: manifest.createdAt,
       appVersion: manifest.appVersion,
       formatVersion: manifest.formatVersion,
       schemaVersion: { backup: checked.schemaVersion, current: latest },
-      migrations: {
-        backup: backupIds,
-        upgrade: MIGRATIONS.filter((migration) => migration.version > checked.schemaVersion).map(migrationId),
-      },
       counts: checked.counts,
       config: {
         included: configText !== null,
