@@ -11,7 +11,6 @@ describe('configuration file (CFG-3, CFG-5)', () => {
     const directory = mkdtempSync(join(tmpdir(), 'agt-config-'));
     const missing = loadConfigFile(join(directory, 'config.yaml'));
     assert.equal(missing.text, null);
-    assert.deepEqual(missing.warnings, []);
     assert.deepEqual(missing.config, parseConfig(''));
     assertMatches(missing.config, {
       server: { host: '127.0.0.1', port: 8081, trustProxy: false, logLevel: 'info' },
@@ -27,12 +26,9 @@ describe('configuration file (CFG-3, CFG-5)', () => {
     });
     // Dashboard-editable keys stay unset so the dashboard value or default applies.
     for (const key of settingKeys) assert.equal(configValue(missing.config, key), undefined, key);
-    // So do the database keys, which fall back to the environment, and the deprecated keys.
+    // So do the database keys, which fall back to AGT_KNOWLEDGE_BASE_DATABASE_HOST and the defaults.
     assert.equal(missing.config.database.host, undefined);
     assert.equal(missing.config.database.user, undefined);
-    assert.equal(missing.config.server.frontendOrigin, undefined);
-    assert.equal(missing.config.rateLimits.adminLogin, undefined);
-    assert.equal(missing.config.adminSession.ttlHours, undefined);
   });
 
   it('reads and validates a file, filling in nested defaults', () => {
@@ -52,17 +48,18 @@ describe('configuration file (CFG-3, CFG-5)', () => {
   });
 
   it('accepts every trustProxy form', () => {
-    for (const value of ['true', 'false', '1', '127.0.0.1', '[10.0.0.0/8, 192.168.0.1]']) {
+    for (const value of ['true', 'false', '127.0.0.1', '[10.0.0.0/8, 192.168.0.1]']) {
       assert.doesNotThrow(() => parseConfig(`server:\n  trustProxy: ${value}\n`), value);
     }
   });
 
-  it('accepts a number of proxy hops only as the deprecated 1.x form, with a warning (VER-10)', () => {
-    const hops = readConfig('server:\n  trustProxy: 1\n', { source: 'config.yaml' });
-    assert.equal(hops.config.server.trustProxy, 1);
-    assert.equal(hops.warnings.length, 1);
-    assert.match(hops.warnings[0], /^config\.yaml: server\.trustProxy as a number of proxy hops is deprecated and will be removed in 3\.0\.0/);
-    assert.deepEqual(readConfig('server:\n  trustProxy: 127.0.0.1\n').warnings, []);
+  it('refuses a number of proxy hops, the 1.x form removed in 3.0.0 (#66)', () => {
+    for (const hops of ['0', '1']) {
+      assert.throws(
+        () => readConfig(`server:\n  trustProxy: ${hops}\n`, { source: 'config.yaml' }),
+        /^ConfigError: Invalid config\.yaml: server\.trustProxy: a number of proxy hops is no longer accepted \(removed in 3\.0\.0\); set it to the address the proxy connects from/,
+      );
+    }
   });
 
   it('rejects unknown keys, naming them', () => {
@@ -76,7 +73,6 @@ describe('configuration file (CFG-3, CFG-5)', () => {
     assert.throws(() => parseConfig('server:\n  logLevel: loud\n'), /server\.logLevel/);
     assert.throws(() => parseConfig('session:\n  ttlHours: 0\n'), /session\.ttlHours/);
     assert.throws(() => parseConfig('session:\n  secureCookie: maybe\n'), /session\.secureCookie/);
-    assert.throws(() => parseConfig('server:\n  frontendOrigin: https://kb.example.org/path\n'), /server\.frontendOrigin/);
     assert.throws(() => parseConfig('articles:\n  defaultVisibility: Secret\n'), /articles\.defaultVisibility/);
     assert.throws(() => parseConfig('backup:\n  maxZipBytes: 12\n'), /backup\.maxZipBytes/);
     assert.throws(() => parseConfig('site:\n  title: "   "\n'), /site\.title/);
@@ -86,40 +82,24 @@ describe('configuration file (CFG-3, CFG-5)', () => {
     assert.throws(() => parseConfig('- just\n- a list\n'), ConfigError);
   });
 
-  it('accepts the 1.x key names until 3.0.0, with a warning for each (VER-10)', () => {
-    const { config, warnings } = readConfig([
-      'site:',
-      '  applicationName: Old Name',
-      '  applicationSubtitle: Old subtitle',
-      'backup:',
-      '  maxBytes: 2097152',
-      'adminSession:',
-      '  ttlHours: 4',
-      '  secureCookie: true',
-      'rateLimits:',
-      '  adminLogin: { max: 3, windowMinutes: 5 }',
-      'server:',
-      '  frontendOrigin: https://kb.example.org',
-    ].join('\n'), { source: 'config.yaml' });
-    assertMatches(config, {
-      site: { title: 'Old Name', subtitle: 'Old subtitle' },
-      backup: { maxZipBytes: 2097152 },
-      session: { secureCookie: true, ttlHours: 12 },
-      adminSession: { ttlHours: 4 },
-      rateLimits: { adminLogin: { max: 3, windowMinutes: 5 } },
-      server: { frontendOrigin: 'https://kb.example.org' },
-    });
-    assert.equal(warnings.length, 7);
-    assert.ok(warnings.includes('config.yaml: site.applicationName is deprecated and will be removed in 3.0.0; rename it to site.title.'));
-    assert.ok(warnings.some((warning) => warning.startsWith('config.yaml: rateLimits.adminLogin is deprecated')));
-  });
-
-  it('refuses a 1.x key next to its new name', () => {
-    assert.throws(() => parseConfig('site:\n  title: New\n  applicationName: Old\n'), /site\.applicationName: deprecated name of site\.title/);
-  });
-
-  it('validates a renamed key with the new key\'s schema', () => {
-    assert.throws(() => parseConfig('backup:\n  maxBytes: 12\n'), /backup\.maxZipBytes/);
+  it('refuses the 1.x keys removed in 3.0.0, naming each replacement (#66, CFG-5)', () => {
+    const removed: Array<[string, string]> = [
+      ['site:\n  applicationName: Old Name\n', 'site.applicationName: Unexpected property (removed in 3.0.0; use site.title)'],
+      ['site:\n  applicationSubtitle: Old subtitle\n', 'site.applicationSubtitle: Unexpected property (removed in 3.0.0; use site.subtitle)'],
+      ['backup:\n  maxBytes: 2097152\n', 'backup.maxBytes: Unexpected property (removed in 3.0.0; use backup.maxZipBytes)'],
+      ['adminSession:\n  ttlHours: 4\n', 'adminSession.ttlHours: Unexpected property (removed in 3.0.0; use session.ttlHours)'],
+      ['adminSession:\n  secureCookie: true\n', 'adminSession.secureCookie: Unexpected property (removed in 3.0.0; use session.secureCookie)'],
+      ['rateLimits:\n  adminLogin: { max: 3, windowMinutes: 5 }\n', 'rateLimits.adminLogin: Unexpected property (removed in 3.0.0; use rateLimits.login)'],
+      ['rateLimits:\n  adminPassword: { max: 3 }\n', 'rateLimits.adminPassword: Unexpected property (removed in 3.0.0; use rateLimits.login)'],
+      ['server:\n  frontendOrigin: https://kb.example.org\n', 'server.frontendOrigin: Unexpected property (removed in 3.0.0; remove it;'],
+    ];
+    for (const [text, message] of removed) {
+      assert.throws(() => readConfig(text, { source: 'config.yaml' }), (error: unknown) => (
+        error instanceof ConfigError && error.message.startsWith(`Invalid config.yaml: ${message}`)
+      ), message);
+    }
+    // Every removed key in the file is named at once.
+    assert.throws(() => parseConfig('site:\n  title: New\n  applicationName: Old\nbackup:\n  maxBytes: 2097152\n'), /site\.applicationName: .*; backup\.maxBytes: /);
   });
 
   it('explains a directory created by a missing bind mount', () => {
@@ -130,11 +110,10 @@ describe('configuration file (CFG-3, CFG-5)', () => {
 
   it('documents every key in config.example.yaml (CFG-4)', () => {
     const example = readFileSync('config.example.yaml', 'utf8');
-    assert.deepEqual(readConfig(example).warnings, []);
-    // Uncommenting every documented key must still validate, without deprecated keys.
+    assert.doesNotThrow(() => readConfig(example));
+    // Uncommenting every documented key must still validate, so no removed key is documented.
     const uncommented = example.split('\n').map((line) => line.replace(/^(\s*)# (\s*)(?=[a-zA-Z]+:)/, '$1$2')).join('\n');
     const result = readConfig(uncommented);
-    assert.deepEqual(result.warnings, []);
     for (const key of settingKeys) assert.notEqual(configValue(result.config, key), undefined, `${key} is not documented`);
     for (const key of ['host', 'port', 'trustProxy', 'logLevel', 'dataDir', 'backupsDir', 'previewName', 'user', 'ssl', 'ttlHours', 'secureCookie', 'login', 'setup', 'adminUploads', 'keep']) {
       assert.ok(example.includes(`${key}:`), key);

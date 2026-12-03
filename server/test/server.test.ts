@@ -225,14 +225,11 @@ describe('CSRF protection', () => {
     assert.equal((await send('GET', '/api/member/articles', { headers: memberCookie })).status, 200);
   });
 
-  it('sends no CORS headers and answers no preflight, even with the deprecated server.frontendOrigin (SEC-6)', async () => {
-    for (const config of ['', 'server:\n  frontendOrigin: https://kb.example.org\n']) {
-      await start(config);
-      const preflight = await send('OPTIONS', '/api/admin/settings', { headers: { origin: 'https://kb.example.org', 'access-control-request-method': 'PUT' } });
-      assert.equal(preflight.status, 404, config);
-      const read = await send('GET', '/api/settings/public', { headers: { origin: 'https://kb.example.org' } });
-      assert.deepEqual(Object.keys(read.headers).filter((name) => name.startsWith('access-control-')), [], config);
-    }
+  it('sends no CORS headers and answers no preflight (SEC-6)', async () => {
+    const preflight = await send('OPTIONS', '/api/admin/settings', { headers: { origin: 'https://kb.example.org', 'access-control-request-method': 'PUT' } });
+    assert.equal(preflight.status, 404);
+    const read = await send('GET', '/api/settings/public', { headers: { origin: 'https://kb.example.org' } });
+    assert.deepEqual(Object.keys(read.headers).filter((name) => name.startsWith('access-control-')), []);
   });
 });
 
@@ -258,22 +255,14 @@ describe('Admin session cookies', () => {
     assert.equal(reply.status, 401);
   });
 
-  it('marks the cookie Secure when the deprecated server.frontendOrigin is HTTPS', async () => {
-    await start('server:\n  frontendOrigin: https://kb.example.org\n');
-    mocks.login.mock.mockImplementation(async () => ({ token: 't', expiresAt: new Date(Date.now() + 3_600_000), identity: { username: 'atlas' } }));
-    const login = await send('POST', '/api/admin/login', { headers: csrf, body: JSON.stringify({ username: 'atlas', password: 'x' }) });
-    assert.match(login.headers['set-cookie']?.[0] ?? '', /; Secure$/);
-  });
-
-  it('follows session.secureCookie, and the deprecated adminSession.secureCookie', async () => {
+  it('follows session.secureCookie', async () => {
     mocks.login.mock.mockImplementation(async () => ({ token: 't', expiresAt: new Date(Date.now() + 3_600_000), identity: { username: 'atlas' } }));
     const body = JSON.stringify({ username: 'atlas', password: 'x' });
-    for (const config of ['session:\n  secureCookie: true\n', 'adminSession:\n  secureCookie: true\n']) {
-      await start(config);
-      assert.match((await send('POST', '/api/admin/login', { headers: csrf, body })).headers['set-cookie']?.[0] ?? '', /; Secure$/, config);
-    }
-    await start('session:\n  secureCookie: false\nserver:\n  frontendOrigin: https://kb.example.org\n');
-    assert.doesNotMatch((await send('POST', '/api/admin/login', { headers: csrf, body })).headers['set-cookie']?.[0] ?? '', /Secure/);
+    await start('session:\n  secureCookie: true\n');
+    assert.match((await send('POST', '/api/admin/login', { headers: csrf, body })).headers['set-cookie']?.[0] ?? '', /; Secure$/);
+    await start('session:\n  secureCookie: false\nserver:\n  trustProxy: 127.0.0.1\n');
+    const proxied = await send('POST', '/api/admin/login', { headers: { ...csrf, 'x-forwarded-proto': 'https' }, body });
+    assert.doesNotMatch(proxied.headers['set-cookie']?.[0] ?? '', /Secure/);
   });
 
   it('trusts X-Forwarded-Proto only from a trusted proxy', async () => {
@@ -282,9 +271,6 @@ describe('Admin session cookies', () => {
     const body = JSON.stringify({ username: 'atlas', password: 'x' });
     assert.doesNotMatch((await send('POST', '/api/admin/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /Secure/);
     await start('server:\n  trustProxy: 127.0.0.1\n');
-    assert.match((await send('POST', '/api/admin/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /; Secure$/);
-    // The deprecated 1.x form, a number of proxy hops, still works until 3.0.0 (VER-10).
-    await start('server:\n  trustProxy: 1\n');
     assert.match((await send('POST', '/api/admin/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /; Secure$/);
   });
 
@@ -504,13 +490,15 @@ describe('rate limits (SEC-7)', () => {
     assert.equal((await upload()).status, 429);
   });
 
-  it('still applies the deprecated rateLimits.adminLogin before checking credentials', async () => {
-    await start('rateLimits:\n  adminLogin:\n    max: 1\n');
+  it('limits Admin sign-in with rateLimits.login, on its own counter, before checking credentials', async () => {
+    await start('rateLimits:\n  login:\n    max: 1\n');
     mocks.login.mock.mockImplementation(async () => { throw new Error('x'); });
     await send('POST', '/api/admin/login', { headers: csrf, body: '{"username":"a","password":"b"}' });
     const limited = await send('POST', '/api/admin/login', { headers: csrf, body: '{"username":"a","password":"b"}' });
     assert.equal(limited.status, 429);
     assert.equal(mocks.login.mock.callCount(), 1);
+    // The member sign-in keeps its own count.
+    assert.notEqual((await send('POST', '/api/member/login', { headers: csrf, body: '{"username":"a","password":"b"}' })).status, 429);
   });
 });
 

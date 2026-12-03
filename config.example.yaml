@@ -28,7 +28,7 @@ server:
   # proxy), true, or the address the proxy connects from, as an IP or CIDR
   # (string or list): 127.0.0.1 for a local installation, the Docker network's
   # gateway (for example 172.18.0.1) for Docker Compose. See README, TLS and
-  # reverse proxies. A number of proxy hops (1.x) still works until 3.0.0.
+  # reverse proxies. A number of proxy hops (1.x) is no longer accepted.
   # trustProxy: false
   # Log level: fatal, error, warn, info, debug, trace or silent.
   # logLevel: info
