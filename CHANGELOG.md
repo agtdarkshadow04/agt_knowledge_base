@@ -82,6 +82,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refused before it is uploaded (FE-6). An image in the article can have its alt text changed or be removed. Pasted
   or dropped files are not uploaded, since they would have no alt text, and images are not resized, which would store
   HTML.
+- **Pinned toolbars while writing** ([#80](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/80)): in the
+  article editor, the Save/Cancel bar stays below the site header and the visual editor's formatting toolbar below
+  that bar while a long article scrolls, at every width. Where the header and the bar would take more than about a
+  third of the window (a short window, or a narrow one at a large text size), neither is pinned.
 - **Top and Back to top** ([#85](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/85)): the article's
   **Contents** box starts with **Top**, and every article ends with **Back to top**, at every width, with or without
   headings. Both scroll to the title and move keyboard focus to it.
