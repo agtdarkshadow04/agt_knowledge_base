@@ -101,17 +101,13 @@ curl -sS -b admin.cookies "$SITE/api/admin/stats"
 
 ## Deprecated paths
 
-These 1.x and 2.x paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. Each is removed in the version the table names (VER-10): the 1.x paths, deprecated since 2.0.0, in 3.0.0; the 2.x member routes, deprecated in 2.2.0, which was never released, in 4.0.0, after a 3.x minor release has listed them as deprecated.
+These paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. They are removed in 4.0.0, after a 3.x minor release has listed them as deprecated (VER-10): the 2.x member routes, deprecated in 2.2.0, which was never released, and the `PATCH` article flag routes, deprecated in 3.0.0. The 1.x paths deprecated in 2.0.0 (`/api/admin/setup/status`, `/api/admin/setup`, `/api/admin/auth/*`, `GET /api/settings` and `POST /api/admin/backup/restore`) were removed in 3.0.0 and answer `404`.
 
 | Deprecated | Use instead | Removed in |
 | --- | --- | --- |
-| `GET /api/admin/setup/status` | `GET /api/setup/status` | 3.0.0 |
-| `POST /api/admin/setup` | `POST /api/setup` | 3.0.0 |
-| `POST /api/admin/auth/login` | `POST /api/admin/login` | 3.0.0 |
-| `POST /api/admin/auth/logout` | `POST /api/admin/logout` | 3.0.0 |
-| `GET /api/admin/auth/session` | `GET /api/admin/session` | 3.0.0 |
-| `PUT /api/admin/auth/password` | `POST /api/admin/password` | 3.0.0 |
-| `GET /api/settings` (1.x body) | `GET /api/settings/public` (see [Settings](#settings)) | 3.0.0 |
+| `PATCH /api/articles/{id}/protection` (since 3.0.0) | `POST /api/articles/{id}/protection`, with the same body and answer | 4.0.0 |
+| `PATCH /api/articles/{id}/pinning` (since 3.0.0) | `POST /api/articles/{id}/pinning`, with the same body and answer | 4.0.0 |
+| `PATCH /api/articles/{id}/verification` (since 3.0.0) | `POST /api/articles/{id}/verification`, with the same body and answer | 4.0.0 |
 | `GET /api/admin/users` (since 2.2.0) | `GET /api/admin/members`, which pages with `limit` and `cursor` | 4.0.0 |
 | `POST /api/admin/users` (since 2.2.0) | `POST /api/admin/members`, which answers `201 { member, notices }` | 4.0.0 |
 | `PUT /api/admin/users/{userId}` (since 2.2.0) | `PUT /api/admin/members/{id}`, which answers `200 { member, notices }` | 4.0.0 |
@@ -158,7 +154,7 @@ Every article has a `version` that increases with each change. Writes must say w
 | Operation | Where the version goes |
 | --- | --- |
 | `PUT /api/articles/{id}` | `version` in the body (required on update) |
-| `PATCH /api/articles/{id}/protection`, `/pinning`, `/verification` | `version` in the body |
+| `POST /api/articles/{id}/protection`, `/pinning`, `/verification` | `version` in the body |
 | `POST /api/articles/{id}/revisions/{version}/restore` | `currentVersion` in the body; the path `version` is the revision to restore |
 | `DELETE /api/articles/{id}` | `?version=` in the query string |
 | `DELETE /api/articles/{id}/orphan-tags/{tagId}` | `?version=` in the query string |
@@ -327,7 +323,7 @@ curl -sS -X PUT "$SITE/api/admin/settings" -b admin.cookies \
   -d '{"values":{"site.title":"Field Archive","backup.maxEntries":null}}'
 ```
 
-Deprecated until 3.0.0 (VER-10): `GET /api/settings` (the 1.x body `{ applicationName, applicationSubtitle, defaultVisibility, allowPublicBrowsing, version }`), and in `/api/admin/settings` the response fields `version` (always `1`) and `settings` (the states by 1.x name, with `source: "file"` for `config`) and the 1.x request fields (`applicationName`, …, `backupMaxBytes` and `version`, which is ignored). A request may not mix `values` with 1.x fields.
+Deprecated until 3.0.0 (VER-10): in `/api/admin/settings`, the response fields `version` (always `1`) and `settings` (the states by 1.x name, with `source: "file"` for `config`) and the 1.x request fields (`applicationName`, …, `backupMaxBytes` and `version`, which is ignored). A request may not mix `values` with 1.x fields.
 
 ## Backups
 
@@ -353,7 +349,7 @@ English `message` as technical detail.
 
 **Maintenance** (BAK-8). While a restore runs, or after one failed and could not be rolled back, every API request except `GET /api/health` answers `503 maintenance` with `Retry-After: 10`. During a backup, reads continue and writes wait for up to 30 seconds before answering `503 maintenance`. Clients retry once after `Retry-After` and never treat `503` as a sign-out.
 
-Deprecated until 3.0.0 (VER-10): `POST /api/admin/backup/restore?action=preview|restore`, whose body is the ZIP file itself (`content-type: application/zip`). It answers like `POST /api/admin/restore`. The preview and report field `migrations` (`backup` and `upgrade` migration ids) is deprecated in favour of `schemaVersion`.
+Deprecated until 3.0.0 (VER-10): the preview and report field `migrations` (`backup` and `upgrade` migration ids) is deprecated in favour of `schemaVersion`.
 
 See the [Backup & restore section of the README](../README.md#backup--restore) for operational details.
 

@@ -7,7 +7,7 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, readdirSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -82,8 +82,6 @@ export function createRequestHandler(context: Pick<AppContext, 'config' | 'db'>)
     switch (request.routeKey) {
       case 'GET /api/settings/public':
         return apiJson(200, await settings.getPublic());
-      case 'GET /api/settings':
-        return apiJson(200, await settings.getLegacyPublic());
       case 'GET /api/articles': {
         if (!(await settings.values())['access.allowPublicBrowsing']) {
           throw new HttpError(403, 'public_browsing_closed', 'Public browsing is disabled.', { legacyCode: 'PUBLIC_BROWSING_DISABLED' });
@@ -560,12 +558,6 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
       if (route.multipart) {
         directory = await uploadDirectory();
         upload = await readUpload(route, request, directory);
-      } else if (route.rawBody) {
-        // The deprecated restore path: the body is the archive itself.
-        directory = await uploadDirectory();
-        const file = join(directory, 'upload.zip');
-        await writeFile(file, Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0), { mode: 0o600 });
-        upload = { action: (request.query as Record<string, string>).action ?? '', file, fileName: null, mimeType: null };
       }
       // AGT sign-in asks IAM before the data write, so a slow IAM never holds the write lock (BAK-8).
       const traveller = route.handlerKey === 'POST /api/member/iam/login' ? await verifyIamLogin(request) : undefined;
@@ -585,7 +577,7 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
   }
 
   async function compute(route: CompiledRoute, request: FastifyRequest, upload?: ApiRequestUpload, traveller?: IamTraveller): Promise<Outcome> {
-    const body = route.rawBody || route.multipart ? undefined : request.body;
+    const body = route.multipart ? undefined : request.body;
 
     switch (route.handlerKey) {
       case 'GET /api/health': {

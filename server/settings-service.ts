@@ -52,15 +52,6 @@ export interface AdminSettingsView {
 /** `PUT /api/admin/settings`: `values` (CFG-8), or the deprecated 1.x fields with a `version`. */
 export type SettingsWrite = { values?: Record<string, unknown>; version?: number } & { [Name in LegacySettingName]?: unknown };
 
-/** The deprecated `GET /api/settings` body. */
-export interface LegacyPublicSettings {
-  applicationName: string;
-  applicationSubtitle: string;
-  defaultVisibility: ArticleVisibility;
-  allowPublicBrowsing: boolean;
-  version: number;
-}
-
 function toView(states: SettingState[], iam: IamStatus): AdminSettingsView {
   const byKey = new Map(states.map((state) => [state.key, state]));
   const settings = Object.fromEntries(legacyNames.map((name) => {
@@ -114,17 +105,6 @@ export class SettingsService {
       access: { allowPublicBrowsing: values['access.allowPublicBrowsing'] },
       iam: { signIn: iamStatus(this.context, values).available },
       uploads: { maxImageBytes: values['uploads.maxImageBytes'] },
-    };
-  }
-
-  async getLegacyPublic(): Promise<LegacyPublicSettings> {
-    const values = await this.values();
-    return {
-      applicationName: values['site.title'],
-      applicationSubtitle: values['site.subtitle'],
-      defaultVisibility: values['articles.defaultVisibility'],
-      allowPublicBrowsing: values['access.allowPublicBrowsing'],
-      version: 1,
     };
   }
 

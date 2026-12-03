@@ -123,16 +123,6 @@ describe('SettingsService', () => {
     assert.ok(!on.mock.calls.some(({ arguments: [statement] }) => statement.startsWith('DELETE FROM member_sessions')));
   });
 
-  dataWriteIt('serves the deprecated 1.x public body', async () => {
-    assert.deepEqual(await service('').getLegacyPublic(), {
-      applicationName: 'Dashboard Archive',
-      applicationSubtitle: 'Dashboard subtitle',
-      defaultVisibility: 1,
-      allowPublicBrowsing: false,
-      version: 1,
-    });
-  });
-
   dataWriteIt('returns the states and the deprecated 1.x view', async () => {
     const view = await service('site:\n  title: File Archive\n').getAdminView();
     assertMatches(view.states[0], { key: 'site.title', value: 'File Archive', source: 'config', locked: true });

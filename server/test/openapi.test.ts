@@ -43,7 +43,7 @@ function expectedSecurity(key: string) {
   if (route.auth === 'admin') return route.method === 'GET' ? [{ sessionCookie: [] }] : [{ sessionCookie: [], csrfHeader: [] }];
   // Images (#74): visitors and members alike, each reading what they may.
   if (route.auth === 'memberOptional') return [{}, { memberSessionCookie: [] }];
-  if (['POST /api/setup', 'POST /api/admin/login', 'POST /api/admin/setup', 'POST /api/admin/auth/login', 'POST /api/member/login', 'POST /api/member/iam/login'].includes(key)) return [{ csrfHeader: [] }];
+  if (['POST /api/setup', 'POST /api/admin/login', 'POST /api/member/login', 'POST /api/member/iam/login'].includes(key)) return [{ csrfHeader: [] }];
   return [];
 }
 
@@ -147,7 +147,8 @@ describe('the admin panel\'s API reference', () => {
     assertMatches(find('POST', '/api/admin/login'), { auth: 'none', csrfHeader: true });
     assertMatches(find('GET', '/api/articles'), { auth: 'none', csrfHeader: false });
     assertMatches(find('POST', '/api/articles'), { auth: 'member', csrfHeader: true });
-    assertMatches(find('POST', '/api/admin/auth/login'), { deprecated: true });
+    assertMatches(find('PATCH', '/api/articles/{id}/pinning'), { deprecated: true });
+    assertMatches(find('POST', '/api/articles/{id}/pinning'), { auth: 'member', csrfHeader: true, deprecated: false });
     const body = find('POST', '/api/articles').requestBody!;
     assert.deepEqual(body.fields.map((field) => field.name), ['title', 'content', 'tagIds', 'visibility', 'version']);
     assert.ok(find('GET', '/api/articles').parameters.some((parameter) => parameter.name === 'cursor' && parameter.location === 'query'));

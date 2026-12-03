@@ -131,14 +131,6 @@ export const PublicSettings = object({
   uploads: object({ maxImageBytes: Type.Integer({ description: 'The largest image, in bytes, a member may upload into an article (`uploads.maxImageBytes`).' }) }),
 });
 
-export const LegacyPublicSettings = object({
-  applicationName: Type.String(),
-  applicationSubtitle: Type.String(),
-  defaultVisibility: Visibility,
-  allowPublicBrowsing: Type.Boolean(),
-  version: Type.Integer(),
-});
-
 const SecurityLevel = Type.Integer({
   minimum: 0,
   maximum: 5,
@@ -431,12 +423,6 @@ export const UploadedImage = object({
   size: Type.Integer({ description: 'Bytes.' }),
 });
 
-/** A deprecated backup upload: the request body is the ZIP archive itself. */
-export const BackupUpload = {
-  description: 'The backup ZIP archive.',
-  content: { 'application/zip': { schema: {} }, 'application/octet-stream': { schema: {} } },
-} as unknown as TSchema;
-
 // --- Requests -------------------------------------------------------------
 
 const text = (description?: string) => Type.String(description ? { description } : {});
@@ -558,4 +544,3 @@ export const SettingsWriteBody = object({
   backupMaxUncompressedBytes: legacyInput(Type.Integer()),
 }, 'Send `values`. The whole request is refused if a key is unknown, set in config.yaml, or invalid.');
 
-export const RestoreActionQuery = object({ action: Type.Optional(text('`preview` or `restore`.')) });
