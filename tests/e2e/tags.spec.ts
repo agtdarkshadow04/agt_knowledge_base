@@ -122,7 +122,8 @@ test.describe('the tag picker', () => {
     await page.goto('/?view=new');
     const input = page.getByRole('combobox', { name: 'Tags' });
     await input.fill('Pick');
-    const options = page.getByRole('listbox', { name: 'Available tags' }).getByRole('option');
+    // The tags only: a Moderator's list also ends with Create tag "Pick" (#87).
+    const options = page.getByRole('listbox', { name: 'Available tags' }).getByRole('option').filter({ hasNotText: 'Create tag' });
     await expect(options).toHaveCount(10);
     await page.getByRole('button', { name: 'Show more' }).click();
     await expect(options).toHaveCount(13);
@@ -162,6 +163,96 @@ test.describe('the tag picker', () => {
     await page.getByRole('button', { name: 'Remove Pick 01' }).click();
     await input.fill('Pick 13');
     await expect(page.getByRole('option', { name: /Pick 13/ })).toBeEnabled();
+  });
+});
+
+test.describe('creating a tag from the editor (#87)', () => {
+  test.use({ storageState: auth.moderator });
+
+  test('lets a Moderator create a missing tag with its automatic colour, select it and save it with the article', async ({ page }) => {
+    const name = `Glyph Lore ${Date.now()}`;
+    await page.goto('/?view=new');
+    const input = page.getByRole('combobox', { name: 'Tags' });
+    // An exact match, in any case, offers no Create option.
+    await input.fill('PICK 01');
+    await expect(page.getByRole('option', { name: /Create tag/ })).toHaveCount(0);
+    // A name that only contains an existing one lists the existing tag first.
+    await input.fill('Pick 0');
+    const options = page.getByRole('listbox', { name: 'Available tags' }).getByRole('option');
+    await expect(options.first()).toContainText('Pick 01');
+    await expect(options.last()).toHaveText('Create tag “Pick 0”');
+
+    // Typed text and Enter alone never create a tag; the arrow keys reach the option, then Enter creates it.
+    await input.fill(name);
+    const option = page.getByRole('option', { name: `Create tag “${name}”` });
+    await expect(option).toBeVisible();
+    await input.press('Enter');
+    await expect(page.getByText('Tags selected: 0 of 12.')).toBeVisible();
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant', await option.getAttribute('id') ?? '');
+    await input.press('Enter');
+    await expect(page.getByText(`Tag “${name}” created. Tags selected: 1 of 12.`)).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Selected tags' }).getByText(name)).toBeVisible();
+
+    // Saved with the article, and listed on the Tags page with the automatic colour.
+    await page.getByLabel('Title').fill(`Article with ${name}`);
+    await page.getByRole('textbox', { name: /markdown source/i }).fill('# Glyph lore\n\nEnough content for the article.');
+    await page.getByRole('button', { name: 'Save article' }).click();
+    await page.getByRole('dialog', { name: 'Review changes before saving' }).getByRole('button', { name: 'Confirm save' }).click();
+    await expect(page).toHaveURL(/[?&]article=/);
+    await expect(page.locator('.tag-list').getByText(name)).toBeVisible();
+    const tags = await (await page.request.get(`/api/member/tags?search=${encodeURIComponent(name)}`)).json() as Array<{ name: string; color: string }>;
+    expect(tags).toEqual([expect.objectContaining({ name, color: pastel(name).toUpperCase() })]);
+  });
+
+  test('checks the name before creating, shows the server\'s refusal, and creates by click', async ({ page }) => {
+    await page.goto('/?view=new');
+    const input = page.getByRole('combobox', { name: 'Tags' });
+    // Over 40 characters: refused before any request.
+    let posted = false;
+    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tags') posted = true; });
+    await input.fill('x'.repeat(41));
+    await page.getByRole('option', { name: /Create tag/ }).click();
+    await expect(page.locator('.tag-picker').getByRole('alert')).toContainText('40');
+    expect(posted).toBe(false);
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+
+    // A refusal from the server (a name taken since the list was loaded) shows under the field.
+    await page.route('**/api/tags', (route) => route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, json: { error: 'validation_failed', message: 'The request is invalid.', fields: [{ field: 'name', code: 'duplicate', message: 'A tag with this name already exists.' }] } })
+      : route.fallback());
+    await input.fill('Taken meanwhile');
+    await page.getByRole('option', { name: 'Create tag “Taken meanwhile”' }).click();
+    await expect(page.locator('.tag-picker').getByRole('alert')).toBeVisible();
+    await expect(page.getByText('Tags selected: 0 of 12.')).toBeVisible();
+    await page.unroute('**/api/tags');
+
+    const name = `Clicked ${Date.now()}`;
+    await input.fill(name);
+    await page.getByRole('option', { name: `Create tag “${name}”` }).click();
+    await expect(page.getByRole('list', { name: 'Selected tags' }).getByText(name)).toBeVisible();
+  });
+
+  test('is disabled at the twelve-tag limit, and never offered to Editors', async ({ browser, page }) => {
+    await page.goto('/?view=new');
+    const input = page.getByRole('combobox', { name: 'Tags' });
+    for (let index = 1; index <= 12; index += 1) {
+      await input.fill(`Pick ${String(index).padStart(2, '0')}`);
+      await input.press('Enter');
+    }
+    await input.fill('One tag too many');
+    await expect(page.getByRole('option', { name: /Create tag/ })).toBeDisabled();
+
+    const context = await browser.newContext({ storageState: auth.editor });
+    const editorPage = await context.newPage();
+    await editorPage.goto('/?view=new');
+    await editorPage.getByRole('combobox', { name: 'Tags' }).fill('Brand new tag');
+    await expect(editorPage.getByText('No matching tags.')).toBeVisible();
+    await expect(editorPage.getByRole('option', { name: /Create tag/ })).toHaveCount(0);
+    // The server refuses Editors in any case (UI hiding is never access control).
+    const refused = await context.request.post('/api/tags', { headers: csrf, data: { name: 'Brand new tag', color: '#B5C3B7' } });
+    expect(refused.status()).toBe(403);
+    await context.close();
   });
 });
 

@@ -3,7 +3,7 @@ import { useAuth } from './AuthContext';
 import { Markdown } from './Markdown';
 import { ErrorState, LoadingState } from './States';
 import { TagPicker } from './TagPicker';
-import { createArticle, getArticle, listTags, updateArticle } from '../lib/memberApi';
+import { createArticle, createTag, getArticle, listTags, updateArticle } from '../lib/memberApi';
 import { ApiError } from '../lib/client';
 import { useAppSettings } from './AppSettingsContext';
 import type { ArticleVisibility, CanonicalTag } from '../lib/api';
@@ -263,10 +263,17 @@ export function EditorPage({ id }: { id?: string }) {
             loading={tagsLoading}
             error={errors.tags || tagsError}
             onChange={(tagIds) => {
-              setDraft({ ...draft, tagIds });
+              setDraft((current) => ({ ...current, tagIds }));
               setErrors((current) => ({ ...current, tags: '' }));
             }}
             onRefresh={() => void refreshTagCatalog()}
+            onCreate={user?.role === 'Moderator' ? async (input) => {
+              // #87: a Moderator creates a missing tag here; it stays even if the edit is cancelled.
+              const tag = await createTag(input);
+              setCatalogTags((current) => [...current.filter((existing) => existing.id !== tag.id), tag]);
+              rememberTags([tag]);
+              return tag;
+            } : undefined}
           />
           <label className="field"><span>{t.editor.visibility}</span>
             <select value={draft.visibility} onChange={(event) => setDraft({ ...draft, visibility: parseArticleVisibility(event.target.value) })}>

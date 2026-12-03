@@ -1,6 +1,9 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { CanonicalTag } from '../lib/api';
+import { stringToPastelHex } from '../lib/tags';
+import { parseTagWrite, validate } from '../lib/validation';
 import { formatTranslation } from '../translations';
+import { formErrors } from './Field';
 import { useI18n } from './I18n';
 import { TagChip } from './TagChip';
 
@@ -16,6 +19,11 @@ interface TagPickerProps {
   loading?: boolean;
   error?: string;
   onRefresh?(): void;
+  /**
+   * Creates a tag (#87). Given only to Moderators: the picker then offers "Create tag" for a name that matches no tag.
+   * The server still refuses anyone else (UI hiding is never access control).
+   */
+  onCreate?(input: { name: string; color: string }): Promise<CanonicalTag>;
 }
 
 export function TagPicker({
@@ -27,6 +35,7 @@ export function TagPicker({
   loading = false,
   error,
   onRefresh,
+  onCreate,
 }: TagPickerProps) {
   const { t } = useI18n();
   const inputId = useId();
@@ -37,6 +46,15 @@ export function TagPicker({
   const [open, setOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(resultBatchSize);
   const [activeIndex, setActiveIndex] = useState(0);
+  // Whether the arrow keys moved through the options since the text changed: Enter creates a tag only then, so
+  // typed text alone never becomes a tag.
+  const [navigated, setNavigated] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [created, setCreated] = useState('');
+  // The selection when a creation finishes, which may differ from the one it started with.
+  const selectedRef = useRef(selectedIds);
+  selectedRef.current = selectedIds;
 
   const availableById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
   const knownById = useMemo(() => new Map(knownTags.map((tag) => [tag.id, tag])), [knownTags]);
@@ -45,11 +63,45 @@ export function TagPicker({
     return tags.filter((tag) => !normalized || tag.name.toLocaleLowerCase().includes(normalized));
   }, [query, tags]);
   const visibleMatches = matches.slice(0, visibleCount);
+  // #87: offered after the matches while the typed name matches no tag exactly (case-insensitively).
+  const newName = query.trim();
+  const canCreate = Boolean(onCreate && newName && !tags.some((tag) => tag.name.toLocaleLowerCase() === newName.toLocaleLowerCase()));
+  const createIndex = canCreate ? visibleMatches.length : -1;
+  const atSelectionLimit = selectedIds.length >= selectionLimit;
+  const optionCount = visibleMatches.length + (canCreate ? 1 : 0);
 
   useEffect(() => {
     setVisibleCount(resultBatchSize);
     setActiveIndex(0);
+    setNavigated(false);
+    setCreateError('');
   }, [query, tags]);
+
+  async function create() {
+    if (!onCreate || !canCreate || atSelectionLimit || creating) return;
+    // FE-6: the Tags page's rule first; the colour is the one the Tags page's form starts with.
+    const input = { name: newName, color: stringToPastelHex(newName).toUpperCase() };
+    const checked = validate(parseTagWrite, input);
+    if (!checked.ok) {
+      const described = formErrors(checked, t);
+      setCreateError(described.fields.name ?? described.form);
+      return;
+    }
+    setCreating(true);
+    setCreateError('');
+    setCreated('');
+    try {
+      const tag = await onCreate(input);
+      onChange([...selectedRef.current.filter((id) => id !== tag.id), tag.id]);
+      setQuery('');
+      setCreated(formatTranslation(t.tagPicker.created, { name: tag.name }));
+    } catch (cause) {
+      const described = formErrors(cause, t);
+      setCreateError(described.fields.name ?? described.form);
+    } finally {
+      setCreating(false);
+    }
+  }
 
   function toggle(tagId: string) {
     if (selectedIds.includes(tagId)) {
@@ -67,13 +119,20 @@ export function TagPicker({
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setOpen(true);
-      setActiveIndex((index) => Math.min(index + 1, Math.max(visibleMatches.length - 1, 0)));
+      setNavigated(true);
+      setActiveIndex((index) => Math.min(index + 1, Math.max(optionCount - 1, 0)));
       return;
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       setOpen(true);
+      setNavigated(true);
       setActiveIndex((index) => Math.max(index - 1, 0));
+      return;
+    }
+    if (event.key === 'Enter' && open && activeIndex === createIndex) {
+      event.preventDefault();
+      if (navigated) void create();
       return;
     }
     if (event.key === 'Enter' && open && visibleMatches[activeIndex]) {
@@ -82,9 +141,10 @@ export function TagPicker({
     }
   }
 
-  const activeOptionId = open && visibleMatches[activeIndex]
-    ? `${listboxId}-option-${visibleMatches[activeIndex].id}`
-    : undefined;
+  const activeOptionId = !open ? undefined
+    : activeIndex === createIndex ? (navigated ? `${listboxId}-create` : undefined)
+      : visibleMatches[activeIndex] ? `${listboxId}-option-${visibleMatches[activeIndex].id}` : undefined;
+  const describedBy = [statusId, createError ? `${errorId}-create` : '', error ? errorId : ''].filter(Boolean).join(' ');
 
   return (
     <div className="tag-picker">
@@ -97,8 +157,8 @@ export function TagPicker({
           aria-controls={listboxId}
           aria-expanded={open}
           aria-activedescendant={activeOptionId}
-          aria-describedby={`${statusId}${error ? ` ${errorId}` : ''}`}
-          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
+          aria-invalid={Boolean(error || createError)}
           autoComplete="off"
           disabled={disabled || loading}
           placeholder={loading ? t.tagPicker.loading : t.tagPicker.search}
@@ -135,8 +195,23 @@ export function TagPicker({
                   </button>
                 );
               })}
+              {canCreate && (
+                <button
+                  id={`${listboxId}-create`}
+                  className={`tag-picker-create${activeIndex === createIndex && navigated ? ' active' : ''}`}
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  disabled={atSelectionLimit || creating}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void create()}
+                >
+                  <span>{creating ? t.tagPicker.creating : formatTranslation(t.tagPicker.create, { name: newName })}</span>
+                  {atSelectionLimit && <span>{t.tagPicker.limitReached}</span>}
+                </button>
+              )}
             </div>
-            {!visibleMatches.length && <p className="tag-picker-empty" role="status">{t.tagPicker.noMatches}</p>}
+            {!visibleMatches.length && !canCreate && <p className="tag-picker-empty" role="status">{t.tagPicker.noMatches}</p>}
             {matches.length > visibleCount && (
               <button
                 className="tag-picker-more"
@@ -168,8 +243,10 @@ export function TagPicker({
       )}
 
       <p className="field-help tag-picker-status" id={statusId} aria-live="polite">
+        {created && <>{created} </>}
         {formatTranslation(t.tagPicker.count, { count: selectedIds.length, max: selectionLimit })}
       </p>
+      {createError && <p className="field-error" id={`${errorId}-create`} role="alert">{createError}</p>}
       {error && <p className="field-error" id={errorId} role="alert">{error}</p>}
       {onRefresh && (
         <button className="button button-ghost compact tag-refresh" type="button" disabled={loading || disabled} onClick={onRefresh}>
