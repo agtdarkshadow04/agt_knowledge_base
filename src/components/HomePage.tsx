@@ -4,12 +4,13 @@ import { ArticleCard } from './ArticleCard';
 import { EmptyState, ErrorState, LoadingState } from './States';
 import { listArticles, listTags } from '../lib/memberApi';
 import { useAppSettings } from './AppSettingsContext';
-import type { ArticleListResponse, ArticleSort, ArticleVisibilityFilter, CanonicalTag, SortDirection } from '../lib/api';
+import type { ArticleListResponse, ArticleVisibilityFilter, CanonicalTag, SortDirection } from '../lib/api';
 import { agtVisibilityOptions, legacyVisibilityOptions, visibilityFilterValue } from '../lib/visibility';
 import { ArrowDownIcon, ArrowUpIcon, SearchIcon, SlidersHorizontalIcon } from './Icons';
 import { Link, useNavigation } from './Navigation';
 import { loginHref } from './RequireAuth';
 import { routeHref } from '../lib/routes';
+import { effectiveSort, searchParamsWith } from '../lib/articleSearch';
 import { formatTranslation } from '../translations';
 import { useI18n } from './I18n';
 
@@ -43,7 +44,7 @@ export function HomePage() {
       pinned: (current.get('pinned') ?? 'all') as 'all' | 'pinned',
       protection: (current.get('protection') ?? 'all') as 'all' | 'protected' | 'unprotected',
       verification: (current.get('verification') ?? 'all') as 'all' | 'verified' | 'unverified',
-      sort: (current.get('sort') ?? 'modifiedAt') as ArticleSort,
+      sort: effectiveSort(current.get('search') ?? '', current.get('sort')),
       direction: (current.get('direction') ?? 'desc') as SortDirection,
       limit: 12,
     };
@@ -121,13 +122,8 @@ export function HomePage() {
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const next = new URLSearchParams(searchParams);
-    for (const key of ['search']) {
-      const value = String(data.get(key) ?? '').trim();
-      if (value) next.set(key, value); else next.delete(key);
-    }
-    next.delete('page');
-    setSearchParams(next);
+    // #82: a new search sorts by relevance unless the reader picked a sort.
+    setSearchParams(searchParamsWith(searchParams, String(data.get('search') ?? '')));
   }
 
   const hasFilters = Boolean(params.search || params.tagId || params.visibility !== 'all' || params.pinned !== 'all' || params.protection !== 'all' || params.verification !== 'all');
@@ -217,9 +213,11 @@ export function HomePage() {
               <option value="modifiedAt">{t.home.sortModified}</option>
               <option value="createdAt">{t.home.sortCreated}</option>
               <option value="title">{t.home.sortTitle}</option>
+              {params.search && <option value="relevance">{t.home.sortRelevance}</option>}
             </select>
           </label>
-          <button
+          {/* Relevance always lists the best match first, so it has no direction (#82). */}
+          {params.sort !== 'relevance' && <button
             className="button button-ghost compact"
             type="button"
             onClick={() => updateParam('direction', params.direction === 'asc' ? 'desc' : 'asc')}
@@ -227,7 +225,7 @@ export function HomePage() {
           >
             {params.direction === 'asc' ? <ArrowUpIcon aria-hidden="true" /> : <ArrowDownIcon aria-hidden="true" />}
             {params.direction === 'asc' ? t.home.ascending : t.home.descending}
-          </button>
+          </button>}
         </div>
       </section>
 

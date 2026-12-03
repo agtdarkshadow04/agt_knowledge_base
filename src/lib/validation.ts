@@ -330,10 +330,15 @@ export function parseListQuery(query: Record<string, string | string[] | undefin
     pinned: z.enum(['all', 'pinned']).default('all'),
     protection: z.enum(['all', 'protected', 'unprotected']).default('all'),
     verification: z.enum(['all', 'verified', 'unverified']).default('all'),
-    sort: z.enum(['createdAt', 'modifiedAt', 'title']).default('modifiedAt'),
+    sort: z.enum(['createdAt', 'modifiedAt', 'title', 'relevance']).default('modifiedAt'),
     direction: z.enum(['asc', 'desc']).default('desc'),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     cursor: z.string().max(1000).default(''),
+  }).superRefine((list, context) => {
+    // #82: relevance ranks the matches of a search, so it needs one.
+    if (list.sort === 'relevance' && !list.search) {
+      context.addIssue({ code: 'custom', path: ['sort'], message: 'Sorting by relevance needs a search term.', params: { fieldCode: 'not_allowed' } });
+    }
   }).parse({
     search: first(query.search),
     tagId: first(query.tagId),

@@ -31,6 +31,7 @@ export function decodeCursor(order: Order, cursor: string): ArticleCursor | null
   if (sort !== order.sort || direction !== order.direction) invalidCursor();
   if (typeof isPinned !== 'boolean' || typeof value !== 'string' || typeof id !== 'string') invalidCursor();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || value.length > 1000) invalidCursor();
-  if (sort !== 'title' && Number.isNaN(Date.parse(value))) invalidCursor();
+  // A relevance cursor carries the rank as PostgreSQL prints a real, which reads back exactly (#82).
+  if (sort === 'relevance' ? !Number.isFinite(Number(value)) || value.trim() === '' : sort !== 'title' && Number.isNaN(Date.parse(value))) invalidCursor();
   return { isPinned, value, id };
 }

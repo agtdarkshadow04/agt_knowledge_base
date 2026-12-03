@@ -38,6 +38,45 @@ test.describe('article list', () => {
     await expect(page.getByText('Results: 13 · shown: 13')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Load more' })).toBeHidden();
   });
+
+  test('sorts a search by relevance, pages it, and returns to the previous sort when the search is cleared (#82)', async ({ page }) => {
+    await page.goto('/');
+    const sort = page.getByRole('combobox', { name: 'Sort by' });
+    await expect(sort.getByRole('option', { name: 'Relevance' })).toHaveCount(0);
+    const direction = page.getByRole('button', { name: 'Descending' });
+    await expect(direction).toBeVisible();
+
+    const search = page.getByRole('textbox', { name: 'Search title and content' });
+    await search.fill('Waypoint');
+    const request = page.waitForRequest((candidate) => new URL(candidate.url()).searchParams.get('search') === 'Waypoint');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    expect(new URL((await request).url()).searchParams.get('sort')).toBe('relevance');
+    await expect(page).toHaveURL(/[?&]sort=relevance/);
+    await expect(sort).toHaveValue('relevance');
+    // Relevance always lists the best match first: no direction.
+    await expect(direction).toBeHidden();
+    await expect(page.getByText('Results: 13 · shown: 12')).toBeVisible();
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await expect(page.getByText('Results: 13 · shown: 13')).toBeVisible();
+
+    // The address keeps it (FE-4).
+    await page.reload();
+    await expect(sort).toHaveValue('relevance');
+
+    // Clearing the search drops relevance and brings back the default order.
+    await search.fill('');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page).not.toHaveURL(/sort=/);
+    await expect(sort).toHaveValue('modifiedAt');
+    await expect(direction).toBeVisible();
+
+    // A sort the reader picked stays when they search.
+    await sort.selectOption('title');
+    await search.fill('Waypoint');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL(/search=Waypoint/);
+    await expect(sort).toHaveValue('title');
+  });
 });
 
 test.describe('as a moderator', () => {
