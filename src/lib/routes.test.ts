@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { canonicalHref, legacyPageRedirect, parseRoute, routeHref, safeNext } from './routes.js';
+import { canonicalHref, parseRoute, routeHref, safeNext } from './routes.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
 
@@ -43,16 +43,5 @@ describe('routes (FE-4)', () => {
     assert.equal(canonicalHref('/', `?article=${id.toUpperCase()}&utm=1`), `/?article=${id}`);
     assert.equal(canonicalHref('/', '?view=login&next=https://evil.example'), '/?view=login');
     assert.equal(canonicalHref('/', '?view=unknown'), null);
-  });
-
-  it('redirects the 1.x page paths to their deep links', () => {
-    assert.equal(legacyPageRedirect('/login'), '/?view=login');
-    assert.equal(legacyPageRedirect('/tags'), '/?view=tags');
-    assert.equal(legacyPageRedirect('/articles/new'), '/?view=new');
-    assert.equal(legacyPageRedirect(`/articles/${id}`), `/?article=${id}`);
-    assert.equal(legacyPageRedirect(`/articles/${id}/history`), `/?article=${id}&view=history`);
-    assert.equal(legacyPageRedirect(`/articles/${id}/edit`), `/?article=${id}&view=edit`);
-    assert.equal(legacyPageRedirect('/articles/not-an-id'), null);
-    assert.equal(legacyPageRedirect('/unknown'), null);
   });
 });

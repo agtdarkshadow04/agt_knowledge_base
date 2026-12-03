@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 2.2.0 was never released: its changes ship in 3.0.0, and 3.0.0 upgrades from 2.1.0, the last 2.x release
 ([#83](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/83)).
 
+### Upgrade notes
+
+- **Old page links stop working.** Links in the 1.x form (`/articles/<id>`, `/articles/<id>/history`,
+  `/articles/<id>/edit`, `/articles/new`, `/tags`, `/login`), including links shared from the AWS deployment, answer
+  `404`. Use `/?article=<id>`, `/?article=<id>&view=history`, `/?article=<id>&view=edit`, `/?view=new`,
+  `/?view=tags` and `/?view=login` instead.
+
 ### Added
 
 - **Members routes** of AGT Web Application Specification 7.0.0 (MEM-7) for the admin panel's **Members** tab:
@@ -85,6 +92,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `PUT /api/admin/users/{userId}/password` and `DELETE /api/admin/users/{userId}`. They keep their 2.1 requests
   and answers.
 - `sub` on the member in the member routes' answers: read `id` instead. It is removed in 4.0.0.
+
+### Removed
+
+- The `301` redirects from the 1.x member page paths `/login`, `/tags`, `/articles/new`, `/articles/<id>`,
+  `/articles/<id>/history` and `/articles/<id>/edit`, deprecated in 2.0.0. Only `/` and `/admin` are served (SRV-9,
+  [#66](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/66)).
 
 ### Fixed
 
