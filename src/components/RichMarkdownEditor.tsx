@@ -11,13 +11,16 @@ import {
   linkPlugin,
   listsPlugin,
   ListsToggle,
+  markdownShortcutPlugin,
   MDXEditor,
+  type MDXEditorMethods,
   quotePlugin,
   thematicBreakPlugin,
   toolbarPlugin,
   UndoRedo,
 } from '@mdxeditor/editor';
 import { editorTranslation } from '../lib/editorTranslation';
+import { pastedMarkdown } from '../lib/markdownPaste';
 import { ImageDialog } from './ImageDialog';
 import { useI18n } from './I18n';
 
@@ -58,14 +61,43 @@ function useSelectFocusReturn(shell: RefObject<HTMLDivElement | null>) {
   }, [shell]);
 }
 
+/**
+ * Plain text pasted into the text is inserted as Markdown (#81), so a pasted link or code span becomes one instead
+ * of literal text with backslashes. Text copied with formatting (HTML) keeps MDXEditor's own paste. The listener
+ * runs in the capture phase, before the editor's own.
+ */
+function useMarkdownPaste(shell: RefObject<HTMLDivElement | null>, editor: RefObject<MDXEditorMethods | null>) {
+  useEffect(() => {
+    const element = shell.current;
+    if (!element) return;
+    function onPaste(event: ClipboardEvent) {
+      const data = event.clipboardData;
+      if (!data || !(event.target instanceof Node)) return;
+      const target = event.target instanceof Element ? event.target : event.target.parentElement;
+      // Only in the article text: fields in the editor's popovers (a link's address) paste as usual.
+      if (!target?.closest('.rich-editor-content') || data.types.includes('text/html') || data.files.length > 0) return;
+      const markdown = pastedMarkdown(data.getData('text/plain'));
+      if (markdown === null || !editor.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      editor.current.insertMarkdown(markdown);
+    }
+    element.addEventListener('paste', onPaste, true);
+    return () => element.removeEventListener('paste', onPaste, true);
+  }, [editor, shell]);
+}
+
 export function RichMarkdownEditor({ value, onChange }: RichMarkdownEditorProps) {
   const shell = useRef<HTMLDivElement>(null);
+  const editor = useRef<MDXEditorMethods>(null);
   useSelectFocusReturn(shell);
+  useMarkdownPaste(shell, editor);
   const { t } = useI18n();
   const translation = useMemo(() => editorTranslation(t.richEditor), [t]);
   return (
     <div className="rich-editor-shell" ref={shell}>
       <MDXEditor
+        ref={editor}
         className="dark-theme"
         translation={translation}
         markdown={value}
@@ -81,6 +113,9 @@ export function RichMarkdownEditor({ value, onChange }: RichMarkdownEditorProps)
           // #74: uploads only through ImageDialog, which requires alt text. No upload handler, so a
           // pasted or dropped file is not uploaded without one; no resizing, which would store HTML.
           imagePlugin({ ImageDialog, disableImageResize: true }),
+          // #81: Markdown typed in the visual editor (a link, `code`, **bold**, # heading, - list) becomes what it
+          // stands for instead of literal text, which would be saved with backslashes. After the plugins it uses.
+          markdownShortcutPlugin(),
           toolbarPlugin({
             toolbarContents: () => (
               <>

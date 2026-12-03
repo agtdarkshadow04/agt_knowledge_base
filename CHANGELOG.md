@@ -199,6 +199,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   have, a port in use, a port below 1024) now stops with exit code 1 and one clear log line that names the cause
   (SRV-8), instead of an uncaught exception, a stack trace and a restart loop
   ([#73](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/73)).
+- Markdown typed or pasted in the **Visual Markdown** editor, such as a link `[text](https://…)` or `` `code` ``, is
+  no longer saved with a backslash before every Markdown character
+  ([#81](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/81)). A link, code, bold or italic text, a
+  heading, a list or a quote becomes what it stands for as it is typed, and pasted plain text is read as Markdown.
+  Pasted text the visual editor cannot show (raw HTML, code blocks, link definitions) is still pasted as it is; use
+  **Plain Markdown** for those.
 
 ### Security
 

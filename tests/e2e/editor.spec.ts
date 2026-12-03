@@ -32,6 +32,54 @@ test.describe('as an editor', () => {
     await expect(page.getByRole('textbox', { name: /markdown source/i })).toHaveValue('# Draft\n\nUnsaved traveller notes.');
   });
 
+  test('turns Markdown typed or pasted in the visual editor into what it stands for, without backslashes (#81)', async ({ context, page }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const paste = async (text: string) => {
+      await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+      await page.keyboard.press('ControlOrMeta+V');
+    };
+    await page.goto('/?view=new');
+    await page.getByRole('textbox', { name: /markdown source/i }).fill('Notes');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    const rich = page.locator('.rich-editor-content[contenteditable="true"]');
+    await rich.click();
+    await page.keyboard.press('End');
+
+    // Typed: a link, inline code and bold become what they stand for as their closing character is typed.
+    await page.keyboard.type(' See [AGT](https://www.nms-agt.com) and `glyphs` and **portals** today.');
+    await expect(rich.getByRole('link', { name: 'AGT' })).toHaveAttribute('href', 'https://www.nms-agt.com');
+    await expect(rich.locator('code')).toHaveText('glyphs');
+    await expect(rich.locator('strong')).toHaveText('portals');
+
+    // Pasted plain text: inline Markdown joins the line, and a heading or list on a new line keeps its block.
+    await page.keyboard.type(' Also ');
+    await paste('[the wiki](https://www.nms-agt.com/wiki) and `codes`');
+    await page.keyboard.press('Enter');
+    await paste('## Portal list\n\n- Euclid\n- Hilbert');
+
+    // Text the visual editor cannot show (here a code fence) is pasted as literal text, as before.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await paste('```\nraw\n```');
+
+    // A field in the editor's popovers pastes as usual.
+    await page.getByRole('button', { name: 'Create link' }).click();
+    const address = page.locator('.mdxeditor-popup-container input').first();
+    await address.focus();
+    await paste('https://www.nms-agt.com/[x]');
+    await expect(address).toHaveValue('https://www.nms-agt.com/[x]');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Plain Markdown' }).click();
+    const markdown = await page.getByRole('textbox', { name: /markdown source/i }).inputValue();
+    expect(markdown).toContain('Notes See [AGT](https://www.nms-agt.com) and `glyphs` and **portals** today. Also [the wiki](https://www.nms-agt.com/wiki) and `codes`');
+    expect(markdown).toContain('## Portal list\n\n* Euclid\n* Hilbert');
+    // Only the pasted code fence is escaped: everything before it has no backslashes.
+    const [written, fence] = markdown.split('\\`\\`\\`');
+    expect(fence).toBeDefined();
+    expect(written).not.toContain('\\');
+  });
+
   test('provides the toolbar actions as icon-only controls in the required order', async ({ page }) => {
     await page.goto('/?view=new');
     const guide = page.getByRole('link', { name: 'Markdown guide' });
