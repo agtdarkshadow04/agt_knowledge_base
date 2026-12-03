@@ -28,8 +28,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
-- **Spec:** the app follows AGT Web Application Specification **7.0.0** (tag `v7.0.0`), which standardizes member
-  accounts (§9.4) and AGT sign-in (§9.5), so they are no longer deviations.
+- **Spec:** the app follows AGT Web Application Specification **7.1.0** (tag `v7.1.0`). 7.0.0 standardized member
+  accounts (§9.4) and AGT sign-in (§9.5), so they are no longer deviations. 7.1.0 adds optional Remember me
+  (MEM-11), which the app does not offer yet, and a link to AGT IAM for the AGT password (IAM-10), listed as a
+  deviation to fix.
 - The admin panel's **Users** tab is now **Members** (UI-8), and lists members newest first with **Load more**.
 - The sign-in page chooses between **Local account** and **AGT account** with a radio group instead of tabs (IAM-10).
 - The account details moved from the **Settings** dialog to the **Account** dialog.
