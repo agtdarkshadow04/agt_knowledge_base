@@ -108,6 +108,8 @@ export interface ApplicationSettings {
   iam: { signIn: boolean; url?: string };
   /** `maxImageBytes`: the largest image a member may upload into an article (#74). */
   uploads: { maxImageBytes: number };
+  /** Remember me (MEM-11): whether sign-in offers Keep me signed in on this device, and for how many days. */
+  rememberMe: { enabled: boolean; days: number };
 }
 
 export interface CanonicalTag {

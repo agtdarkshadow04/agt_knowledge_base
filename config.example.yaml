@@ -12,7 +12,8 @@
 # never included in backups.
 #
 # The keys under site, uploads, articles, access and backup (except backup.preRestore),
-# the logs retention keys and iam.enabled can also be changed in the admin
+# the logs retention keys, session.rememberMe, session.rememberMeDays and iam.enabled can
+# also be changed in the admin
 # dashboard's Settings tab. When this file
 # sets one, the file wins: the dashboard shows it read-only.
 
@@ -61,6 +62,12 @@ session:
   # Secure attribute of the Admin cookie: auto (when a trusted proxy reports
   # HTTPS), true or false.
   # secureCookie: auto
+  # Remember me (MEM-11): members may tick Keep me signed in on this device at sign-in.
+  # Also editable in the dashboard.
+  # rememberMe: false
+  # Days a remembered sign-in lasts (1 to 90): renewed by use for local members, from
+  # the sign-in for AGT members. Also editable in the dashboard.
+  # rememberMeDays: 30
 
 rateLimits:
   # Attempts per client address per window. Member sign-in, AGT sign-in, Admin

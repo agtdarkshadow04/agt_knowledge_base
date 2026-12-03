@@ -53,7 +53,7 @@ import {
 } from './session.js';
 import { SettingsService } from './settings-service.js';
 import { TagService } from './tag-service.js';
-import { parseAdminAccountPassword, parseAdminSetup, parseCredentials, parseIamCredentials, parseListQuery, parseMemberLogout, parseMemberPasswordChange, parseTagListQuery } from '../src/lib/validation.js';
+import { parseAdminAccountPassword, parseAdminSetup, parseCredentials, parseIamCredentials, parseListQuery, parseMemberCredentials, parseMemberLogout, parseMemberPasswordChange, parseTagListQuery } from '../src/lib/validation.js';
 
 export { csrfHeader } from './adminRoutes.js';
 
@@ -132,7 +132,7 @@ export interface BuildAppOptions {
   handlers?: { request?: RequestHandler; admin?: AdminRequestHandler };
   /** Replace the authentication and settings services, for tests of the HTTP pipeline. */
   services?: {
-    memberAuth?: Pick<MemberAuthService, 'login' | 'session' | 'logout'> & Partial<Pick<MemberAuthService, 'verifyIam' | 'completeIamLogin' | 'changePassword' | 'logoutEverywhere'>>;
+    memberAuth?: Pick<MemberAuthService, 'login' | 'session' | 'logout'> & Partial<Pick<MemberAuthService, 'verifyIam' | 'completeIamLogin' | 'changePassword' | 'logoutEverywhere' | 'authenticate'>>;
     /** AGT IAM, in place of the `IamClient` that calls `iam.baseUrl`. */
     iam?: IamVerifier;
     adminAuth?: Pick<AdminAuthService, 'setupStatus' | 'setup' | 'login' | 'session' | 'logout' | 'changePassword'>;
@@ -581,18 +581,19 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
       }
       case 'POST /api/member/login': {
         warnOnPlainHttp(request);
-        const input = parseCredentials(body);
-        const session = await memberAuth.login(input.username, input.password);
-        request.audit = { actorType: 'member', actor: session.identity.username };
+        const input = parseMemberCredentials(body);
+        const session = await memberAuth.login(input.username, input.password, input.rememberMe === true);
+        request.audit = { actorType: 'member', actor: session.identity.username, ...(input.rememberMe ? { details: { rememberMe: true } } : {}) };
         return json(200, session.identity, {
           'set-cookie': sessionCookie(memberSessionCookie, session.token, session.expiresAt, secureCookie(request)),
         });
       }
       case 'POST /api/member/iam/login': {
         if (!traveller || !memberAuth.completeIamLogin) throw iamUnavailable();
-        const session = await memberAuth.completeIamLogin(traveller);
-        // IAM-6: the entry says "AGT sign-in" and nothing more; no traveller field is ever logged (IAM-7).
-        request.audit = { actorType: 'member', actor: session.identity.username, details: { signIn: 'AGT sign-in' } };
+        const rememberMe = parseIamCredentials(body).rememberMe === true;
+        const session = await memberAuth.completeIamLogin(traveller, rememberMe);
+        // IAM-6: the entry says "AGT sign-in" and nothing more; no traveller field is ever logged (IAM-7). MEM-11 may add Remember me.
+        request.audit = { actorType: 'member', actor: session.identity.username, details: { signIn: 'AGT sign-in', ...(rememberMe ? { rememberMe: true } : {}) } };
         return json(200, session.identity, {
           'set-cookie': sessionCookie(memberSessionCookie, session.token, session.expiresAt, secureCookie(request)),
         });
@@ -611,7 +612,7 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
       case 'POST /api/member/password': {
         const input = parseMemberPasswordChange(body);
         if (!memberAuth.changePassword) throw new HttpError(404, 'not_found', 'Route not found.');
-        const session = await memberAuth.changePassword(request.member!.id, input.currentPassword, input.password);
+        const session = await memberAuth.changePassword(request.member!.id, input.currentPassword, input.password, request.sessionToken);
         return json(200, session.identity, {
           'set-cookie': sessionCookie(memberSessionCookie, session.token, session.expiresAt, secureCookie(request)),
         });

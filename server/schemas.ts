@@ -143,6 +143,10 @@ export const PublicSettings = object({
     url: Type.Optional(Type.String({ description: 'AGT IAM\'s address (`iam.baseUrl`), where travellers manage their AGT password; present only while `signIn` is true (IAM-10).' })),
   }),
   uploads: object({ maxImageBytes: Type.Integer({ description: 'The largest image, in bytes, a member may upload into an article (`uploads.maxImageBytes`).' }) }),
+  rememberMe: object({
+    enabled: Type.Boolean({ description: 'The sign-in page offers Keep me signed in on this device (`session.rememberMe`, MEM-11).' }),
+    days: Type.Integer({ description: 'Days a remembered sign-in lasts (`session.rememberMeDays`).' }),
+  }),
 });
 
 const SecurityLevel = Type.Integer({
@@ -435,9 +439,12 @@ export const MemberIdParams = object({ id: Id });
 const password = (description?: string) => Type.String({ maxLength: 1024, ...(description ? { description } : {}) });
 export const Credentials = object({ username: Type.String({ maxLength: 254, description: 'The Admin username, or a member\'s username or email address.' }), password: password() });
 // Issue #30: AGT IAM allows 42 characters each; the shared validator counts code points.
+const rememberMe = Type.Optional(Type.Boolean({ description: 'Keep me signed in on this device (MEM-11); treated as `false` while `session.rememberMe` is off. Default `false`.' }));
+export const MemberCredentials = object({ username: Type.String({ maxLength: 254, description: 'The member\'s username or email address.' }), password: password(), rememberMe });
 export const IamCredentials = object({
   travellerName: Type.String({ maxLength: 84, description: 'The AGT Traveller Name, 1–42 characters.' }),
   password: Type.String({ maxLength: 84, description: 'The AGT password, 1–42 characters; sent only to AGT IAM, never stored.' }),
+  rememberMe,
 });
 export const AdminSetupBody = object({
   setupPassword: password('AGT_KNOWLEDGE_BASE_SETUP_PASSWORD.'),

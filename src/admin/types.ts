@@ -69,6 +69,8 @@ export interface DashboardSettings {
   'logs.serverMaxEntries': number;
   'logs.auditRetentionDays': number;
   'logs.auditMaxEntries': number;
+  'session.rememberMe': boolean;
+  'session.rememberMeDays': number;
   'iam.enabled': boolean;
 }
 

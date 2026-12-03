@@ -93,6 +93,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   session ends, as before). The admin panel's **Members** tab offers **Sign out** on each member, behind a
   confirmation, which ends their sessions without deactivating them (`POST /api/admin/members/{id}/logout`), for AGT
   members too.
+- **Remember me** ([#79](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/79), spec MEM-11), off by
+  default: with the new settings `session.rememberMe` and `session.rememberMeDays` (30 days, 1–90; in the
+  **Settings** tab or `config.yaml`) on, the sign-in page offers **Keep me signed in on this device** for local and AGT
+  accounts. A remembered local member stays signed in until `rememberMeDays` after their last visit; a remembered AGT
+  member until `rememberMeDays` after signing in, since AGT IAM refreshes their role and level only at a sign-in.
+  Ticking it never shortens a session. Turning it off ends remembered AGT sessions and shortens local ones to
+  `session.ttlHours`; lowering the days shortens every remembered session. `POST /api/member/login` and
+  `POST /api/member/iam/login` take an optional `rememberMe`, and `GET /api/settings/public` answers
+  `rememberMe: { enabled, days }`. Migration `0023` adds `member_sessions.remembered`.
 - **Pinned toolbars while writing** ([#80](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/80)): in the
   article editor, the Save/Cancel bar stays below the site header and the visual editor's formatting toolbar below
   that bar while a long article scrolls, at every width. Where the header and the bar would take more than about a

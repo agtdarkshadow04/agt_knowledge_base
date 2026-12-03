@@ -12,7 +12,7 @@ import type { AppContext } from './context.js';
 import type { ApiRequest, ApiResponse } from './routes.js';
 import { SettingsService, type SettingsWrite } from './settings-service.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { adminSessionCookie, clearedCookie, hashSessionToken, memberSessionCookie, type AdminAuthService, type MemberAuthService } from './session.js';
+import { adminSessionCookie, clearedCookie, hashSessionToken, memberSessionCookie, sessionCookie, type AdminAuthService, type MemberAuthService } from './session.js';
 import {
   parseAdminPasswordWrite,
   parseAdminUserCreate,
@@ -32,7 +32,7 @@ export const csrfHeader = 'x-agt-request';
 
 export interface AuthenticationHookOptions {
   adminAuth: Pick<AdminAuthService, 'session'>;
-  memberAuth: Pick<MemberAuthService, 'session'>;
+  memberAuth: Pick<MemberAuthService, 'session'> & Partial<Pick<MemberAuthService, 'authenticate'>>;
   /** Whether cookies get the Secure attribute for this request (`session.secureCookie`). */
   secureCookie(request: FastifyRequest): boolean;
 }
@@ -49,6 +49,17 @@ export interface AuthenticationHookOptions {
  * Rate limits (SEC-7) run right after it, as route hooks of `@fastify/rate-limit`.
  */
 export function authenticationHook(options: AuthenticationHookOptions) {
+  /** The member of a session; a remembered session that renews sends its cookie again with the new Max-Age (MEM-11). */
+  async function member(token: string | undefined, request: FastifyRequest, reply: FastifyReply) {
+    if (!options.memberAuth.authenticate) return options.memberAuth.session(token);
+    const result = await options.memberAuth.authenticate(token);
+    // Signing out clears the cookie anyway.
+    if (result?.renewedUntil && token && request.routeOptions.config.apiRoute?.handlerKey !== 'POST /api/member/logout') {
+      reply.header('set-cookie', sessionCookie(memberSessionCookie, token, result.renewedUntil, options.secureCookie(request)));
+    }
+    return result?.member ?? null;
+  }
+
   return async function authenticate(request: FastifyRequest, reply: FastifyReply) {
     const route = request.routeOptions.config.apiRoute;
     if (!route) return;
@@ -67,7 +78,7 @@ export function authenticationHook(options: AuthenticationHookOptions) {
       const token = request.cookies[memberSessionCookie];
       if (!token) return;
       request.sessionToken = token;
-      request.member = await options.memberAuth.session(token);
+      request.member = await member(token, request, reply);
       if (!request.member) reply.header('set-cookie', clearedCookie(memberSessionCookie, options.secureCookie(request)));
       return;
     }
@@ -75,7 +86,7 @@ export function authenticationHook(options: AuthenticationHookOptions) {
     const token = request.cookies[cookie];
     request.sessionToken = token;
     if (route.auth === 'admin') request.admin = await options.adminAuth.session(token);
-    else request.member = await options.memberAuth.session(token);
+    else request.member = await member(token, request, reply);
     if (route.auth === 'admin' ? request.admin : request.member) return;
     // An unknown or expired session cookie is cleared so the browser stops sending it.
     if (token) reply.header('set-cookie', clearedCookie(cookie, options.secureCookie(request)));

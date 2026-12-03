@@ -10,9 +10,10 @@ import type { SessionUser } from '../lib/api';
 interface AuthContextValue {
   user: SessionUser | null;
   loading: boolean;
-  signIn(username: string, password: string): Promise<void>;
+  /** Signs in with a local account; `rememberMe` asks for a remembered session (spec MEM-11). */
+  signIn(username: string, password: string, rememberMe?: boolean): Promise<void>;
   /** Signs in with an AGT account through AGT IAM. */
-  signInWithAgt(travellerName: string, password: string): Promise<void>;
+  signInWithAgt(travellerName: string, password: string, rememberMe?: boolean): Promise<void>;
   /** Signs out; with `allDevices`, on every device (#79). */
   signOut(options?: { allDevices?: boolean }): Promise<void>;
   /** A local member changes their own password; the renewed session replaces this one (spec MEM-6). */
@@ -40,12 +41,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refresh();
   }, [refresh]);
 
-  const signIn = useCallback(async (username: string, password: string) => {
-    setUser(await createLocalSession(username, password));
+  const signIn = useCallback(async (username: string, password: string, rememberMe = false) => {
+    setUser(await createLocalSession(username, password, rememberMe));
   }, []);
 
-  const signInWithAgt = useCallback(async (travellerName: string, password: string) => {
-    setUser(await createAgtSession(travellerName, password));
+  const signInWithAgt = useCallback(async (travellerName: string, password: string, rememberMe = false) => {
+    setUser(await createAgtSession(travellerName, password, rememberMe));
   }, []);
 
   const signOut = useCallback(async (options: { allDevices?: boolean } = {}) => {

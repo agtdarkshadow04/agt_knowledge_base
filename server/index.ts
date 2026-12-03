@@ -110,6 +110,8 @@ async function main() {
   await checkSetupPassword(context, logger);
 
   const settings = new SettingsService(context);
+  // MEM-11: Remember me turned off or shortened in config.yaml applies to the sessions already there.
+  await settings.applySessionLimits();
   // AGT IAM sign-in is switched on but cannot work: say what is missing.
   const iam = iamStatus(context, await settings.values());
   if (iam.enabled && !iam.available) {

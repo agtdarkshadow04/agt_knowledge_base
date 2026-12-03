@@ -98,6 +98,16 @@ export const EDITABLE_SETTINGS = {
     1_000_000,
     'Most entries the audit log keeps; the oldest failures go first, then the oldest successes.',
   ),
+  'session.rememberMe': editable(
+    Type.Boolean(),
+    false,
+    'Whether members may choose Keep me signed in on this device at sign-in (Remember me, MEM-11).',
+  ),
+  'session.rememberMeDays': editable(
+    integer(1, 90),
+    30,
+    'Days a remembered sign-in lasts (1-90): from the last use for local members, from the sign-in for AGT members.',
+  ),
   'iam.enabled': editable(
     Type.Boolean(),
     false,
@@ -160,6 +170,8 @@ export const ConfigSchema = Type.Object({
   session: group({
     ttlHours: Type.Number({ minimum: 1, maximum: 168, default: 12 }),
     secureCookie: optional(Type.Union([Type.Literal('auto'), Type.Boolean()])),
+    rememberMe: fileSetting('session.rememberMe'),
+    rememberMeDays: fileSetting('session.rememberMeDays'),
   }),
   rateLimits: group({
     login: rateLimit(10, 15),

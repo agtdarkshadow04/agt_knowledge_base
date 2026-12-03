@@ -61,12 +61,25 @@ export function hashSessionToken(token: string) {
 }
 
 /** A new session: 32 random bytes, base64url, stored only as its SHA-256 (AUTH-8). */
-async function createSession(sql: repo.Sql, ttlHours: number, memberId?: string, maxSeconds?: number) {
+async function createSession(sql: repo.Sql, ttlHours: number, memberId?: string, maxSeconds?: number, rememberDays?: number) {
   const token = randomBytes(32).toString('base64url');
   const ttlMilliseconds = Math.min(ttlHours * 60 * 60 * 1000, maxSeconds === undefined ? Infinity : maxSeconds * 1000);
-  const expiresAt = new Date(Date.now() + ttlMilliseconds);
-  await repo.insertSession(sql, hashSessionToken(token), expiresAt, memberId);
+  // MEM-11: a remembered session ends at the later of rememberMeDays and the ordinary expiry, so ticking the box never shortens it.
+  const lifetime = rememberDays === undefined ? ttlMilliseconds : Math.max(ttlMilliseconds, rememberDays * dayMilliseconds);
+  const expiresAt = new Date(Date.now() + lifetime);
+  await repo.insertSession(sql, hashSessionToken(token), expiresAt, memberId, rememberDays !== undefined);
   return { token, expiresAt };
+}
+
+const dayMilliseconds = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether a remembered session renews now (MEM-11): once less than `rememberMeDays` − r remains, where r is the
+ * smaller of one day and half of `rememberMeDays`, so it renews at most about once a day.
+ */
+export function rememberedSessionRenews(expiresAt: Date, rememberMeDays: number, now = Date.now()) {
+  const days = rememberMeDays * dayMilliseconds;
+  return expiresAt.getTime() - now < days - Math.min(dayMilliseconds, days / 2);
 }
 
 function passwordReused() {
@@ -236,7 +249,14 @@ export class MemberAuthService {
   }
 
   /** Signs a member in by username or email; inactive members cannot (`401 invalid_credentials`). */
-  async login(identifier: string, password: string): Promise<SessionResult<MemberUser>> {
+  /** `rememberMeDays` when the member asked to be remembered and Remember me is on (MEM-11); otherwise undefined. */
+  private async rememberDays(rememberMe: boolean) {
+    if (!rememberMe) return undefined;
+    const values = await this.settings.values();
+    return values['session.rememberMe'] ? values['session.rememberMeDays'] : undefined;
+  }
+
+  async login(identifier: string, password: string, rememberMe = false): Promise<SessionResult<MemberUser>> {
     const normalized = identifier.trim().toLowerCase();
     const pool = await this.context.db.pool();
     const user = normalized && normalized.length <= 254 ? await repo.activeMemberByLogin(pool, normalized) : undefined;
@@ -252,7 +272,7 @@ export class MemberAuthService {
     if (result.rehash) {
       await repo.updateMemberPassword(pool, user.id, await this.passwords.hashPassword(password));
     }
-    const session = await createSession(pool, this.context.config.session.ttlHours, user.id);
+    const session = await createSession(pool, this.context.config.session.ttlHours, user.id, undefined, await this.rememberDays(rememberMe));
     return { ...session, identity: toMember(user) };
   }
 
@@ -260,8 +280,12 @@ export class MemberAuthService {
    * A local member changes their own password (spec MEM-6): every session of theirs ends (AUTH-4) and a new one
    * starts for this browser. An AGT member's password belongs to AGT IAM (`409 managed_by_iam`).
    */
-  async changePassword(memberId: string, currentPassword: string, password: string): Promise<SessionResult<MemberUser>> {
-    return withTransaction(await this.context.db.pool(), async (client) => {
+  async changePassword(memberId: string, currentPassword: string, password: string, currentToken?: string): Promise<SessionResult<MemberUser>> {
+    // MEM-11: the browser's new session stays remembered if the current one was.
+    const pool = await this.context.db.pool();
+    const remembered = plausibleToken(currentToken) && await repo.sessionRemembered(pool, hashSessionToken(currentToken));
+    const rememberDays = await this.rememberDays(remembered);
+    return withTransaction(pool, async (client) => {
       const member = await repo.activeMemberForUpdate(client, memberId);
       if (!member) throw new HttpError(401, 'unauthorized', 'Sign-in is required.');
       if (member.auth_source !== 'local' || !member.password_hash) {
@@ -274,7 +298,7 @@ export class MemberAuthService {
       }
       await repo.updateMemberPassword(client, member.id, await this.passwords.hashPassword(password));
       await repo.deleteMemberSessions(client, member.id);
-      const session = await createSession(client, this.context.config.session.ttlHours, member.id);
+      const session = await createSession(client, this.context.config.session.ttlHours, member.id, undefined, rememberDays);
       return { ...session, identity: toMember(member) };
     });
   }
@@ -297,8 +321,9 @@ export class MemberAuthService {
    * its other sessions, AUTH-4), then starts a session that ends no later than
    * IAM's own token. A member the Admin deactivated cannot sign in.
    */
-  async completeIamLogin(traveller: IamTraveller): Promise<SessionResult<MemberUser>> {
+  async completeIamLogin(traveller: IamTraveller, rememberMe = false): Promise<SessionResult<MemberUser>> {
     if (!(await this.iamAvailability()).available) throw new HttpError(403, 'iam_disabled', 'AGT sign-in is turned off.');
+    const rememberDays = await this.rememberDays(rememberMe);
     return withTransaction(await this.context.db.pool(), async (client) => {
       const input = {
         travellerId: traveller.travellerId,
@@ -317,18 +342,34 @@ export class MemberAuthService {
       } else {
         member = await repo.insertIamMember(client, randomUUID(), input);
       }
-      const session = await createSession(client, this.context.config.session.ttlHours, member.id, traveller.expiresInSeconds);
+      // MEM-11: a remembered AGT session lasts rememberMeDays from now and is never renewed.
+      const session = await createSession(client, this.context.config.session.ttlHours, member.id, traveller.expiresInSeconds, rememberDays);
       return { ...session, identity: toMember(member) };
     });
   }
 
   /** The active member for a session token, or null; an AGT member's session counts only while AGT sign-in is available. */
   async session(token: string | undefined): Promise<MemberUser | null> {
+    return (await this.authenticate(token))?.member ?? null;
+  }
+
+  /**
+   * `session()` for the authentication hook: also renews a local member's remembered session once it is due
+   * (MEM-11), returning its new expiry so the cookie is sent again. An AGT member's session is never renewed.
+   */
+  async authenticate(token: string | undefined): Promise<{ member: MemberUser; renewedUntil?: Date } | null> {
     if (!plausibleToken(token)) return null;
-    const member = await repo.memberForSession(await this.context.db.pool(), hashSessionToken(token));
-    if (!member) return null;
-    if (member.auth_source === 'agt_iam' && !(await this.iamAvailability()).available) return null;
-    return toMember(member);
+    const pool = await this.context.db.pool();
+    const tokenHash = hashSessionToken(token);
+    const row = await repo.memberForSession(pool, tokenHash);
+    if (!row) return null;
+    if (row.auth_source === 'agt_iam' && !(await this.iamAvailability()).available) return null;
+    const member = toMember(row);
+    if (!row.remembered || row.auth_source !== 'local') return { member };
+    const days = await this.rememberDays(true);
+    if (days === undefined || !rememberedSessionRenews(row.expires_at, days)) return { member };
+    const renewedUntil = await repo.renewMemberSession(pool, tokenHash, new Date(Date.now() + days * dayMilliseconds));
+    return renewedUntil ? { member, renewedUntil } : { member };
   }
 
   /** Sign out on all devices (#79): every session of the member ends, this one included. Only session rows change. */

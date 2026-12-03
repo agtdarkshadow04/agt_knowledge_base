@@ -290,7 +290,7 @@ describe('member sessions (AUTH-1 deviation)', () => {
     assert.deepEqual(JSON.parse(reply.body), moderator);
     assert.match(reply.headers['set-cookie']?.[0] ?? '', /^agt_knowledge_base_member_session=secret-token; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Strict$/);
     assert.ok(!reply.body.includes('secret-token'));
-    assertCalledWith(mocks.memberLogin, 'mod', 'Permanent123!');
+    assertCalledWith(mocks.memberLogin, 'mod', 'Permanent123!', false);
   });
 
   it('returns the member from the session route and signs out', async () => {
