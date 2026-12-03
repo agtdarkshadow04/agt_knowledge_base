@@ -105,6 +105,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `session.ttlHours`; lowering the days shortens every remembered session. `POST /api/member/login` and
   `POST /api/member/iam/login` take an optional `rememberMe`, and `GET /api/settings/public` answers
   `rememberMe: { enabled, days }`. Migration `0023` adds `member_sessions.remembered`.
+- **Create a missing tag while writing** ([#87](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/87)):
+  in the article editor's tag field, a Moderator whose typed name matches no tag (in any case) gets
+  **Create tag "…"** at the end of the list. It creates the tag through `POST /api/tags` with the colour the Tags
+  page would suggest and selects it. Editors never see it, and the server still refuses them.
 - **The complete revision history** ([#86](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/86)):
   every save keeps its revision; before, all but the five newest were deleted. The **History** page lists them
   newest first, 20 at a time with **Load more**, and compares or restores any two. The new

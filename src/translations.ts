@@ -445,6 +445,9 @@ const en = {
     count: 'Tags selected: {{count}} of {{max}}.',
     refresh: 'Refresh tags',
     refreshing: 'Refreshing…',
+    create: 'Create tag “{{name}}”',
+    creating: 'Creating tag…',
+    created: 'Tag “{{name}}” created.',
   },
   tags: {
     eyebrow: 'Moderator tools',
@@ -930,6 +933,9 @@ const fr: Translations = {
     count: 'Étiquettes sélectionnées : {{count}} sur {{max}}.',
     refresh: 'Actualiser les étiquettes',
     refreshing: 'Actualisation…',
+    create: 'Créer l’étiquette « {{name}} »',
+    creating: 'Création de l’étiquette…',
+    created: 'Étiquette « {{name}} » créée.',
   },
   tags: {
     eyebrow: 'Outils de modération',
@@ -1413,6 +1419,9 @@ const de: Translations = {
     count: 'Ausgewählte Tags: {{count}} von {{max}}.',
     refresh: 'Tags aktualisieren',
     refreshing: 'Wird aktualisiert…',
+    create: 'Schlagwort „{{name}}“ erstellen',
+    creating: 'Schlagwort wird erstellt…',
+    created: 'Schlagwort „{{name}}“ erstellt.',
   },
   tags: {
     eyebrow: 'Moderationswerkzeuge',
@@ -1896,6 +1905,9 @@ const es: Translations = {
     count: 'Etiquetas seleccionadas: {{count}} de {{max}}.',
     refresh: 'Actualizar etiquetas',
     refreshing: 'Actualizando…',
+    create: 'Crear la etiqueta «{{name}}»',
+    creating: 'Creando la etiqueta…',
+    created: 'Etiqueta «{{name}}» creada.',
   },
   tags: {
     eyebrow: 'Herramientas de moderación',
@@ -2379,6 +2391,9 @@ const pt: Translations = {
     count: 'Tags selecionadas: {{count}} de {{max}}.',
     refresh: 'Atualizar tags',
     refreshing: 'Atualizando…',
+    create: 'Criar a etiqueta “{{name}}”',
+    creating: 'Criando a etiqueta…',
+    created: 'Etiqueta “{{name}}” criada.',
   },
   tags: {
     eyebrow: 'Ferramentas de moderação',
@@ -2862,6 +2877,9 @@ const it: Translations = {
     count: 'Tag selezionati: {{count}} su {{max}}.',
     refresh: 'Aggiorna i tag',
     refreshing: 'Aggiornamento…',
+    create: 'Crea il tag «{{name}}»',
+    creating: 'Creazione del tag…',
+    created: 'Tag «{{name}}» creato.',
   },
   tags: {
     eyebrow: 'Strumenti di moderazione',
@@ -3345,6 +3363,9 @@ const th: Translations = {
     count: 'แท็กที่เลือก: {{count}} จาก {{max}}',
     refresh: 'รีเฟรชแท็ก',
     refreshing: 'กำลังรีเฟรช…',
+    create: 'สร้างแท็ก “{{name}}”',
+    creating: 'กำลังสร้างแท็ก…',
+    created: 'สร้างแท็ก “{{name}}” แล้ว',
   },
   tags: {
     eyebrow: 'เครื่องมือผู้ดูแลเนื้อหา',
@@ -3828,6 +3849,9 @@ const zh: Translations = {
     count: '已选择的标签：{{count}} / {{max}}。',
     refresh: '刷新标签',
     refreshing: '正在刷新…',
+    create: '创建标签“{{name}}”',
+    creating: '正在创建标签…',
+    created: '已创建标签“{{name}}”。',
   },
   tags: {
     eyebrow: '版主工具',
@@ -4311,6 +4335,9 @@ const hi: Translations = {
     count: 'चुने गए टैग: {{max}} में से {{count}}।',
     refresh: 'टैग रीफ़्रेश करें',
     refreshing: 'रीफ़्रेश हो रहा है…',
+    create: 'टैग “{{name}}” बनाएँ',
+    creating: 'टैग बनाया जा रहा है…',
+    created: 'टैग “{{name}}” बनाया गया।',
   },
   tags: {
     eyebrow: 'मॉडरेटर टूल',
@@ -4794,6 +4821,9 @@ const ja: Translations = {
     count: '選択したタグ：{{count}} / {{max}}。',
     refresh: 'タグを更新',
     refreshing: '更新中…',
+    create: 'タグ「{{name}}」を作成',
+    creating: 'タグを作成しています…',
+    created: 'タグ「{{name}}」を作成しました。',
   },
   tags: {
     eyebrow: 'モデレーター用ツール',
