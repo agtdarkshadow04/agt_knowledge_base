@@ -82,6 +82,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refused before it is uploaded (FE-6). An image in the article can have its alt text changed or be removed. Pasted
   or dropped files are not uploaded, since they would have no alt text, and images are not resized, which would store
   HTML.
+- **Links to AGT IAM** (IAM-10, [#77](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/77)): while AGT
+  sign-in is available, the sign-in page says **Forgot your AGT password? Reset it at AGT IAM** under the AGT form,
+  and an AGT member's **Account** dialog links to **Change your password at AGT IAM**. Both open `iam.baseUrl` in a
+  new tab. `GET /api/settings/public` has `iam.url` (`iam.baseUrl`) while `iam.signIn` is true.
 - **Show password** ([#76](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/76)): every password field,
   on the sign-in pages, in the Account dialog and in the admin panel, has an eye button beside it that shows the typed
   password and hides it again. Screen readers hear it as a *Show password* toggle (`aria-pressed`), and submitting the

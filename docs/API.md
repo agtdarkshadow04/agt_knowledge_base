@@ -67,7 +67,7 @@ The 1.x bearer-token routes `POST /api/auth/login` and `GET /api/auth/session` w
 
 ## AGT sign-in
 
-While the Admin has switched on `iam.enabled` and the server is configured for AGT IAM (`iam.baseUrl` and `iam.appId` in `config.yaml`, `AGT_KNOWLEDGE_BASE_IAM_API_KEY` in `.env`), members can also sign in with their AGT account. `GET /api/settings/public` then answers `iam.signIn: true`.
+While the Admin has switched on `iam.enabled` and the server is configured for AGT IAM (`iam.baseUrl` and `iam.appId` in `config.yaml`, `AGT_KNOWLEDGE_BASE_IAM_API_KEY` in `.env`), members can also sign in with their AGT account. `GET /api/settings/public` then answers `iam.signIn: true` and `iam.url`, AGT IAM's address (`iam.baseUrl`), which the sign-in page and an AGT member's Account dialog link to for the AGT password (IAM-10). `iam.url` is absent while AGT sign-in is unavailable.
 
 ```bash
 curl -sS -c member.cookies -X POST "$SITE/api/member/iam/login" \
@@ -321,7 +321,7 @@ Client addresses come from `X-Forwarded-For` only when `server.trustProxy` allow
 
 The dashboard settings (CFG-6) are `site.title`, `site.subtitle`, `site.supportUrl`, `articles.defaultVisibility`, `access.allowPublicBrowsing`, `backup.maxZipBytes`, `backup.maxUncompressedBytes`, `backup.maxEntries`, the `logs.*` retention settings and `iam.enabled` (AGT sign-in, off by default); `config.example.yaml` lists their defaults and allowed values. Each resolves to the value in `config.yaml` if the file sets it, otherwise the dashboard value, otherwise the default (CFG-7).
 
-- `GET /api/settings/public` returns what the public UI needs, grouped as in `config.yaml`: `{ "site": { "title", "subtitle", "supportUrl" }, "articles": { "defaultVisibility" }, "access": { "allowPublicBrowsing" }, "iam": { "signIn" } }`, where `iam.signIn` is true while AGT sign-in is on and configured.
+- `GET /api/settings/public` returns what the public UI needs, grouped as in `config.yaml`: `{ "site": { "title", "subtitle", "supportUrl" }, "articles": { "defaultVisibility" }, "access": { "allowPublicBrowsing" }, "iam": { "signIn", "url"? } }`, where `iam.signIn` is true while AGT sign-in is on and configured, and only then `iam.url` is `iam.baseUrl`.
 - `GET /api/admin/settings` returns `states`: one `{ key, value, source, locked, default, description }` per setting, where `source` is `config`, `dashboard` or `default` and `locked` means `config.yaml` sets the key, and `iam`: `{ enabled, available, missing }`, the AGT sign-in status, where `missing` lists what the server still needs (`baseUrl`, `appId`, `apiKey`).
 - `PUT /api/admin/settings` takes `{ "values": { "<key>": <value> | null } }`. `null` resets a key to its default. The whole request is refused, and nothing changes, if any key is not a dashboard setting (`400 unknown_setting`), is set in `config.yaml` (`409 defined_in_config`, message "`<key>` is defined in the configuration file and cannot be changed from the dashboard.") or has a value its schema does not allow (`400 invalid_setting`). It answers like `GET`.
 

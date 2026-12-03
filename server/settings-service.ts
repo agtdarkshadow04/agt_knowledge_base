@@ -18,8 +18,11 @@ export interface PublicSettings {
   site: { title: string; subtitle: string; supportUrl: string };
   articles: { defaultVisibility: ArticleVisibility };
   access: { allowPublicBrowsing: boolean };
-  /** `signIn`: members can sign in with their AGT account (on and configured). */
-  iam: { signIn: boolean };
+  /**
+   * `signIn`: members can sign in with their AGT account (on and configured);
+   * `url`: `iam.baseUrl` while `signIn` is true, for the links to AGT IAM (IAM-1, IAM-10).
+   */
+  iam: { signIn: boolean; url?: string };
   /** `maxImageBytes`: the largest image a member may upload into an article (#74). */
   uploads: { maxImageBytes: number };
 }
@@ -63,11 +66,12 @@ export class SettingsService {
 
   async getPublic(): Promise<PublicSettings> {
     const values = await this.values();
+    const signIn = iamStatus(this.context, values).available;
     return {
       site: { title: values['site.title'], subtitle: values['site.subtitle'], supportUrl: values['site.supportUrl'] },
       articles: { defaultVisibility: values['articles.defaultVisibility'] },
       access: { allowPublicBrowsing: values['access.allowPublicBrowsing'] },
-      iam: { signIn: iamStatus(this.context, values).available },
+      iam: signIn ? { signIn, url: this.context.config.iam.baseUrl! } : { signIn },
       uploads: { maxImageBytes: values['uploads.maxImageBytes'] },
     };
   }

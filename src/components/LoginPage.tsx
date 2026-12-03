@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { parseCredentials, parseIamCredentials, validate } from '../lib/validation';
 import { useAppSettings } from './AppSettingsContext';
 import { useAuth } from './AuthContext';
@@ -101,8 +101,24 @@ export function LoginPage() {
           <p>{method === 'agt' ? t.login.agtText : t.login.text}</p>
           {errors.form && <p className="error-note" role="alert">{errors.form}</p>}
           {form}
+          {/* IAM-10: travellers manage their AGT password at AGT IAM, which has no separate reset page. */}
+          {method === 'agt' && settings.iam.url && (
+            <p className="field-help">
+              {t.login.agtForgot} <IamLink url={settings.iam.url}>{t.login.agtReset}</IamLink>
+            </p>
+          )}
         </div>
       </section>
     </div>
+  );
+}
+
+/** A link to AGT IAM (IAM-10), in a new tab; the server never requests it (SEC-14). */
+export function IamLink({ url, children }: { url: string; children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer">
+      {children}<span className="sr-only"> {t.common.opensInNewTab}</span>
+    </a>
   );
 }
