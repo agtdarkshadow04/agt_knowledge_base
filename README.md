@@ -272,7 +272,7 @@ Compose mounts `config.yaml` read-only at `/app/config.yaml`, and the local inst
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `server.host`, `server.port` | `127.0.0.1` (`0.0.0.0` in the Docker image), `8081` | API listener |
+| `server.host`, `server.port` | `127.0.0.1` (`0.0.0.0` in the Docker image), `8081` | API listener. Leave `server.host` unset with Docker Compose |
 | `server.trustProxy` | `false` | The TLS proxy to trust for `X-Forwarded-For` and `X-Forwarded-Proto`: `true`, or the address it connects from as an IP or CIDR (string or list); see [TLS and reverse proxies](#tls-and-reverse-proxies) |
 | `server.logLevel` | `info` | What the server writes to standard output: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. The server log always receives `info` and above |
 | `storage.dataDir`, `storage.backupsDir` | `data`, `backups` | Persistent files (DATA-10), relative to the working directory: `/app/data` in Docker (the `knowledge-base-data` volume); set `/var/lib/agt-knowledge-base` for a local installation. Pre-restore backups and upload scratch files go to `dataDir/backupsDir`, the failed-restore marker to `dataDir` |
@@ -597,6 +597,8 @@ Look at the **Server log** tab first: startup problems, warnings and every unexp
   - *The preview database is the app's database*: set `database.previewName` to another database.
   - *A failed restore*: see [Recovering from a failed restore](#recovering-from-a-failed-restore).
   - Cannot connect to the database: check `database.*` and `AGT_KNOWLEDGE_BASE_DB_PASSWORD`, and with Compose that `db` is healthy (`docker compose ps`).
+  - *Cannot listen on …*: the address or port in `server.host` and `server.port` cannot be used. *Not an address of this machine or container* means `server.host` names an address the machine (or, with Docker, the container) does not have, such as the host's LAN address: with Docker Compose, remove `server.host` from `config.yaml`. *Already in use* means another process holds the port.
+- **The container is healthy, but the site resets connections or the proxy answers `502 Bad Gateway`.** `server.host` in `config.yaml` is set to `127.0.0.1` (or `localhost`), which overrides the image's `0.0.0.0`: the app then listens only inside its own container, where the healthcheck still reaches it but the published port does not. The server log has a warning (source `config`) that says so. Remove `server.host` from `config.yaml` and run `docker compose up -d`; Compose already publishes the port on the host's `127.0.0.1` only.
 - **The setup password is missing.** `/admin` refuses setup while `AGT_KNOWLEDGE_BASE_SETUP_PASSWORD` is unset: set it in `.env` and restart (see [First run](#first-run)). Once the Admin exists, the variable is ignored; remove it.
 - **A member is locked out.** The Admin resets their password or reactivates them under **Members**.
 - **The Admin is locked out.** Delete the Admin account and its sessions, then run setup again:

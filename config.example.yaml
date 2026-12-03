@@ -19,7 +19,8 @@
 # Config-file-only keys
 server:
   # Listen address. Default: AGT_KNOWLEDGE_BASE_SERVER_HOST if set (0.0.0.0 in
-  # the Docker image), else 127.0.0.1.
+  # the Docker image), else 127.0.0.1. Leave unset with Docker Compose: inside
+  # the container, 127.0.0.1 makes the published port unreachable.
   # host: 127.0.0.1
   # port: 8081
   # The TLS reverse proxy whose X-Forwarded-For and X-Forwarded-Proto to trust

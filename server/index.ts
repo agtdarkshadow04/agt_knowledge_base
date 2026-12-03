@@ -9,7 +9,7 @@ import { MaintenanceError } from './http.js';
 import { PostgresOperations, type OperationLog } from './operation.js';
 import { AdminAuthService, setupPasswordVariable } from './session.js';
 import { SettingsService } from './settings-service.js';
-import { envPrefix, loadStartup, type Startup } from './startup.js';
+import { envPrefix, listenFailureMessage, loadStartup, type Startup } from './startup.js';
 
 /**
  * The server entry point and the only file that reads `process.env` or calls
@@ -145,7 +145,16 @@ async function main() {
   process.on('SIGINT', () => void shutdown('SIGINT'));
 
   const { host, port } = config.server;
-  const address = await app.listen({ host, port });
+  let address: string;
+  try {
+    address = await app.listen({ host, port });
+  } catch (error) {
+    // SRV-8, #73: one fatal line, also kept in the server log, instead of an uncaught exception.
+    logger.fatal({ source: 'startup' }, listenFailureMessage(error, host, port));
+    retention.stop();
+    await logs.flush();
+    process.exit(1);
+  }
   // LOG-8: the startup entry, with the versions, the address and the configuration file.
   logger.info({
     source: 'startup',
