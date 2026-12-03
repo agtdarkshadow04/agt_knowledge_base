@@ -45,7 +45,7 @@ function FieldTable({ fields, caption, showLocation = false }: {
 }) {
   const { a } = useAdminI18n();
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" role="region" aria-label={caption} tabIndex={0}>
       <table className="api-table">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -125,7 +125,7 @@ function Operation({ operation }: { operation: ApiOperation }) {
 
       <section className="api-subsection">
         <h4>{a.api.responses}</h4>
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label={formatTranslation(a.api.responsesOf, { operation: name })} tabIndex={0}>
           <table className="api-table">
             <caption className="sr-only">{formatTranslation(a.api.responsesOf, { operation: name })}</caption>
             <thead>

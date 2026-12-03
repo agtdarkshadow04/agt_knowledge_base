@@ -312,7 +312,8 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .public-browsing-disabled p { margin: 0; }
 .site-footer { display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding: 2.5rem clamp(1rem, 4vw, 3rem); color: #090909; background: var(--agt-orange); }
 .site-footer nav { display: flex; flex-wrap: wrap; gap: 0.45rem 1.2rem; }
-.site-footer nav a { font-size: 0.65rem; font-weight: 900; letter-spacing: 0.13em; text-decoration: none; text-transform: uppercase; }
+/* WCAG 2.5.8 (A11Y-1): each link is at least 24 px tall, so wrapped rows never crowd each other's targets. */
+.site-footer nav a { display: inline-flex; min-height: 1.5rem; align-items: center; font-size: 0.65rem; font-weight: 900; letter-spacing: 0.13em; text-decoration: none; text-transform: uppercase; }
 .site-footer nav a:hover { opacity: 0.6; }
 .site-footer p { margin: 0; font-family: ui-monospace, monospace; font-size: 0.6rem; font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; }
 .site-footer .footer-api-link { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }

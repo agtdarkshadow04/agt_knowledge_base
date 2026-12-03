@@ -69,7 +69,7 @@ export function DataPanel() {
           <label className="field"><span>{a.data.protection}</span><select value={protection} onChange={(event) => { setProtection(event.target.value as typeof protection); }}><option value="all">{a.data.all}</option><option value="protected">{a.data.protected}</option><option value="unprotected">{a.data.unprotected}</option></select></label>
           <label className="field"><span>{a.data.verification}</span><select value={verification} onChange={(event) => { setVerification(event.target.value as typeof verification); }}><option value="all">{a.data.all}</option><option value="verified">{a.data.verified}</option><option value="unverified">{a.data.unverified}</option></select></label>
         </div>
-        <div className="table-scroll"><table className="admin-table"><thead><tr><th scope="col">{a.data.colTitle}</th><th scope="col">{a.data.colVisibility}</th><th scope="col">{a.data.colVersion}</th><th scope="col">{a.data.colModifiedBy}</th></tr></thead><tbody>
+        <div className="table-scroll" role="region" aria-labelledby="inventory-title" tabIndex={0}><table className="admin-table"><thead><tr><th scope="col">{a.data.colTitle}</th><th scope="col">{a.data.colVisibility}</th><th scope="col">{a.data.colVersion}</th><th scope="col">{a.data.colModifiedBy}</th></tr></thead><tbody>
           {articles.items.map((article) => <tr key={article.id}><td>{article.title}</td><td>{t.visibility[visibilityClassName(article.visibility)]}</td><td>{number(article.version)}</td><td>{article.modifiedByName}</td></tr>)}
         </tbody></table></div>
         <p className="field-help">{a.data.memberNeeded}</p>

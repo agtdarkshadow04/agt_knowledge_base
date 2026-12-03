@@ -238,6 +238,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   heading, a list or a quote becomes what it stands for as it is typed, and pasted plain text is read as Markdown.
   Pasted text the visual editor cannot show (raw HTML, code blocks, link definitions) is still pasted as it is; use
   **Plain Markdown** for those.
+- At a 300 px wide window (UI-12, A11Y-1, A11Y-6): the footer's Contribute and Support links are now at least 24 px
+  tall, so wrapped rows no longer crowd each other (WCAG 2.5.8 target size). The API tab's deprecation notes and
+  media types wrap instead of making the admin panel scroll sideways, and with the 2× text size so do the admin
+  header, its notices, the panel headings, the Data tab's counts, the setting sources and the log filters. The
+  tables that scroll sideways in the Data, log and API tabs can be reached and scrolled with the keyboard.
 
 ### Security
 
