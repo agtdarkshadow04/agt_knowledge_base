@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| **Spec version** | 7.0.0 |
+| **Spec version** | 7.1.0 |
 | **Status** | Normative. 6.0.0 is the first production-ready version; earlier versions were development releases, and apps that follow one should move to 6.0.0 (SPEC-3) |
 | **Audience** | AI coding agents that design, build, review or maintain AGT web applications |
 | **Source** | [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification), released as tags `vX.Y.Z` (SPEC-1) |
 | **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `AGENTS.md` |
 | **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), the first version that follows this spec, member accounts (§9.4) and AGT sign-in (§9.5) included |
-| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.0.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
+| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.1.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
 | **Owner** | Alliance of Galactic Travellers; maintained by [`agtdarkshadow04`](https://github.com/agtdarkshadow04) |
 | **Release date and approval** | The date of this version's section in `CHANGELOG.md`. A version is approved when the owner merges its release PR and creates the annotated tag `vX.Y.Z` (SPEC-1); the tag's GitHub Release is the record |
 | **Security contact** | Report vulnerabilities in the spec or in an AGT app privately through the repository's **Security** tab → **Report a vulnerability** (GitHub private vulnerability reporting), never in a public issue |
@@ -60,13 +60,16 @@ change an existing one.
   with the file from the new tag and updates the version and tag in `AGENTS.md`. It then either implements the new
   rules or lists each unimplemented one as a deviation marked "to fix". An app may lag behind the newest spec, but
   its `AGENTS.md` always states which version it follows.
-- **SPEC-4** **Changing this spec.** Open a PR in the spec repository that changes only the spec, its `README.md`
-  and `CHANGELOG.md`. Bump the spec version (separate from the apps' versions, which follow
-  [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new
-  section, patch for clarifications. Add a `CHANGELOG.md` entry in the same PR, keeping requirement IDs stable:
-  never reuse or renumber an ID, and mark a removed rule as removed instead of deleting its ID silently. New design
-  tokens, locales and registry entries are added here first, then in apps. As with apps (VER-12), agents create
-  release tags only when the maintainer asks.
+- **SPEC-4** **Changing this spec.** Open a PR in the spec repository that changes only the spec, its `README.md` and
+  `CHANGELOG.md`. Bump the spec version (separate from the apps' versions, which follow
+  [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new section,
+  patch for clarifications. A MUST inside an optional feature (one an app MAY offer, such as MEM-11) binds only apps
+  that offer it: adding the feature with its MUSTs is minor, while a new or stricter MUST in a feature that apps
+  already offer is major. Add a `CHANGELOG.md` entry in the same PR, keeping requirement IDs stable: never reuse or
+  renumber an ID, and mark a removed rule as removed instead of deleting its ID silently. New design tokens, locales
+  and registry entries are added here first, then in apps. As with apps (VER-12), agents create release tags only when
+  the maintainer asks.
+
 
 ## 1. Principles
 
@@ -117,6 +120,7 @@ Add a row (next free port) when you create an app.
 | `event-calendar` | AGT Event Calendar | `agtdarkshadow04/agt_event_calendar` | 8080 | SQLite |
 | `knowledge-base` | AGT Knowledge Base | `agtdarkshadow04/agt_knowledge_base` | 8081 | PostgreSQL |
 | `trivia` | AGT Galactic Trivia | `agtdarkshadow04/agt_trivia` | 8082 | SQLite |
+| `htf-operations-log` | HTF Operations Log | `agtdarkshadow04/agt_htf_operations_log` | 8083 | SQLite |
 
 ## 3. Technology stack
 
@@ -598,6 +602,8 @@ agt_<app_snake>/
   # session:
   #   ttlHours: 12
   #   secureCookie: auto         # auto|true|false
+  #   rememberMe: false          # apps with Remember me (MEM-11); also editable in the dashboard
+  #   rememberMeDays: 30         # 1-90; also editable in the dashboard (MEM-11)
   # rateLimits:
   #   login:   { max: 10, windowMinutes: 15 }
   #   setup:   { max: 10, windowMinutes: 15 }
@@ -613,7 +619,7 @@ agt_<app_snake>/
   #   defaultRole: <least powerful role>   # role of a tier roleMap does not list
   #   roleMap: {}                # AGT IAM tier -> role, e.g. { WRITE: Editor, SUBADMIN1: Moderator } (IAM-7)
   #
-  # Keys that can also be set in the dashboard (and iam.enabled above)
+  # Keys that can also be set in the dashboard (and iam.enabled and session.rememberMe* above)
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
@@ -644,6 +650,8 @@ agt_<app_snake>/
   | `site.supportUrl` | `https://www.nms-agt.com/support` | An absolute `http:` or `https:` URL |
   | `<feature>.enabled` | `true` | Boolean (ALT-5) |
   | `iam.enabled` | `false` | Boolean; apps with AGT sign-in (IAM-1) |
+  | `session.rememberMe` | `false` | Boolean; apps with Remember me (MEM-11) |
+  | `session.rememberMeDays` | `30` | Integer 1–90; apps with Remember me (MEM-11) |
   | `<feature>.rateLimit.max` | `5` | Integer 1–10000 (anonymous writes, SEC-7) |
   | `<feature>.rateLimit.windowMinutes` | `60` | Integer 1–1440 |
   | `uploads.maxImageBytes` | `10485760` | Integer 1024–10485760 (10 MB, SEC-9) |
@@ -664,7 +672,8 @@ agt_<app_snake>/
 - **CFG-9** The Settings tab shows locked keys read-only with the label "Set in the configuration file".
 - **CFG-10** Settings the public UI needs are exposed through `GET /api/settings/public`, which returns only
   non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
-  `iam: { signIn }` (IAM-1).
+  `iam: { signIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include
+  `rememberMe: { enabled, days }` (MEM-11).
 
 ## 9. Authentication and first run
 
@@ -790,8 +799,8 @@ never a member, and a member is never the Admin.
   hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
 - **MEM-4** **Sessions.** Member sessions follow AUTH-8, with their own cookie `agt_<app_snake>_member_session`
   (same attributes as the Admin cookie) and their own table (`member_sessions`), holding only the SHA-256 of each
-  token, the member's ID and the expiry (`session.ttlHours`; for AGT members also IAM-7). A deactivated member's
-  sessions are refused.
+  token, the member's ID, the expiry (`session.ttlHours`; for AGT members also IAM-7) and, in apps with Remember
+  me, whether the session is remembered (`remembered`, MEM-11). A deactivated member's sessions are refused.
 - **MEM-5** **Separation.** The one `onRequest` hook of AUTH-9 also authenticates members. Each route in the route
   table declares `auth: 'none' | 'admin' | 'member'`:
   - `auth: 'admin'` routes read only the Admin cookie, and `auth: 'member'` routes only the member cookie. One never
@@ -802,8 +811,8 @@ never a member, and a member is never the Admin.
 
   | Route | Purpose |
   | --- | --- |
-  | `POST /api/member/login` | `{ username, password }`: signs a local member in; `200` the member, sets the cookie |
-  | `POST /api/member/logout` | Ends the session; `204` |
+  | `POST /api/member/login` | `{ username, password }` (plus `rememberMe`, MEM-11): signs a local member in; `200` the member, sets the cookie |
+  | `POST /api/member/logout` | Ends the session; `204`. With `{ allDevices: true }`, ends all of the member's sessions (MEM-11) |
   | `GET /api/member/session` | The signed-in member |
   | `POST /api/member/password` | `{ currentPassword, password }`: a local member changes their own password, which ends their other sessions; `200` the member. Required when the app has local members. An AGT member gets `409 managed_by_iam` |
 
@@ -826,10 +835,12 @@ never a member, and a member is never the Admin.
   `iamPermission` (IAM-7). An app MAY add fields (e.g. a display name). **Ending access (AUTH-4):** setting a
   password, deactivating a member, and changing their role or security level delete all of that member's sessions
   in the same transaction; deleting a member deletes them too. The app decides what happens to content a deleted
-  member created, and its README says so.
+  member created, and its README says so. An app MAY add `POST /api/admin/members/{id}/logout`, which signs a
+  member out without deactivating them (MEM-11).
 - **MEM-8** **Member UI.** The public UI has a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
   member is signed in, an account button in the header (UI-7) that shows the username and role and offers **Sign
-  out** and, for local members, **Change password**. Every member string is translated (I18N-3), and every member
+  out**, **Sign out on all devices** in apps with Remember me (MEM-11), and, for local members, **Change
+  password**. Every member string is translated (I18N-3), and every member
   error code has a string (I18N-6).
 - **MEM-9** **Backups.** The member table is data: it is backed up and restored with the database, password hashes
   included (the README warns about this, BAK-2). Member sessions are handled exactly like `sessions`: never in a
@@ -838,6 +849,86 @@ never a member, and a member is never the Admin.
   `memberSessionCookie: { type: 'apiKey', in: 'cookie', name: 'agt_<app_snake>_member_session' }`, and use it as
   API-11's table shows. The audit log records member requests with `actor_type: member` and the username as
   `actor` (LOG-10), and member 401 and 403 responses like admin ones (LOG-11).
+- **MEM-11** **Remember me** (optional). An app with members MAY let members choose to stay signed in on a device.
+  An app that offers it MUST follow all of this rule.
+  - **Settings:** `session.rememberMe` (default `false`) and `session.rememberMeDays` (default `30`, 1–90) are
+    dashboard settings (CFG-6) that `config.yaml` may also set (CFG-5, CFG-7). `GET /api/settings/public` returns
+    `rememberMe: { enabled, days }` (CFG-10).
+  - **Sign-in:** `POST /api/member/login` (MEM-6) and `POST /api/member/iam/login` (IAM-6) accept an optional
+    `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server treats it as `false`.
+    The Admin's sign-in has no such field: Admin sessions are never remembered (AUTH-8).
+  - **Sign-in page:** while `session.rememberMe` is on, a checkbox **Keep me signed in on this device** sits below
+    the form, for local and AGT accounts alike (IAM-10). It is unchecked whenever the page opens, its choice is not
+    kept between visits, and its help text says not to use it on a shared device.
+  - **Sessions:** a remembered session's row says so (`remembered`, MEM-4), and its cookie's `Max-Age` matches its
+    expiry (AUTH-8). A session without the box ticked behaves as MEM-4 says.
+
+    | | Local members | AGT members |
+    | --- | --- | --- |
+    | Expiry at sign-in | The later of `rememberMeDays` from now and the MEM-4 expiry (`session.ttlHours` from now) | The later of `rememberMeDays` from now and the IAM-7 expiry (the earlier of `session.ttlHours` and `metadata.expiresIn` from now) |
+    | Renewal | On an authenticated member request, once less than `rememberMeDays` − *r* remains, where *r* is the smaller of one day and half of `rememberMeDays`: the expiry moves to the later of `rememberMeDays` from now and its current value, and the cookie is sent again with the new `Max-Age`; the token stays the same. So it renews at most about once a day (twice a day at `rememberMeDays: 1`), and the session ends `rememberMeDays` after its last use | Never. The session ends at its expiry at sign-in |
+    | Why | Their role and level live in the app, and a change ends their sessions at once (MEM-7), so a renewed session never keeps old access | Their role, tier and security level come from AGT IAM and are refreshed only at a sign-in (IAM-7). Renewal would let an active member keep old access indefinitely; a fixed end bounds it |
+
+    So ticking the box never shortens a session, even when `session.ttlHours` is longer than `rememberMeDays`.
+    Renewing writes only the session row, so it is not a data write (BAK-8).
+  - **Turning it down:** these apply whenever the **effective** value (CFG-7) changes, whether the Admin saves a
+    value, resets the key with `null` (CFG-8), or `config.yaml` sets it. A dashboard change applies them in the
+    same write; at startup the server applies them for the effective values, which covers `config.yaml`. They
+    override the never-shorter rule above.
+    - When `session.rememberMe` becomes off:
+      - every remembered **local** session's expiry becomes at most `session.ttlHours` from now, and `remembered`
+        is cleared;
+      - every remembered **AGT** session is deleted. The app does not store `metadata.expiresIn`, so it cannot turn
+        the session back into an ordinary one without letting it outlive what AGT IAM allowed (IAM-7). Those members
+        sign in again.
+    - When `session.rememberMeDays` becomes lower, every remembered session's expiry becomes at most the new number
+      of days from now.
+  - **Ending sessions:** every change that ends access (MEM-7, AUTH-4) and turning `iam.enabled` off (IAM-8) end
+    remembered sessions like any other. A member's own password change (MEM-6) keeps the current session, still
+    remembered if it was.
+  - **Sign out on all devices** (MUST): `POST /api/member/logout` with the body `{ "allDevices": true }` deletes
+    every session of the member, the current one included, clears the cookie and answers `204`. Without the body
+    it ends only the current session, as today. It is a member write (API-11) that writes only session rows, so it
+    is not a data write (BAK-8). The account menu (MEM-8) offers **Sign out on all devices** for local and AGT
+    members alike, behind a confirmation (A11Y-2). It is required because an AGT member has no other way to end
+    their sessions: they cannot change their password in the app, and a change in AGT IAM ends no app session. An
+    app without Remember me MAY offer it too.
+  - **The Admin** (MAY): `POST /api/admin/members/{id}/logout` deletes every session of the member without
+    deactivating them; `204`, or `404 not_found` for an unknown member. It is an admin write (API-11) and not a
+    data write (BAK-8). The Members tab (MEM-7) offers it as **Sign out**, behind a confirmation, for AGT members
+    too (IAM-8).
+  - **AGT members' trade-off:** the app never calls AGT IAM for an existing session, because IAM-9 leaves it no token
+    or password to do so. A traveller whose access is removed or lowered in AGT IAM therefore keeps the access they
+    had until their remembered session ends, at most the longer of `rememberMeDays` and `session.ttlHours` after their
+    last sign-in. IAM-8 still applies: turning `iam.enabled` off deletes their sessions, and while AGT sign-in is
+    unavailable they are refused.
+  - **Logging:** the sign-in's audit `details` MAY add that Remember me was chosen, and a sign-out on all devices
+    says so (LOG-14). Tokens and expiries are never logged.
+  - **README:** the **Members** section (DOC-1) describes Remember me, its two settings, **Sign out on all
+    devices**, and, in apps with AGT sign-in, the trade-off above (IAM-12).
+  - **Translations:** the checkbox, its help text, the sign-out action and its confirmation have strings in every
+    locale (I18N-3).
+  - **Tests:**
+    - **Server:**
+      - with the setting off, `rememberMe: true` gives a normal session;
+      - with it on, a remembered session gets the long expiry and the matching cookie;
+      - a local member's remembered session is renewed by use, and an AGT member's is not: it outlives
+        `expiresIn` and ends `rememberMeDays` after the sign-in;
+      - no renewal and no new `Set-Cookie` while more than `rememberMeDays` − *r* remains, and renewal at
+        `rememberMeDays: 1` too;
+      - a remembered session never ends earlier than an ordinary one, e.g. with `session.ttlHours: 72` and
+        `rememberMeDays: 1`;
+      - turning the setting off (saved `false`, reset with `null`, or in `config.yaml` at startup) caps local
+        sessions and deletes remembered AGT sessions; lowering the days caps every remembered session;
+      - every MEM-7 change that ends access, and turning `iam.enabled` off, end remembered sessions;
+      - `allDevices` ends every session of that member and no one else's, and needs the CSRF header;
+      - the Admin's **Sign out**, if offered, ends a member's sessions without deactivating them, and a member
+        session cannot call it;
+      - a key set in `config.yaml` cannot be changed through the API (CFG-8).
+    - **Browser (TEST-6):**
+      - the checkbox shows only while the setting is on;
+      - **Sign out on all devices** asks first, then signs the member out;
+      - both pass the axe, dialog and layout checks.
 
 ### 9.5 AGT sign-in
 
@@ -864,6 +955,8 @@ recorded here first.
     - from `GET /api/admin/iam` (an admin read, API-11), when adding a field to those responses would change their
       shape, for example because they are a plain array (a breaking change, VER-3).
   - `GET /api/settings/public` returns `iam: { signIn }`, which is true while AGT sign-in is available (CFG-10).
+    An app that links to AGT IAM (IAM-10) adds `url`, which is `iam.baseUrl` while `signIn` is true and absent
+    otherwise. It is the address of a public service, not a secret.
   - The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
     the names above.
 - **IAM-2** **The IAM client.** `server/iam.ts` exports `IamClient`. It is the only code in the app that makes an
@@ -973,6 +1066,7 @@ recorded here first.
   Only IAM decides what counts as an email address: neither the browser nor the server checks before calling IAM.
 - **IAM-6** **The sign-in route.** `POST /api/member/iam/login` with `{ travellerName, password }`: `auth: 'none'`,
   `x-agt-request: 1` (SEC-5), its own counter on `rateLimits.login` (SEC-7), `writesData: true` (BAK-8).
+  - **Body:** `{ travellerName, password }`, plus `rememberMe` in apps with Remember me (MEM-11).
   - **Input:** each value is 1–42 code points. Any character is accepted except control characters (`\p{Cc}`),
     so CR and LF are refused; quotes, commas, `+` and `\` are accepted. The values are sent to IAM unchanged and
     are never trimmed. The browser checks the same rules with the shared validator (FE-6).
@@ -984,7 +1078,8 @@ recorded here first.
     3. Inside the data write: find or create the member (IAM-7). Refuse a deactivated member with
        `401 invalid_credentials` and change nothing.
     4. Create the session and answer `200` with the member (MEM-6).
-  - **Audit:** the audit entry's `details` say "AGT sign-in" and nothing more (LOG-14).
+  - **Audit:** the audit entry's `details` say "AGT sign-in", and MAY add that Remember me was chosen (MEM-11),
+    and nothing more (LOG-14).
 - **IAM-7** **AGT members.** An AGT member has `auth_source = 'agt_iam'`, no username and no password hash, and
   these columns: `iam_traveller_id` (unique, `traveller.agtTravellerId`), `iam_traveller_name`, `iam_permission`
   (the last tier) and `iam_synced_at`.
@@ -1000,13 +1095,15 @@ recorded here first.
   - **Security level:** in apps with security levels, set again at every sign-in from `traveller.securityLevel`
     (MEM-2).
   - A changed role or level deletes the member's other sessions (AUTH-4).
-  - **Session:** it ends at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). There is no
-    automatic re-sign-in: when a session ends, the traveller signs in again.
+  - **Session:** it ends at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). A remembered session
+    instead ends at its MEM-11 expiry, at least `session.rememberMeDays` after the sign-in, and is never renewed
+    (MEM-11). There is no automatic re-sign-in: when a session ends, the traveller signs in again.
   - **What is stored:** only these columns, the role and the security level. Any other traveller field needs a
     stated purpose in the app's README and `AGENTS.md` (LOG-23), and no traveller field is ever logged.
 - **IAM-8** **The Admin and AGT members.**
   - IAM owns an AGT member's name, role, security level and password. The Admin can only activate, deactivate or
-    delete them. A change to anything else, or setting a password, answers `409 managed_by_iam`.
+    delete them, and sign them out where the app offers it (MEM-11). A change to anything else, or setting a
+    password, answers `409 managed_by_iam`.
   - Turning `iam.enabled` off in the dashboard deletes every AGT member's sessions in the same write. While AGT
     sign-in is not available, for whatever reason, AGT members' sessions are refused. Their accounts and content
     stay, and they can sign in again once it is back.
@@ -1019,10 +1116,19 @@ recorded here first.
     **Traveller Name** and **Password**, each with `maxLength` 42. With only one kind of account there is no choice
     to show. While AGT sign-in is unavailable, the page shows only the local form, or, in an app with only AGT
     accounts, a translated notice that sign-in is unavailable.
+  - **Remember me:** in apps with Remember me, its checkbox shows below the AGT form too (MEM-11).
   - **Account:** an AGT member's account menu says that their password is changed with their AGT account, and
     shows no password form.
+  - **Link to AGT IAM** (SHOULD): travellers manage their AGT password on AGT IAM's own site, which has no
+    separate reset page. While AGT sign-in is available, the app SHOULD link to `iam.baseUrl`, which the browser
+    reads from `GET /api/settings/public` (`iam.url`, IAM-1):
+    - on the sign-in page, under the AGT form: **Forgot your AGT password? Reset it at AGT IAM**;
+    - in an AGT member's account menu, next to the note above: **Change your password at AGT IAM**.
+
+    Both open in a new tab with `rel="noopener noreferrer"`, and their texts are translated in every locale
+    (I18N-3). The browser follows the link; the server makes no request to it, so IAM-2 and SEC-14 do not change.
   - **Members tab:** AGT members are marked, with their traveller ID and tier, and offer only activation,
-    deactivation and deletion.
+    deactivation and deletion, and **Sign out** where the app offers it (MEM-11).
   - **Translations:** every error of IAM-5 has a string in every locale (I18N-6); `app_access_denied` says that the
     AGT account is not authorized for this app.
 - **IAM-11** **Tests.** Tests never call a real AGT IAM. They start a **fake AGT IAM**, a small HTTP server on a
@@ -1039,7 +1145,9 @@ recorded here first.
     `AGT_<APP>_IAM_API_KEY`, then turn it on;
   - the role map;
   - what is sent to AGT IAM and when, and what is stored;
-  - what turning it off does.
+  - what turning it off does;
+  - with Remember me (MEM-11), that changes made in AGT IAM reach a remembered session only at the next sign-in,
+    at most the longer of `session.rememberMeDays` and `session.ttlHours` later.
 
   The self-hosting guarantees (DOC-1) say that the server makes no outbound request, **except** to AGT IAM while
   AGT sign-in is on.
@@ -1850,7 +1958,7 @@ All AGT apps MUST look like one family.
   (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Copy brand assets from the spec
   repository's `assets/` (UI-15); never hotlink them.
 - **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, and the base stylesheet (UI-16), come from
-  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.0.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
+  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.1.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
   Copy them unmodified, under the same file names, and check each file against the SHA-256 in `assets/README.md`.
   The fonts' licences make the next two points conditions of redistribution, so they are requirements:
   - **Licence files.** Apps MUST ship, unmodified, `public/fonts/NMSFuturaProBook-OFL.txt` (OFL 1.1 requires the
@@ -2296,6 +2404,7 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
     are enforced on the server (403); member sign-in, the dummy-hash path and the rate limit; every MEM-7 change
     that ends access deletes the member's sessions; a backup has no member sessions and a restore empties them;
   - AGT sign-in (if any): the tests of IAM-11;
+  - Remember me (if any): the tests of MEM-11;
   - config: unknown key and invalid value rejected; precedence; `409 defined_in_config`;
   - OpenAPI completeness (API-13);
   - security headers and CSP present on HTML and API responses;
@@ -2655,7 +2764,7 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] Single admin; first-run setup with `AGT_<APP>_SETUP_PASSWORD`; operator told to remove it (AUTH-6).
 - [ ] Members (if any): their own cookie and session table, never accepted on admin routes; roles enforced on the
       server; local usernames and passwords per MEM-3; Members tab; sessions ended on every loss of access; never
-      in backups (§9.4).
+      in backups; Remember me (if offered) per MEM-11, with **Sign out on all devices** (§9.4).
 - [ ] AGT sign-in (if any): off by default; one `IamClient`; the IAM-3 request and IAM-5 mapping; password, token
       and API key never stored or logged; tested against a fake AGT IAM (§9.5).
 - [ ] Sessions, CSRF header, no CORS, rate limits, CSP and headers (SEC-1..7).
