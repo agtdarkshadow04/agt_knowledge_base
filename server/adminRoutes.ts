@@ -207,8 +207,7 @@ export function createAdminRequestHandler(
           audit: { details: { filename: backup.filename, size: backup.size } },
         };
       }
-      case 'POST /api/admin/restore':
-      case 'POST /api/admin/backup/restore': {
+      case 'POST /api/admin/restore': {
         const action = restoreAction(request);
         const upload = request.upload;
         if (!upload) throw new HttpError(400, 'file_required', 'Upload a backup archive as the backup file.');

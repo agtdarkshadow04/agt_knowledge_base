@@ -25,7 +25,6 @@ const serverRoutes = [
 // Public reads, served by app.ts's own dispatcher before the member routes (REPO-1).
 const publicRoutes = [
   'GET /api/settings/public',
-  'GET /api/settings',
   'GET /api/articles',
   'GET /api/articles/{id}',
   'GET /api/tags',
@@ -94,14 +93,10 @@ describe('route table', () => {
     const publicRoutes = [
       ['POST', '/api/member/login'],
       ['GET', '/api/settings/public'],
-      ['GET', '/api/settings'],
       ['GET', '/api/articles'],
       ['GET', `/api/articles/${articleId}`],
       ['GET', '/api/tags'],
       ['GET', `/api/images/${articleId}`],
-      ['GET', '/api/admin/setup/status'],
-      ['POST', '/api/admin/setup'],
-      ['POST', '/api/admin/auth/login'],
     ];
     for (const [method, path] of publicRoutes) {
       const routed = await route(method, path);
@@ -116,6 +111,7 @@ describe('route table', () => {
       ['PUT', `/api/articles/${articleId}`],
       ['DELETE', `/api/articles/${articleId}`],
       ['GET', `/api/articles/${articleId}/revisions`],
+      ['POST', `/api/articles/${articleId}/protection`],
       ['PATCH', `/api/articles/${articleId}/protection`],
       ['GET', '/api/member/articles'],
       ['GET', `/api/member/articles/${articleId}`],
@@ -131,7 +127,7 @@ describe('route table', () => {
 
   it('puts every admin route behind the Admin session except setup and sign-in', async () => {
     const adminKeys = apiRoutes.filter((candidate) => candidate.admin).map((candidate) => candidate.routeKey);
-    const open = ['GET /api/admin/setup/status', 'POST /api/admin/setup', 'POST /api/admin/auth/login', 'POST /api/admin/login'];
+    const open = ['POST /api/admin/login'];
     assert.ok(adminKeys.length > 10);
     for (const key of adminKeys) {
       const [method, path] = key.split(' ');
@@ -158,40 +154,28 @@ describe('route table', () => {
     assert.equal(rateLimit('POST /api/setup'), 'setup');
     assert.equal(rateLimit('POST /api/admin/password'), 'adminPassword');
     assert.equal(rateLimit('POST /api/admin/restore'), 'adminUploads');
-    assert.equal(rateLimit('POST /api/admin/backup/restore'), 'adminUploads');
     // Members' image uploads count separately from the Admin's (#74).
     assert.equal(rateLimit('POST /api/images'), 'imageUploads');
-    // Each deprecated path shares its replacement's limit.
-    assert.equal(rateLimit('POST /api/admin/auth/login'), 'adminLogin');
-    assert.equal(rateLimit('POST /api/admin/setup'), 'setup');
-    assert.equal(rateLimit('PUT /api/admin/auth/password'), 'adminPassword');
     assert.deepEqual(apiRoutes.filter((entry) => entry.rateLimit).map((entry) => entry.routeKey).sort(), [
-      'POST /api/admin/auth/login',
-      'POST /api/admin/backup/restore',
       'POST /api/admin/login',
       'POST /api/admin/password',
       'POST /api/admin/restore',
-      'POST /api/admin/setup',
       'POST /api/images',
       'POST /api/member/iam/login',
       'POST /api/member/login',
       'POST /api/member/password',
       'POST /api/setup',
-      'PUT /api/admin/auth/password',
     ]);
   });
 
   it('takes the restore body limit from the effective backup.maxZipBytes setting', () => {
     const restore = apiRoutes.find((entry) => entry.routeKey === 'POST /api/admin/restore');
-    const deprecated = apiRoutes.find((entry) => entry.routeKey === 'POST /api/admin/backup/restore');
     const image = apiRoutes.find((entry) => entry.routeKey === 'POST /api/images');
     assertMatches(restore, { maxBodyBytes: 'backup', multipart: 'backup', writesData: false });
-    assertMatches(deprecated, { maxBodyBytes: 'backup', rawBody: true, replacedBy: 'POST /api/admin/restore' });
     // An image upload's limit is the effective uploads.maxImageBytes (#74, SEC-9).
     assertMatches(image, { maxBodyBytes: 'image', multipart: 'image', writesData: true });
-    for (const entry of apiRoutes.filter((candidate) => candidate !== restore && candidate !== deprecated && candidate !== image)) {
+    for (const entry of apiRoutes.filter((candidate) => candidate !== restore && candidate !== image)) {
       assert.equal(entry.maxBodyBytes, undefined, entry.routeKey);
-      assert.equal(entry.rawBody, undefined, entry.routeKey);
     }
   });
 

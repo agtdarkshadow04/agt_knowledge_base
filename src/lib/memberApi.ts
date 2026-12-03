@@ -133,21 +133,21 @@ export function deleteArticle(id: string, version: number) {
 export function setArticleProtection(id: string, isProtected: boolean, version: number) {
   return request<Article>(
     `/articles/${encodeURIComponent(id)}/protection`,
-    { method: 'PATCH', body: { isProtected, version } },
+    { method: 'POST', body: { isProtected, version } },
   );
 }
 
 export function setArticlePinned(id: string, isPinned: boolean, version: number) {
   return request<Article>(
     `/articles/${encodeURIComponent(id)}/pinning`,
-    { method: 'PATCH', body: { isPinned, version } },
+    { method: 'POST', body: { isPinned, version } },
   );
 }
 
 export function setArticleVerified(id: string, isVerified: boolean, version: number) {
   return request<Article>(
     `/articles/${encodeURIComponent(id)}/verification`,
-    { method: 'PATCH', body: { isVerified, version } },
+    { method: 'POST', body: { isVerified, version } },
   );
 }
 

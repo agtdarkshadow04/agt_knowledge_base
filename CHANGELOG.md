@@ -17,9 +17,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `/articles/<id>/edit`, `/articles/new`, `/tags`, `/login`), including links shared from the AWS deployment, answer
   `404`. Use `/?article=<id>`, `/?article=<id>&view=history`, `/?article=<id>&view=edit`, `/?view=new`,
   `/?view=tags` and `/?view=login` instead.
+- **API clients: the 1.x API paths are gone** and answer `404`. Use `GET /api/setup/status`, `POST /api/setup`,
+  `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/session`, `POST /api/admin/password`,
+  `GET /api/settings/public` and the multipart `POST /api/admin/restore` instead (see *Removed*). Move article
+  protection, pinning and verification from `PATCH` to `POST` on the same paths before 4.0.0.
 
 ### Added
 
+- `POST /api/articles/{id}/protection`, `/pinning` and `/verification` (API-2 action routes), with the bodies and
+  answers of the `PATCH` routes they replace. The member UI uses them
+  ([#66](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/66)).
 - **Members routes** of AGT Web Application Specification 7.0.0 (MEM-7) for the admin panel's **Members** tab:
   `GET /api/admin/members` (newest first, `limit` and `cursor` paging with `q`, `role` and `active` filters),
   `POST /api/admin/members` (`201 { member, notices }`), `PUT /api/admin/members/{id}` (`200 { member, notices }`;
@@ -92,12 +99,20 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `PUT /api/admin/users/{userId}/password` and `DELETE /api/admin/users/{userId}`. They keep their 2.1 requests
   and answers.
 - `sub` on the member in the member routes' answers: read `id` instead. It is removed in 4.0.0.
+- `PATCH /api/articles/{id}/protection`, `/pinning` and `/verification`: use `POST` on the same paths. They are
+  removed in 4.0.0 (API-2).
 
 ### Removed
 
 - The `301` redirects from the 1.x member page paths `/login`, `/tags`, `/articles/new`, `/articles/<id>`,
   `/articles/<id>/history` and `/articles/<id>/edit`, deprecated in 2.0.0. Only `/` and `/admin` are served (SRV-9,
   [#66](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/66)).
+- The 1.x API paths deprecated in 2.0.0 (API-1): `GET /api/admin/setup/status`, `POST /api/admin/setup`,
+  `POST /api/admin/auth/login`, `POST /api/admin/auth/logout`, `GET /api/admin/auth/session` and
+  `PUT /api/admin/auth/password` (use `GET /api/setup/status`, `POST /api/setup`, `POST /api/admin/login`,
+  `POST /api/admin/logout`, `GET /api/admin/session` and `POST /api/admin/password`); `GET /api/settings` (use
+  `GET /api/settings/public`); and `POST /api/admin/backup/restore?action=` with the raw ZIP body (use the multipart
+  `POST /api/admin/restore`).
 
 ### Fixed
 

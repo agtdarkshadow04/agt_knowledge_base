@@ -104,15 +104,15 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
         const actor = requireActor(request);
         return json(200, await saveImages(await service.update(id, input, actor), actor));
       }
-      case 'PATCH /api/articles/{id}/protection': {
+      case 'POST /api/articles/{id}/protection': {
         const input = parseProtectionWrite(parseBody(request));
         return json(200, await saveImages(await service.setProtection(articleId(request), input.isProtected, input.version, requireActor(request)), requireActor(request)));
       }
-      case 'PATCH /api/articles/{id}/pinning': {
+      case 'POST /api/articles/{id}/pinning': {
         const input = parsePinWrite(parseBody(request));
         return json(200, await saveImages(await service.setPinned(articleId(request), input.isPinned, input.version, requireActor(request)), requireActor(request)));
       }
-      case 'PATCH /api/articles/{id}/verification': {
+      case 'POST /api/articles/{id}/verification': {
         const input = parseVerificationWrite(parseBody(request));
         return json(200, await saveImages(await service.setVerified(articleId(request), input.isVerified, input.version, requireActor(request)), requireActor(request)));
       }

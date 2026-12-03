@@ -63,7 +63,7 @@ describe('article request validation', () => {
 
   it('rejects pin changes by Editors before accessing persistence', async () => {
     const request = apiRequest({
-      routeKey: 'PATCH /api/articles/{id}/pinning',
+      routeKey: 'POST /api/articles/{id}/pinning',
       pathParameters: { id: '00000000-0000-4000-8000-000000000001' },
       body: { isPinned: true, version: 1 },
       requestId: 'request-4',
@@ -77,7 +77,7 @@ describe('article request validation', () => {
 
   it('rejects verification changes by Editors before accessing persistence', async () => {
     const request = apiRequest({
-      routeKey: 'PATCH /api/articles/{id}/verification',
+      routeKey: 'POST /api/articles/{id}/verification',
       pathParameters: { id: '00000000-0000-4000-8000-000000000001' },
       body: { isVerified: true, version: 1 },
       requestId: 'request-5',
@@ -139,7 +139,7 @@ describe('article request validation', () => {
 
   it('does not dispatch admin routes, even for Moderators', async () => {
     const moderator: Actor = { sub: 'moderator-sub', role: 'Moderator', displayName: 'Moderator Traveller', securityLevel: 5 };
-    for (const routeKey of ['GET /api/admin/stats', 'GET /api/admin/users', 'GET /api/admin/backup', 'POST /api/admin/backup/restore']) {
+    for (const routeKey of ['GET /api/admin/stats', 'GET /api/admin/users', 'GET /api/admin/backup', 'POST /api/admin/restore']) {
       const response = await handleRequest(apiRequest({ routeKey, actor: moderator, body: {} }));
       assertMatches(response, { statusCode: 404 });
     }

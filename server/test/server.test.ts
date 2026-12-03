@@ -1,6 +1,6 @@
 import { asDataWrite } from '../dataWrite.js';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -146,7 +146,7 @@ function concrete(routeKey: string) {
 describe('session separation', () => {
   it('refuses every admin-session route with a member session cookie, including a Moderator\'s', async () => {
     const adminRoutes = routeKeys.filter((key) => key.includes(' /api/admin/')
-      && !['GET /api/admin/setup/status', 'POST /api/admin/setup', 'POST /api/admin/auth/login', 'POST /api/admin/login'].includes(key));
+      && key !== 'POST /api/admin/login');
     for (const key of adminRoutes) {
       const [method, path] = concrete(key);
       const reply = await send(method, path, { headers: { ...moderatorToken, ...csrf }, body: method === 'GET' ? undefined : '{}' });
@@ -163,7 +163,7 @@ describe('session separation', () => {
       assert.equal(reply.status, 401, routeKey);
     }
     // Public reads are dispatched without any identity.
-    for (const path of ['/api/settings/public', '/api/settings', '/api/articles', '/api/articles/00000000-0000-4000-8000-000000000001', '/api/tags']) {
+    for (const path of ['/api/settings/public', '/api/articles', '/api/articles/00000000-0000-4000-8000-000000000001', '/api/tags']) {
       assert.equal((await send('GET', path, { headers: adminCookie })).status, 200, path);
     }
     assert.equal(mocks.session.mock.callCount(), 0);
@@ -209,7 +209,7 @@ describe('session separation', () => {
 describe('CSRF protection', () => {
   it('requires x-agt-request on every state-changing admin, setup and member request, before authentication (SEC-5)', async () => {
     const writes = apiRoutes.filter((route) => route.method !== 'GET' && route.auth !== 'none');
-    for (const [method, path] of [['POST', '/api/admin/auth/login'], ['POST', '/api/admin/login'], ['POST', '/api/setup'], ['POST', '/api/admin/setup'], ['POST', '/api/member/login'], ...writes.map((route) => concrete(route.routeKey))]) {
+    for (const [method, path] of [['POST', '/api/admin/login'], ['POST', '/api/setup'], ['POST', '/api/member/login'], ...writes.map((route) => concrete(route.routeKey))]) {
       const reply = await send(method, path, { headers: { cookie: `${adminCookie.cookie}; ${memberCookie.cookie}` }, body: '{}' });
       assert.equal(reply.status, 403, `${method} ${path}`);
       assertMatches(JSON.parse(reply.body), { error: 'csrf', code: 'CSRF_HEADER_REQUIRED' });
@@ -261,7 +261,7 @@ describe('Admin session cookies', () => {
   it('marks the cookie Secure when the deprecated server.frontendOrigin is HTTPS', async () => {
     await start('server:\n  frontendOrigin: https://kb.example.org\n');
     mocks.login.mock.mockImplementation(async () => ({ token: 't', expiresAt: new Date(Date.now() + 3_600_000), identity: { username: 'atlas' } }));
-    const login = await send('POST', '/api/admin/auth/login', { headers: csrf, body: JSON.stringify({ username: 'atlas', password: 'x' }) });
+    const login = await send('POST', '/api/admin/login', { headers: csrf, body: JSON.stringify({ username: 'atlas', password: 'x' }) });
     assert.match(login.headers['set-cookie']?.[0] ?? '', /; Secure$/);
   });
 
@@ -280,12 +280,12 @@ describe('Admin session cookies', () => {
     mocks.login.mock.mockImplementation(async () => ({ token: 't', expiresAt: new Date(Date.now() + 3_600_000), identity: { username: 'atlas' } }));
     const headers = { ...csrf, 'x-forwarded-proto': 'https' };
     const body = JSON.stringify({ username: 'atlas', password: 'x' });
-    assert.doesNotMatch((await send('POST', '/api/admin/auth/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /Secure/);
+    assert.doesNotMatch((await send('POST', '/api/admin/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /Secure/);
     await start('server:\n  trustProxy: 127.0.0.1\n');
-    assert.match((await send('POST', '/api/admin/auth/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /; Secure$/);
+    assert.match((await send('POST', '/api/admin/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /; Secure$/);
     // The deprecated 1.x form, a number of proxy hops, still works until 3.0.0 (VER-10).
     await start('server:\n  trustProxy: 1\n');
-    assert.match((await send('POST', '/api/admin/auth/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /; Secure$/);
+    assert.match((await send('POST', '/api/admin/login', { headers, body })).headers['set-cookie']?.[0] ?? '', /; Secure$/);
   });
 
   it('reports a still-configured setup password so the dashboard can remind the Admin (AUTH-6)', async () => {
@@ -327,8 +327,8 @@ describe('request body limits', () => {
         host: '127.0.0.1',
         port,
         method: 'POST',
-        path: '/api/admin/backup/restore?action=preview',
-        headers: { ...csrf, 'content-type': 'application/zip', 'content-length': String(200 * 1024 * 1024) },
+        path: '/api/admin/restore',
+        headers: { ...csrf, 'content-type': 'multipart/form-data; boundary=agt-test-boundary', 'content-length': String(200 * 1024 * 1024) },
       }, (response) => {
         const chunks: Buffer[] = [];
         response.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -344,39 +344,24 @@ describe('request body limits', () => {
   });
 
   it('rejects an authenticated upload over backup.maxZipBytes with 413', async () => {
-    const reply = await send('POST', '/api/admin/backup/restore?action=preview', {
-      headers: { ...adminCookie, ...csrf, 'content-type': 'application/zip' },
-      body: Buffer.alloc(1001),
+    const form = multipart({ action: 'preview' }, Buffer.alloc(1001));
+    const reply = await send('POST', '/api/admin/restore', {
+      headers: { ...adminCookie, ...csrf, 'content-type': form.type },
+      body: form.body,
     });
     assert.equal(reply.status, 413);
     assertMatches(JSON.parse(reply.body), { error: 'file_too_large', code: 'BODY_TOO_LARGE', params: { maxBytes: 1000 } });
     assert.equal(mocks.handleAdminRequest.mock.callCount(), 0);
   });
 
-  it('rejects an upload over backup.maxBytes that does not declare its length', async () => {
-    const reply = await send('POST', '/api/admin/backup/restore?action=preview', {
-      headers: { ...adminCookie, ...csrf, 'content-type': 'application/zip', 'transfer-encoding': 'chunked' },
-      body: Buffer.alloc(1001),
+  it('rejects an upload over backup.maxZipBytes that does not declare its length', async () => {
+    const form = multipart({ action: 'preview' }, Buffer.alloc(1001));
+    const reply = await send('POST', '/api/admin/restore', {
+      headers: { ...adminCookie, ...csrf, 'content-type': form.type, 'transfer-encoding': 'chunked' },
+      body: form.body,
     });
     assert.equal(reply.status, 413);
     assert.equal(mocks.handleAdminRequest.mock.callCount(), 0);
-  });
-
-  it('passes an upload to the deprecated path within backup.maxZipBytes to the handler as a temporary file', async () => {
-    const archive = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff]);
-    let received: Buffer | undefined;
-    mocks.handleAdminRequest.mock.mockImplementationOnce(async (request) => {
-      received = readFileSync(request.upload!.file);
-      return { statusCode: 200, headers: {}, body: '{}' };
-    });
-    await send('POST', '/api/admin/backup/restore?action=preview', { headers: { ...adminCookie, ...csrf }, body: archive });
-    const [request] = callArgs(mocks.handleAdminRequest) as [ApiRequest];
-    assert.equal(Buffer.compare(received!, archive), 0);
-    assert.equal(request.body, undefined);
-    assert.equal(request.routeKey, 'POST /api/admin/backup/restore');
-    assert.equal(request.upload!.action, 'preview');
-    // The temporary directory under backupsDir is always deleted (SEC-10).
-    await eventually(() => !existsSync(request.upload!.file));
   });
 
   it('streams the multipart restore upload to a temporary file and passes the action (BAK-1)', async () => {
@@ -464,7 +449,7 @@ describe('error bodies', () => {
 
   it('hides unexpected errors behind a generic 500', async () => {
     mocks.handleRequest.mock.mockImplementation(async () => { throw new Error('database password is wrong'); });
-    const reply = await send('GET', '/api/settings');
+    const reply = await send('GET', '/api/settings/public');
     assert.equal(reply.status, 500);
     assert.deepEqual(JSON.parse(reply.body), { error: 'internal', code: 'INTERNAL_ERROR', message: 'An unexpected server error occurred.' });
   });
@@ -509,14 +494,13 @@ describe('rate limits (SEC-7)', () => {
     assert.equal((await login()).status, 401);
     await send('POST', '/api/admin/login', { headers: csrf, body: credentials });
     assert.equal((await send('POST', '/api/admin/login', { headers: csrf, body: credentials })).status, 429);
-    // The deprecated path shares the bucket of its replacement.
-    assert.equal((await send('POST', '/api/admin/auth/login', { headers: csrf, body: credentials })).status, 429);
     assert.equal(mocks.login.mock.callCount(), 1);
   });
 
   it('limits backup uploads with rateLimits.adminUploads', async () => {
     await start('rateLimits:\n  adminUploads:\n    max: 1\n');
-    const upload = () => send('POST', '/api/admin/backup/restore?action=preview', { headers: { ...adminCookie, ...csrf, 'content-type': 'application/zip' }, body: Buffer.from('zip') });
+    const form = multipart({ action: 'preview' }, Buffer.from('zip'));
+    const upload = () => send('POST', '/api/admin/restore', { headers: { ...adminCookie, ...csrf, 'content-type': form.type }, body: form.body });
     assert.equal((await upload()).status, 200);
     assert.equal((await upload()).status, 429);
   });
@@ -524,8 +508,8 @@ describe('rate limits (SEC-7)', () => {
   it('still applies the deprecated rateLimits.adminLogin before checking credentials', async () => {
     await start('rateLimits:\n  adminLogin:\n    max: 1\n');
     mocks.login.mock.mockImplementation(async () => { throw new Error('x'); });
-    await send('POST', '/api/admin/auth/login', { headers: csrf, body: '{"username":"a","password":"b"}' });
-    const limited = await send('POST', '/api/admin/auth/login', { headers: csrf, body: '{"username":"a","password":"b"}' });
+    await send('POST', '/api/admin/login', { headers: csrf, body: '{"username":"a","password":"b"}' });
+    const limited = await send('POST', '/api/admin/login', { headers: csrf, body: '{"username":"a","password":"b"}' });
     assert.equal(limited.status, 429);
     assert.equal(mocks.login.mock.callCount(), 1);
   });
@@ -582,21 +566,36 @@ describe('plain-HTTP warning (SEC-4)', () => {
 });
 
 describe('API paths (API-1)', () => {
-  it('serves the new Admin and setup paths and keeps the deprecated 1.x paths working', async () => {
+  it('serves the Admin and setup paths', async () => {
     mocks.login.mock.mockImplementation(async () => ({ token: 't', expiresAt: new Date(Date.now() + 3_600_000), identity: { username: 'atlas' } }));
-    const body = JSON.stringify({ username: 'atlas', password: 'x' });
-    for (const path of ['/api/admin/login', '/api/admin/auth/login']) {
-      const reply = await send('POST', path, { headers: csrf, body });
-      assert.equal(reply.status, 200, path);
-      assert.match(reply.headers['set-cookie']?.[0] ?? '', /^agt_knowledge_base_session=t;/);
+    const reply = await send('POST', '/api/admin/login', { headers: csrf, body: JSON.stringify({ username: 'atlas', password: 'x' }) });
+    assert.equal(reply.status, 200);
+    assert.match(reply.headers['set-cookie']?.[0] ?? '', /^agt_knowledge_base_session=t;/);
+    assertMatches(JSON.parse((await send('GET', '/api/admin/session', { headers: adminCookie })).body), { username: 'atlas', version: '1.0.0' });
+    assert.deepEqual(JSON.parse((await send('GET', '/api/setup/status')).body), { adminExists: true, setupPasswordConfigured: false, required: false });
+    assert.equal(mocks.login.mock.callCount(), 1);
+  });
+
+  it('no longer serves the 1.x paths deprecated in 2.0.0 (#66)', async () => {
+    const form = multipart({ action: 'preview' }, Buffer.from('zip'));
+    for (const [method, path, headers, body] of [
+      ['GET', '/api/admin/setup/status', {}, undefined],
+      ['POST', '/api/admin/setup', csrf, '{}'],
+      ['POST', '/api/admin/auth/login', csrf, '{"username":"atlas","password":"x"}'],
+      ['POST', '/api/admin/auth/logout', { ...adminCookie, ...csrf }, '{}'],
+      ['GET', '/api/admin/auth/session', adminCookie, undefined],
+      ['PUT', '/api/admin/auth/password', { ...adminCookie, ...csrf }, '{}'],
+      ['GET', '/api/settings', {}, undefined],
+      ['POST', '/api/admin/backup/restore?action=preview', { ...adminCookie, ...csrf, 'content-type': 'application/zip' }, Buffer.from('zip')],
+      ['POST', '/api/admin/backup/restore', { ...adminCookie, ...csrf, 'content-type': form.type }, form.body],
+    ] as const) {
+      const reply = await send(method, path, { headers: { ...headers }, body });
+      assert.equal(reply.status, 404, `${method} ${path}`);
     }
-    for (const path of ['/api/admin/session', '/api/admin/auth/session']) {
-      assertMatches(JSON.parse((await send('GET', path, { headers: adminCookie })).body), { username: 'atlas', version: '1.0.0' });
-    }
-    for (const path of ['/api/setup/status', '/api/admin/setup/status']) {
-      assert.deepEqual(JSON.parse((await send('GET', path)).body), { adminExists: true, setupPasswordConfigured: false, required: false });
-    }
-    assert.equal(mocks.login.mock.callCount(), 2);
+    assert.equal(mocks.login.mock.callCount(), 0);
+    assert.equal(mocks.setup.mock.callCount(), 0);
+    assert.equal(mocks.handleRequest.mock.callCount(), 0);
+    assert.equal(mocks.handleAdminRequest.mock.callCount(), 0);
   });
 
   it('requires the CSRF header on POST /api/setup', async () => {
@@ -606,12 +605,11 @@ describe('API paths (API-1)', () => {
     assert.equal(mocks.setup.mock.callCount(), 0);
   });
 
-  it('changes the Admin password with POST /api/admin/password and the deprecated PUT', async () => {
+  it('changes the Admin password with POST /api/admin/password', async () => {
     mocks.changePassword.mock.mockImplementation(async () => ({ token: 'n', expiresAt: new Date(Date.now() + 3_600_000), identity: { username: 'atlas' } }));
     const body = JSON.stringify({ currentPassword: 'Old123456789!', password: 'New123456789!', passwordConfirmation: 'New123456789!' });
     assert.equal((await send('POST', '/api/admin/password', { headers: { ...adminCookie, ...csrf }, body })).status, 200);
-    assert.equal((await send('PUT', '/api/admin/auth/password', { headers: { ...adminCookie, ...csrf }, body })).status, 200);
-    assert.equal(mocks.changePassword.mock.callCount(), 2);
+    assert.equal(mocks.changePassword.mock.callCount(), 1);
   });
 
   it('no longer answers the unprefixed paths', async () => {
