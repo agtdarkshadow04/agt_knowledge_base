@@ -35,6 +35,8 @@ export function LoginPage() {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const password = String(data.get('password'));
+    // MEM-11: only while the server offers Remember me; the box starts unchecked on every visit.
+    const rememberMe = settings.rememberMe.enabled && data.get('rememberMe') === 'on';
     if (method === 'agt') {
       const input = { travellerName: String(data.get('travellerName')), password };
       const checked = validate(parseIamCredentials, input);
@@ -42,7 +44,7 @@ export function LoginPage() {
       if (!checked.ok) return;
       setBusy(true);
       try {
-        await signInWithAgt(input.travellerName, input.password);
+        await signInWithAgt(input.travellerName, input.password, rememberMe);
       } catch (cause) {
         setErrors(formErrors(cause, t));
       } finally { setBusy(false); }
@@ -54,7 +56,7 @@ export function LoginPage() {
     if (!checked.ok) return;
     setBusy(true);
     try {
-      await signIn(input.username, input.password);
+      await signIn(input.username, input.password, rememberMe);
     } catch (cause) {
       setErrors(formErrors(cause, t));
     } finally { setBusy(false); }
@@ -75,6 +77,15 @@ export function LoginPage() {
         required
         error={errors.fields.password}
       />
+      {settings.rememberMe.enabled && (
+        <div className="remember-me">
+          <label className="auth-method">
+            <input type="checkbox" name="rememberMe" aria-describedby="remember-me-help" />
+            <span>{t.login.rememberMe}</span>
+          </label>
+          <p id="remember-me-help" className="field-help">{t.login.rememberMeHelp}</p>
+        </div>
+      )}
       <button className="button button-primary" disabled={busy} type="submit"><LogInIcon />{busy ? t.login.submitting : t.login.submit}</button>
     </form>
   );

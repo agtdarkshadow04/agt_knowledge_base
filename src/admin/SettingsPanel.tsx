@@ -11,6 +11,7 @@ type Draft = { [Key in SettingKey]: DashboardSettings[Key] | null };
 const limitKeys = [
   'backup.maxZipBytes', 'backup.maxUncompressedBytes', 'backup.maxEntries',
   'logs.serverRetentionDays', 'logs.serverMaxEntries', 'logs.auditRetentionDays', 'logs.auditMaxEntries',
+  'session.rememberMeDays',
 ] as const;
 
 function stateMap(view: AdminSettingsView) {
@@ -138,6 +139,14 @@ export function SettingsPanel() {
           {a.settings.publicBrowsing}
         </label>
         <SourceNote state={states['access.allowPublicBrowsing']} />
+        <h3>{a.settings.rememberMe}</h3>
+        <label className="check-field">
+          <input type="checkbox" checked={Boolean(draft['session.rememberMe'])} disabled={states['session.rememberMe'].locked} onChange={(event) => update('session.rememberMe', event.target.checked)} />
+          {a.settings.rememberMeEnabled}
+        </label>
+        <SourceNote state={states['session.rememberMe']} />
+        {limitField('session.rememberMeDays', a.settings.rememberMeDays)}
+        <p className="field-help">{a.settings.rememberMeHelp}</p>
         <h3>{a.settings.iam}</h3>
         <label className="check-field">
           <input type="checkbox" checked={Boolean(draft['iam.enabled'])} disabled={states['iam.enabled'].locked} onChange={(event) => update('iam.enabled', event.target.checked)} />

@@ -10,7 +10,7 @@ import type { ArticleVisibility } from './domain.js';
 import { withTransaction } from './db.js';
 import { HttpError } from './http.js';
 import { readStoredSettings, writeSettings } from './repository/settings.js';
-import { deleteIamMemberSessions } from './repository/sessions.js';
+import { capRememberedSessions, deleteIamMemberSessions, endRememberedSessions, type Sql } from './repository/sessions.js';
 import { iamStatus, type IamStatus } from './iam.js';
 
 /** The settings the public UI needs, from `GET /api/settings/public` (CFG-10). */
@@ -25,6 +25,8 @@ export interface PublicSettings {
   iam: { signIn: boolean; url?: string };
   /** `maxImageBytes`: the largest image a member may upload into an article (#74). */
   uploads: { maxImageBytes: number };
+  /** Remember me (MEM-11): whether the sign-in page offers Keep me signed in on this device, and for how many days. */
+  rememberMe: { enabled: boolean; days: number };
 }
 
 /** `GET`/`PUT /api/admin/settings`: `states` (CFG-7) and the AGT sign-in status. */
@@ -43,6 +45,19 @@ function toView(states: SettingState[], iam: IamStatus): AdminSettingsView {
   return { states, iam };
 }
 
+/**
+ * MEM-11's turning-down rules for the effective Remember me values, when they change (or at startup, without
+ * `before`): once it is off, no session stays remembered (local ones end within `session.ttlHours`, AGT ones end);
+ * once the days are lower, no remembered session lasts longer than the new number of days from now.
+ */
+async function applyRememberMeLimits(sql: Sql, ttlHours: number, values: SettingValues, before?: SettingValues) {
+  if (!values['session.rememberMe']) {
+    if (!before || before['session.rememberMe']) await endRememberedSessions(sql, ttlHours);
+  } else if (!before || values['session.rememberMeDays'] < before['session.rememberMeDays']) {
+    await capRememberedSessions(sql, values['session.rememberMeDays']);
+  }
+}
+
 export class SettingsService {
   constructor(private readonly context: Pick<AppContext, 'config' | 'db' | 'iamApiKey'>) {}
 
@@ -53,6 +68,11 @@ export class SettingsService {
   /** The effective value of every setting, by key. */
   async values(): Promise<SettingValues> {
     return settingValues(this.context.config, await readStoredSettings(await this.context.db.pool()));
+  }
+
+  /** At startup (MEM-11): applies the turning-down rules for the effective values, which covers config.yaml. */
+  async applySessionLimits() {
+    await applyRememberMeLimits(await this.context.db.pool(), this.context.config.session.ttlHours, await this.values());
   }
 
   async getAdminView(): Promise<AdminSettingsView> {
@@ -73,6 +93,7 @@ export class SettingsService {
       access: { allowPublicBrowsing: values['access.allowPublicBrowsing'] },
       iam: signIn ? { signIn, url: this.context.config.iam.baseUrl! } : { signIn },
       uploads: { maxImageBytes: values['uploads.maxImageBytes'] },
+      rememberMe: { enabled: values['session.rememberMe'], days: values['session.rememberMeDays'] },
     };
   }
 
@@ -111,8 +132,11 @@ export class SettingsService {
       const previous = await readStoredSettings(client);
       await writeSettings(client, values);
       const current = await readStoredSettings(client);
+      const effective = settingValues(this.context.config, current);
       // Switching AGT sign-in off ends every AGT member's session at once (AUTH-4).
-      if (!settingValues(this.context.config, current)['iam.enabled']) await deleteIamMemberSessions(client);
+      if (!effective['iam.enabled']) await deleteIamMemberSessions(client);
+      // MEM-11: turning Remember me down applies in the same write.
+      await applyRememberMeLimits(client, this.context.config.session.ttlHours, effective, settingValues(this.context.config, previous));
       return { before: previous, stored: current };
     });
     const oldValues = settingValues(this.context.config, before);

@@ -222,6 +222,8 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .auth-methods legend { width: 100%; margin-bottom: 0.5rem; padding: 0; color: #d8d1c7; font-weight: 700; }
 .auth-method { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
 .auth-method input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--agt-red); }
+.remember-me { display: grid; gap: 0.25rem; }
+.remember-me > p { margin: 0; }
 .auth-icon { width: 2rem; color: var(--agt-orange); }
 .stack-form { display: grid; gap: 1rem; margin-top: 1.5rem; }
 .editor-header { margin-bottom: 1.5rem; padding-bottom: 1.4rem; border-bottom: 1px solid var(--line); }

@@ -36,14 +36,14 @@ export type LocalMemberRow = MemberRow & { username: string; password_hash: stri
 
 const memberColumns = 'member.id, member.username, member.display_name, member.email, member.role, member.security_level, member.auth_source, member.iam_traveller_name';
 
-/** Adds a session row; expired rows of the table are purged first (AUTH-8). */
-export async function insertSession(sql: Sql, tokenHash: string, expiresAt: Date, memberId?: string) {
+/** Adds a session row; expired rows of the table are purged first (AUTH-8). A member session may be remembered (MEM-11). */
+export async function insertSession(sql: Sql, tokenHash: string, expiresAt: Date, memberId?: string, remembered = false) {
   if (memberId === undefined) {
     await sql.query('DELETE FROM sessions WHERE expires_at <= now()');
     await sql.query('INSERT INTO sessions (token_hash, expires_at) VALUES ($1, $2)', [tokenHash, expiresAt]);
   } else {
     await sql.query('DELETE FROM member_sessions WHERE expires_at <= now()');
-    await sql.query('INSERT INTO member_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [tokenHash, memberId, expiresAt]);
+    await sql.query('INSERT INTO member_sessions (token_hash, user_id, expires_at, remembered) VALUES ($1, $2, $3, $4)', [tokenHash, memberId, expiresAt, remembered]);
   }
 }
 
@@ -174,15 +174,65 @@ export async function updateMemberPassword(sql: Sql, memberId: string, passwordH
   await sql.query('UPDATE local_users SET password_hash = $2, updated_at = now() WHERE id = $1', [memberId, passwordHash]);
 }
 
-/** The active member an unexpired session belongs to. */
-export async function memberForSession(sql: Sql, tokenHash: string): Promise<Omit<MemberRow, 'password_hash'> | undefined> {
-  return (await sql.query<Omit<MemberRow, 'password_hash'>>(
-    `SELECT ${memberColumns}
+/** A member session's own state: whether it is remembered (MEM-11) and when it ends. */
+export interface SessionState {
+  remembered: boolean;
+  expires_at: Date;
+}
+
+/** The active member an unexpired session belongs to, with the session's state. */
+export async function memberForSession(sql: Sql, tokenHash: string): Promise<(Omit<MemberRow, 'password_hash'> & SessionState) | undefined> {
+  return (await sql.query<Omit<MemberRow, 'password_hash'> & SessionState>(
+    `SELECT ${memberColumns}, session.remembered, session.expires_at
      FROM member_sessions session
      JOIN local_users member ON member.id = session.user_id
      WHERE session.token_hash = $1 AND session.expires_at > now() AND member.is_active`,
     [tokenHash],
   )).rows[0];
+}
+
+/** Whether an unexpired member session is remembered (MEM-11). */
+export async function sessionRemembered(sql: Sql, tokenHash: string) {
+  return (await sql.query<{ remembered: boolean }>('SELECT remembered FROM member_sessions WHERE token_hash = $1 AND expires_at > now()', [tokenHash])).rows[0]?.remembered === true;
+}
+
+/**
+ * Renews a remembered session (MEM-11): its expiry moves to the later of `until` and its current value; the token
+ * stays the same. Only the session row changes, so it is not a data write (BAK-8). Returns the new expiry.
+ */
+export async function renewMemberSession(sql: Sql, tokenHash: string, until: Date): Promise<Date | undefined> {
+  return (await sql.query<{ expires_at: Date }>(
+    'UPDATE member_sessions SET expires_at = GREATEST(expires_at, $2), updated_at = now() WHERE token_hash = $1 AND remembered RETURNING expires_at',
+    [tokenHash, until],
+  )).rows[0]?.expires_at;
+}
+
+/**
+ * Remember me was turned off (MEM-11): a remembered local session ends at most `ttlHours` from now and is no longer
+ * remembered; a remembered AGT session ends, because the app cannot tell how long AGT IAM allowed it (IAM-7).
+ */
+export async function endRememberedSessions(sql: Sql, ttlHours: number) {
+  await sql.query(
+    `UPDATE member_sessions session
+     SET expires_at = LEAST(session.expires_at, now() + make_interval(secs => $1)), remembered = false, updated_at = now()
+     FROM local_users member
+     WHERE member.id = session.user_id AND session.remembered AND member.auth_source = 'local'`,
+    [ttlHours * 3600],
+  );
+  await sql.query(
+    `DELETE FROM member_sessions session
+     USING local_users member
+     WHERE member.id = session.user_id AND session.remembered AND member.auth_source = 'agt_iam'`,
+  );
+}
+
+/** `session.rememberMeDays` was lowered, or the server starts (MEM-11): every remembered session ends at most `days` from now. */
+export async function capRememberedSessions(sql: Sql, days: number) {
+  await sql.query(
+    `UPDATE member_sessions SET expires_at = now() + make_interval(days => $1), updated_at = now()
+     WHERE remembered AND expires_at > now() + make_interval(days => $1)`,
+    [days],
+  );
 }
 
 export async function deleteMemberSession(sql: Sql, tokenHash: string) {

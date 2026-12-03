@@ -229,6 +229,8 @@ const en = {
     travellerName: 'Traveller Name',
     agtForgot: 'Forgot your AGT password?',
     agtReset: 'Reset it at AGT IAM',
+    rememberMe: 'Keep me signed in on this device',
+    rememberMeHelp: "Stay signed in for longer, even after closing the browser. Don't use this on a shared or public device.",
   },
   visibility: {
     "agt-public": 'Public',
@@ -711,6 +713,8 @@ const fr: Translations = {
     travellerName: 'Nom de voyageur',
     agtForgot: 'Mot de passe AGT oublié ?',
     agtReset: 'Réinitialisez-le sur AGT IAM',
+    rememberMe: 'Rester connecté sur cet appareil',
+    rememberMeHelp: 'Restez connecté plus longtemps, même après avoir fermé le navigateur. Ne l’utilisez pas sur un appareil partagé ou public.',
   },
   visibility: {
     "agt-public": 'Public',
@@ -1191,6 +1195,8 @@ const de: Translations = {
     travellerName: 'Reisendenname',
     agtForgot: 'AGT-Passwort vergessen?',
     agtReset: 'Bei AGT IAM zurücksetzen',
+    rememberMe: 'Auf diesem Gerät angemeldet bleiben',
+    rememberMeHelp: 'Länger angemeldet bleiben, auch nach dem Schließen des Browsers. Nicht auf einem gemeinsam genutzten oder öffentlichen Gerät verwenden.',
   },
   visibility: {
     "agt-public": 'Öffentlich',
@@ -1671,6 +1677,8 @@ const es: Translations = {
     travellerName: 'Nombre de viajero',
     agtForgot: '¿Olvidaste tu contraseña AGT?',
     agtReset: 'Restablécela en AGT IAM',
+    rememberMe: 'Mantener la sesión iniciada en este dispositivo',
+    rememberMeHelp: 'Mantén la sesión iniciada más tiempo, incluso después de cerrar el navegador. No lo uses en un dispositivo compartido o público.',
   },
   visibility: {
     "agt-public": 'Público',
@@ -2151,6 +2159,8 @@ const pt: Translations = {
     travellerName: 'Nome de viajante',
     agtForgot: 'Esqueceu sua senha AGT?',
     agtReset: 'Redefina-a no AGT IAM',
+    rememberMe: 'Manter sessão iniciada neste dispositivo',
+    rememberMeHelp: 'Mantenha a sessão iniciada por mais tempo, mesmo depois de fechar o navegador. Não use num dispositivo partilhado ou público.',
   },
   visibility: {
     "agt-public": 'Público',
@@ -2631,6 +2641,8 @@ const it: Translations = {
     travellerName: 'Nome del viaggiatore',
     agtForgot: 'Hai dimenticato la password AGT?',
     agtReset: 'Reimpostala su AGT IAM',
+    rememberMe: 'Resta connesso su questo dispositivo',
+    rememberMeHelp: 'Resta connesso più a lungo, anche dopo aver chiuso il browser. Non usarlo su un dispositivo condiviso o pubblico.',
   },
   visibility: {
     "agt-public": 'Pubblico',
@@ -3111,6 +3123,8 @@ const th: Translations = {
     travellerName: 'ชื่อนักเดินทาง',
     agtForgot: 'ลืมรหัสผ่าน AGT ใช่ไหม',
     agtReset: 'รีเซ็ตได้ที่ AGT IAM',
+    rememberMe: 'ให้ฉันลงชื่อเข้าใช้ค้างไว้บนอุปกรณ์นี้',
+    rememberMeHelp: 'ลงชื่อเข้าใช้ค้างไว้นานขึ้น แม้หลังจากปิดเบราว์เซอร์ อย่าใช้ตัวเลือกนี้บนอุปกรณ์ที่ใช้ร่วมกันหรืออุปกรณ์สาธารณะ',
   },
   visibility: {
     "agt-public": 'สาธารณะ',
@@ -3591,6 +3605,8 @@ const zh: Translations = {
     travellerName: '旅行者名称',
     agtForgot: '忘记了 AGT 密码？',
     agtReset: '在 AGT IAM 重置',
+    rememberMe: '在此设备上保持登录',
+    rememberMeHelp: '即使关闭浏览器也能保持更长时间的登录。请勿在共享或公共设备上使用。',
   },
   visibility: {
     "agt-public": '公开',
@@ -4071,6 +4087,8 @@ const hi: Translations = {
     travellerName: 'यात्री नाम',
     agtForgot: 'अपना AGT पासवर्ड भूल गए?',
     agtReset: 'AGT IAM पर इसे रीसेट करें',
+    rememberMe: 'इस डिवाइस पर मुझे साइन इन रखें',
+    rememberMeHelp: 'ब्राउज़र बंद करने के बाद भी लंबे समय तक साइन इन रहें। साझा या सार्वजनिक डिवाइस पर इसका उपयोग न करें।',
   },
   visibility: {
     "agt-public": 'सार्वजनिक',
@@ -4551,6 +4569,8 @@ const ja: Translations = {
     travellerName: 'トラベラー名',
     agtForgot: 'AGT のパスワードを忘れましたか？',
     agtReset: 'AGT IAM で再設定する',
+    rememberMe: 'このデバイスでサインインしたままにする',
+    rememberMeHelp: 'ブラウザーを閉じた後も、より長くサインインしたままになります。共有または公共のデバイスでは使用しないでください。',
   },
   visibility: {
     "agt-public": '公開',

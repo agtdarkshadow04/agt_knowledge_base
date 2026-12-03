@@ -137,6 +137,51 @@ test('keeps the password toggle beside its field at 300 px with the 2× text siz
   await expectNoHorizontalScroll(page, 'sign-in with the password toggle at 300 px');
 });
 
+test('offers Keep me signed in on this device only while the Admin has switched Remember me on (#79, spec MEM-11)', async ({ browser, page }) => {
+  await page.goto('/?view=login');
+  await expect(page.getByLabel('Username or email')).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+
+  // The Admin switches it on in the Settings tab.
+  const adminContext = await browser.newContext({ storageState: auth.admin });
+  try {
+    const admin = await adminContext.newPage();
+    await admin.goto('/admin');
+    await admin.getByRole('tab', { name: 'Settings' }).click();
+    await admin.getByRole('checkbox', { name: 'Let members choose to stay signed in on a device' }).check();
+    await admin.getByLabel(/Days a remembered session lasts/).fill('20');
+    await admin.getByRole('button', { name: 'Save settings' }).click();
+    await expect(admin.getByRole('status').filter({ hasText: 'The settings were saved.' })).toBeVisible();
+
+    await page.goto('/?view=login');
+    const remember = page.getByRole('checkbox', { name: 'Keep me signed in on this device' });
+    await expect(remember).not.toBeChecked();
+    await expect(remember).toHaveAccessibleDescription(/shared or public device/);
+    await expectAccessible(page, 'sign-in with Keep me signed in');
+    await page.getByLabel('Username or email').fill(member.username);
+    await page.getByLabel('Password', { exact: true }).fill(member.next);
+    await remember.check();
+    await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('button', { name: `${member.username} · Editor` })).toBeVisible();
+    // The cookie outlives the browser: it expires about rememberMeDays from now, not session.ttlHours.
+    const cookie = (await page.context().cookies()).find((entry) => entry.name === 'agt_knowledge_base_member_session');
+    const days = ((cookie?.expires ?? 0) * 1000 - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(19.9);
+    expect(days).toBeLessThanOrEqual(20);
+
+    // It starts unticked on every visit, also at 300 px with the 2× text size (UI-12).
+    await page.context().clearCookies();
+    await page.setViewportSize({ width: 300, height: 740 });
+    await preferences(page, { fontScale: '2' });
+    await page.goto('/?view=login');
+    await expect(page.getByRole('checkbox', { name: 'Keep me signed in on this device' })).not.toBeChecked();
+    await expectNoHorizontalScroll(page, 'sign-in with Keep me signed in at 300 px');
+  } finally {
+    await adminContext.request.put('/api/admin/settings', { headers: csrf, data: { values: { 'session.rememberMe': null, 'session.rememberMeDays': null } } });
+    await adminContext.close();
+  }
+});
+
 /** A second device: the member signed in through the API in a context of its own. */
 async function otherDevice(browser: import('@playwright/test').Browser) {
   const context = await browser.newContext();

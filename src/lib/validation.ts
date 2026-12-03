@@ -111,6 +111,9 @@ const credentialsSchema = z.object({
   password: z.string().max(1024),
 }).strict();
 
+/** A member's sign-in also takes Keep me signed in on this device (MEM-11); the Admin's never does. */
+const memberCredentialsSchema = credentialsSchema.extend({ rememberMe: z.boolean().optional() }).strict();
+
 /**
  * An AGT IAM credential (issue #30): 1-42 Unicode code points, any character
  * but control characters (so no CR or LF). Quotes, commas, plus signs and
@@ -124,6 +127,7 @@ const iamCredential = (requireVisible: boolean) => z.string()
 const iamCredentialsSchema = z.object({
   travellerName: iamCredential(true),
   password: iamCredential(false),
+  rememberMe: z.boolean().optional(),
 }).strict();
 
 /**
@@ -254,6 +258,11 @@ export function parseMemberLogout(value: unknown) {
 /** Username and password for member or Admin sign-in. */
 export function parseCredentials(value: unknown) {
   return credentialsSchema.parse(value);
+}
+
+/** Username or email, password and Keep me signed in for member sign-in (MEM-11). */
+export function parseMemberCredentials(value: unknown) {
+  return memberCredentialsSchema.parse(value);
 }
 
 /** Traveller Name and password for AGT sign-in. */

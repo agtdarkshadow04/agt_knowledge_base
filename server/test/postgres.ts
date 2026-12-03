@@ -11,6 +11,7 @@ import type { AppContext } from '../context.js';
 import { connectionParameters, createDatabase } from '../db.js';
 import { LogStore } from '../logs.js';
 import { PostgresOperations, type PostgresOperationsOptions } from '../operation.js';
+import { SettingsService } from '../settings-service.js';
 
 /**
  * Real-PostgreSQL test servers (TEST-3). `AGT_KNOWLEDGE_BASE_TEST_DATABASE_URL`
@@ -156,6 +157,8 @@ export async function createTestServer(options: TestServerOptions = {}): Promise
   try {
     await operations.start();
     await logs.open();
+    // As server/index.ts does before listening (MEM-11).
+    await new SettingsService(context).applySessionLimits();
   } catch (error) {
     await operations.stop();
     await db.close();

@@ -232,8 +232,8 @@ describe('member sign-in and sessions (AUTH-1 deviation)', () => {
     // AGT members have no local password and never match a local sign-in.
     assertCalledWith(database.query, match.stringContaining("member.auth_source = 'local'"), ['traveller']);
     assertCalledWith(database.query, 'DELETE FROM member_sessions WHERE expires_at <= now()');
-    assertCalledWith(database.query, 'INSERT INTO member_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [
-      hashSessionToken(session.token), '10000000-0000-4000-8000-000000000001', session.expiresAt,
+    assertCalledWith(database.query, 'INSERT INTO member_sessions (token_hash, user_id, expires_at, remembered) VALUES ($1, $2, $3, $4)', [
+      hashSessionToken(session.token), '10000000-0000-4000-8000-000000000001', session.expiresAt, false,
     ]);
     assert.ok(Math.abs(session.expiresAt.getTime() - Date.now() - 2 * 3_600_000) < 5_000);
     assert.ok(!JSON.stringify(database.query.mock.calls).includes(session.token));

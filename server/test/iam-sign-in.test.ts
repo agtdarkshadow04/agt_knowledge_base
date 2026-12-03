@@ -396,6 +396,52 @@ describe('AGT sign-in (issue #30)', () => {
     assert.equal((await query(target, "SELECT count(*)::int AS count FROM local_users WHERE auth_source = 'agt_iam'"))[0].count, 1);
   });
 
+  it('remembers an AGT sign-in for rememberMeDays from the sign-in, beyond expiresIn, and never renews it (#79, MEM-11)', async () => {
+    const target = await server('');
+    const admin = await setUpAdmin(target);
+    const put = (values: Record<string, unknown>) => target.app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { ...csrf, cookie: admin }, payload: { values } });
+    assert.equal((await put({ 'iam.enabled': true })).statusCode, 200);
+    travellers[0].expiresIn = '1h';
+    const remember = (rememberMe: boolean) => target.app.inject({ method: 'POST', url: '/api/member/iam/login', headers: csrf, payload: { travellerName: 'Atlas Walker', password: agtPassword, rememberMe } });
+    const maxAge = (reply: { headers: Record<string, unknown> }) => Number(/Max-Age=(\d+)/.exec(cookieFrom(reply, 'agt_knowledge_base_member_session'))![1]);
+
+    // Off: an ordinary session, bounded by expiresIn.
+    const off = await remember(true);
+    assert.equal(off.statusCode, 200, off.body);
+    assert.ok(Math.abs(maxAge(off) - 3600) < 60);
+
+    assert.equal((await put({ 'session.rememberMe': true, 'session.rememberMeDays': 7 })).statusCode, 200);
+    const on = await remember(true);
+    assert.ok(Math.abs(maxAge(on) - 7 * 86_400) < 60, 'outlives expiresIn: rememberMeDays from the sign-in');
+    const cookie = cookieFrom(on, 'agt_knowledge_base_member_session').split(';')[0];
+    const [row] = await query(target, "SELECT remembered FROM member_sessions WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", [cookie.split('=')[1]]);
+    assert.equal(row.remembered, true);
+    // Never renewed, however little is left.
+    await query(target, "UPDATE member_sessions SET expires_at = now() + interval '1 hour' WHERE remembered");
+    const read = await session(target, cookie);
+    assert.equal(read.statusCode, 200);
+    assert.equal(read.headers['set-cookie'], undefined);
+    const [after] = await query(target, "SELECT (expires_at < now() + interval '2 hours') AS soon FROM member_sessions WHERE remembered");
+    assert.equal(after.soon, true);
+    await target.logs.flush();
+    const [entry] = await query(target, "SELECT details FROM logs.audit_log WHERE action = 'createMemberIamSession' AND outcome = 'success' ORDER BY at DESC LIMIT 1");
+    assert.deepEqual(entry.details, { signIn: 'AGT sign-in', rememberMe: true });
+
+    // Turning Remember me off ends remembered AGT sessions: the app cannot tell what AGT IAM allowed (IAM-7).
+    const ordinary = cookieFrom(await remember(false), 'agt_knowledge_base_member_session').split(';')[0];
+    await query(target, "UPDATE member_sessions SET expires_at = now() + interval '7 days' WHERE remembered");
+    assert.equal((await put({ 'session.rememberMe': false })).statusCode, 200);
+    assert.equal((await session(target, cookie)).statusCode, 401);
+    assert.equal((await session(target, ordinary)).statusCode, 200, 'an ordinary AGT session stays');
+
+    // Turning iam.enabled off ends remembered AGT sessions like any other (IAM-8).
+    assert.equal((await put({ 'session.rememberMe': true })).statusCode, 200);
+    const again = cookieFrom(await remember(true), 'agt_knowledge_base_member_session').split(';')[0];
+    assert.equal((await put({ 'iam.enabled': false })).statusCode, 200);
+    assert.equal((await session(target, again)).statusCode, 401);
+    assert.equal((await query(target, "SELECT count(*)::int AS count FROM member_sessions"))[0].count, 0);
+  });
+
   it('a config file value locks iam.enabled against the dashboard (CFG-8)', async () => {
     const target = await server('  enabled: false\n');
     const admin = await setUpAdmin(target);

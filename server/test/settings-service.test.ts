@@ -61,7 +61,7 @@ describe('settings precedence (CFG-7)', () => {
       'site.title', 'site.subtitle', 'site.supportUrl', 'articles.defaultVisibility',
       'access.allowPublicBrowsing', 'uploads.maxImageBytes', 'backup.maxZipBytes', 'backup.maxUncompressedBytes', 'backup.maxEntries',
       'logs.serverRetentionDays', 'logs.serverMaxEntries', 'logs.auditRetentionDays', 'logs.auditMaxEntries',
-      'iam.enabled',
+      'session.rememberMe', 'session.rememberMeDays', 'iam.enabled',
     ]);
   });
 
@@ -88,6 +88,7 @@ describe('SettingsService', () => {
       access: { allowPublicBrowsing: true },
       iam: { signIn: false },
       uploads: { maxImageBytes: 10_485_760 },
+      rememberMe: { enabled: false, days: 30 },
     });
     assertCalledWith(database.query, 'SELECT key, value FROM settings');
   });

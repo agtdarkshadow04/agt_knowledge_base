@@ -18,6 +18,7 @@ AGT Knowledge Base is the knowledge base of the Alliance of Galactic Travellers 
 - [Architecture](#architecture)
 - [Roles and editing rules](#roles-and-editing-rules)
 - [AGT sign-in](#agt-sign-in)
+- [Remember me](#remember-me)
 - [Using the knowledge base](#using-the-knowledge-base)
 - [API](#api)
 - [Backup & restore](#backup--restore)
@@ -344,6 +345,8 @@ Compose mounts `config.yaml` read-only at `/app/config.yaml`, and the local inst
 | `backup.maxEntries` | `10000` (1 to 100000) | Most entries in an uploaded archive |
 | `logs.serverRetentionDays`, `logs.serverMaxEntries` | `30`, `100000` | How long and how many server log entries are kept (1–3650 days, 1000–10000000 entries) |
 | `logs.auditRetentionDays`, `logs.auditMaxEntries` | `365`, `1000000` | How long and how many audit log entries are kept (30–3650 days, 10000–10000000 entries) |
+| `session.rememberMe` | `false` | Whether the sign-in page offers **Keep me signed in on this device** ([Remember me](#remember-me)). Switching it off shortens remembered sessions at once |
+| `session.rememberMeDays` | `30` (1 to 90) | How long a remembered session lasts. Lowering it shortens remembered sessions at once |
 | `iam.enabled` | `false` | Whether members can sign in with their AGT account ([AGT sign-in](#agt-sign-in)). Switching it off signs every AGT member out |
 
 **Removed keys** (3.0.0): the 1.x keys deprecated in 2.0.0 now stop the server like any unknown key, and the message names what replaces each: `site.applicationName` and `site.applicationSubtitle` (use `site.title` and `site.subtitle`), `backup.maxBytes` (use `backup.maxZipBytes`), `adminSession.secureCookie` and `adminSession.ttlHours` (use `session.secureCookie` and `session.ttlHours`), `rateLimits.adminLogin` and `rateLimits.adminPassword` (use `rateLimits.login`), and `server.frontendOrigin` (remove it: with `session.secureCookie: auto`, cookies are `Secure` when the request arrives over HTTPS, as a trusted proxy reports it). `server.trustProxy` no longer takes a number of proxy hops: set the address the proxy connects from.
@@ -467,11 +470,32 @@ The sign-in page then offers a choice between **Local account** and **AGT accoun
 - A traveller AGT IAM does not authorize for this app (not authorized, or the tier `NOACCESS`) is refused with a message saying so; nothing is created. An email address entered as the Traveller Name gets its own message: AGT IAM accepts only Traveller Names.
 - What is stored about an AGT member: the AGT traveller ID, the Traveller Name, the last permission tier and when it was last refreshed, the role and the security level. No other traveller field is stored, and no traveller field is ever logged.
 - The first sign-in creates a member account linked to the AGT traveller ID, without a local password; the Traveller Name becomes its name. Every sign-in sets its role from the permission tier and its [security level](#roles-and-editing-rules) from the traveller's `securityLevel` (`"0"` to `"5"`) again, replacing what is stored; a changed role or level signs its other sessions out. A sign-in whose `securityLevel` is missing or invalid is refused ("The AGT sign-in service answered unexpectedly") and the server log says why.
-- The session lasts `session.ttlHours`, or until AGT IAM's own token expires if that is sooner (its `expiresIn`, such as `86400s (24h)`). Then the member signs in again.
+- The session lasts `session.ttlHours`, or until AGT IAM's own token expires if that is sooner (its `expiresIn`, such as `86400s (24h)`). Then the member signs in again. With [Remember me](#remember-me) it lasts `session.rememberMeDays` instead, if that is longer.
 - The Admin can deactivate or delete an AGT member like any member, but not rename it, change its role or security level, or set a password: AGT IAM owns those.
 - Switching `iam.enabled` off signs every AGT member out at once. Their accounts and articles stay, and they can sign in again once it is back on. Local accounts are never affected.
 
 Traveller Names and passwords may be up to 42 characters and may contain any character except control characters such as line breaks; quotes, commas, `+` and `\` are sent exactly as typed. If AGT IAM refuses the app itself (wrong API key or App ID, an inactive app, a missing capability), or the App ID is missing, members see "AGT sign-in is unavailable" and the server log says why, without the key.
+
+## Remember me
+
+Off by default. While the Admin has switched on `session.rememberMe` (**Settings** → **Remember me**, or
+`config.yaml`), the sign-in page shows **Keep me signed in on this device** under the form, for local and AGT accounts
+alike. It starts unticked every time; its help text says not to use it on a shared or public device.
+
+- A remembered **local** member stays signed in until `session.rememberMeDays` after their last visit: about once a
+  day, using the site moves the end forward again.
+- A remembered **AGT** member stays signed in until `session.rememberMeDays` after signing in, and then signs in
+  again. The session is never extended, because AGT IAM sends their role, tier and security level only at a sign-in:
+  a longer session would keep old access longer. A change in AGT IAM (a new tier, a lower level, a new password)
+  reaches the Knowledge Base only at their next sign-in, so a remembered AGT member keeps their access until then.
+  They, or the Admin, can end it at once with **Sign out on all devices** or the Members tab's **Sign out**.
+- Ticking the box never makes a session shorter than an ordinary one (`session.ttlHours`).
+- Switching `session.rememberMe` off shortens every remembered local session to at most `session.ttlHours` from then
+  and signs remembered AGT members out; lowering `session.rememberMeDays` shortens every remembered session to the new
+  number of days. Both also apply when `config.yaml` sets the value, at the next start.
+- Anything that ends a member's access (deactivation, a role or level change, a password reset, deletion, or switching
+  `iam.enabled` off for AGT members) ends remembered sessions too. A member's own password change keeps the current
+  session remembered.
 
 ## Using the knowledge base
 

@@ -271,6 +271,8 @@ test.describe('settings (CFG-6, CFG-7)', () => {
       state('logs.serverMaxEntries', 100000, 'default'),
       state('logs.auditRetentionDays', 365, 'default'),
       state('logs.auditMaxEntries', 1000000, 'default'),
+      state('session.rememberMe', true, 'config', false),
+      state('session.rememberMeDays', 30, 'default'),
       state('iam.enabled', false, 'default'),
     ],
     iam: { enabled: false, available: false, missing: ['apiKey'] },
@@ -292,7 +294,7 @@ test.describe('settings (CFG-6, CFG-7)', () => {
     const name = page.getByLabel(/Application name/);
     await expect(name).toHaveValue('File Archive');
     await expect(name).toHaveAttribute('readonly', '');
-    await expect(page.getByText(/Set in the configuration file/)).toContainText('site.title');
+    await expect(page.getByText('Set in the configuration file (site.title)')).toBeVisible();
     await expect(page.getByLabel(/Subtitle or description/)).not.toHaveAttribute('readonly');
     const upload = page.getByLabel(/Largest backup upload/);
     await expect(upload).toHaveValue('');
@@ -304,6 +306,8 @@ test.describe('settings (CFG-6, CFG-7)', () => {
     await expect(page.getByRole('status').filter({ hasText: 'The settings were saved.' })).toBeVisible();
     const values = (sent as { values: Record<string, unknown> }).values;
     expect(values).not.toHaveProperty('site.title');
+    expect(values).not.toHaveProperty('session.rememberMe');
+    await expect(page.getByRole('checkbox', { name: /stay signed in on a device/ })).toBeDisabled();
     expect(values).toMatchObject({ 'site.subtitle': 'New subtitle', 'backup.maxZipBytes': 52428800 });
   });
 

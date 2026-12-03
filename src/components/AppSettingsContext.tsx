@@ -15,6 +15,7 @@ const defaults: ApplicationSettings = {
   access: { allowPublicBrowsing: true },
   iam: { signIn: false },
   uploads: { maxImageBytes: 10 * 1024 * 1024 },
+  rememberMe: { enabled: false, days: 30 },
 };
 
 interface AppSettingsContextValue {

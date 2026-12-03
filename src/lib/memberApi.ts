@@ -30,18 +30,18 @@ export function queryString(params: Record<string, unknown>) {
 }
 
 /** Signs a member in; the server sets the HttpOnly member session cookie. */
-export function createLocalSession(username: string, password: string) {
+export function createLocalSession(username: string, password: string, rememberMe = false) {
   return request<SessionUser>('/member/login', {
     method: 'POST',
-    body: { username, password },
+    body: rememberMe ? { username, password, rememberMe } : { username, password },
   });
 }
 
 /** Signs a member in with their AGT account; the server asks AGT IAM and sets the member session cookie. */
-export function createAgtSession(travellerName: string, password: string) {
+export function createAgtSession(travellerName: string, password: string, rememberMe = false) {
   return request<SessionUser>('/member/iam/login', {
     method: 'POST',
-    body: { travellerName, password },
+    body: rememberMe ? { travellerName, password, rememberMe } : { travellerName, password },
   });
 }
 
