@@ -125,25 +125,16 @@ const rateLimit = (max: number, windowMinutes: number) => Type.Object({
   max: Type.Integer({ minimum: 1, maximum: 100_000, default: max }),
   windowMinutes: Type.Integer({ minimum: 1, maximum: 1440, default: windowMinutes }),
 }, { additionalProperties: false, default: {} });
-/** The 1.x per-route limits; their 1.x defaults apply to whatever an entry leaves out. */
-const deprecatedRateLimit = Type.Object({
-  max: Type.Integer({ minimum: 1, maximum: 100_000, default: 10 }),
-  windowMinutes: Type.Integer({ minimum: 1, maximum: 1440, default: 15 }),
-}, { additionalProperties: false });
-
 const TrustProxy = Type.Union([
   Type.Boolean(),
   Type.String({ minLength: 1 }),
   Type.Array(Type.String({ minLength: 1 }), { minItems: 1 }),
-  // Deprecated: a number of proxy hops, the 1.x setting for the Compose stack's Nginx; accepted until 3.0.0 (VER-10).
-  integer(0, 10),
 ]);
 
 /**
  * The configuration file schema. Every key is optional. Dashboard-editable
  * keys have no default here: `undefined` means "not set in the file", and
  * `settingStates()` falls back to the dashboard value or the default.
- * Keys described as deprecated are 1.x names, accepted until 3.0.0 (VER-10).
  */
 export const ConfigSchema = Type.Object({
   server: group({
@@ -151,8 +142,6 @@ export const ConfigSchema = Type.Object({
     port: Type.Integer({ minimum: 1, maximum: 65_535, default: defaultPort }),
     trustProxy: Type.Union(TrustProxy.anyOf, { default: false }),
     logLevel: Type.Union(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'].map((level) => Type.Literal(level)), { default: 'info' }),
-    /** Deprecated: an https:// value still marks session cookies Secure under `auto` until 3.0.0. */
-    frontendOrigin: optional(Type.String({ pattern: '^https?://[^/\\s]+$' })),
   }),
   storage: group({
     dataDir: Type.String({ minLength: 1, default: 'data' }),
@@ -172,21 +161,12 @@ export const ConfigSchema = Type.Object({
     ttlHours: Type.Number({ minimum: 1, maximum: 168, default: 12 }),
     secureCookie: optional(Type.Union([Type.Literal('auto'), Type.Boolean()])),
   }),
-  /** Deprecated: `session.ttlHours` and `session.secureCookie` replace it. */
-  adminSession: group({
-    ttlHours: optional(Type.Number({ minimum: 1, maximum: 168 })),
-    secureCookie: optional(Type.Union([Type.Literal('auto'), Type.Boolean()])),
-  }),
   rateLimits: group({
     login: rateLimit(10, 15),
     setup: rateLimit(10, 15),
     adminUploads: rateLimit(120, 15),
     /** Members' image uploads (#74), a counter of its own. */
     imageUploads: rateLimit(120, 15),
-    /** Deprecated: Admin sign-in uses `login` unless this is set. */
-    adminLogin: optional(deprecatedRateLimit),
-    /** Deprecated: the Admin password change uses `login` unless this is set. */
-    adminPassword: optional(deprecatedRateLimit),
   }),
   site: group({
     title: fileSetting('site.title'),
@@ -242,20 +222,19 @@ export class ConfigError extends Error {
   }
 }
 
-/** 1.x keys moved to their CFG-5 names; the old name still works until 3.0.0 with a warning. */
-const renamedKeys: ReadonlyArray<readonly [string, string]> = [
-  ['site.applicationName', 'site.title'],
-  ['site.applicationSubtitle', 'site.subtitle'],
-  ['backup.maxBytes', 'backup.maxZipBytes'],
-  ['adminSession.secureCookie', 'session.secureCookie'],
-];
-
-/** Deprecated keys that keep their own meaning until 3.0.0. */
-const deprecatedKeys: Record<string, string> = {
-  'server.frontendOrigin': 'it no longer enables CORS (SEC-6); an https:// value only still marks session cookies Secure under `auto`, which a trusted proxy reporting HTTPS does too',
-  'adminSession.ttlHours': 'use session.ttlHours, which sets the Admin session lifetime when this key is absent',
-  'rateLimits.adminLogin': 'use rateLimits.login, which applies to Admin sign-in when this key is absent',
-  'rateLimits.adminPassword': 'use rateLimits.login, which applies to the Admin password change when this key is absent',
+/**
+ * The 1.x keys removed in 3.0.0 (VER-10, #66). They fail like any unknown key,
+ * but the error names what replaces them.
+ */
+const removedKeys: Record<string, string> = {
+  'site.applicationName': 'use site.title',
+  'site.applicationSubtitle': 'use site.subtitle',
+  'backup.maxBytes': 'use backup.maxZipBytes',
+  'adminSession.secureCookie': 'use session.secureCookie',
+  'adminSession.ttlHours': 'use session.ttlHours',
+  'rateLimits.adminLogin': 'use rateLimits.login',
+  'rateLimits.adminPassword': 'use rateLimits.login',
+  'server.frontendOrigin': 'remove it; session cookies are marked Secure when the request arrives over HTTPS, as a trusted proxy reports it, or with session.secureCookie: true',
 };
 
 type Tree = Record<string, unknown>;
@@ -271,22 +250,6 @@ function getPath(tree: Tree, key: string): unknown {
     node = node[part];
   }
   return node;
-}
-
-function setPath(tree: Tree, key: string, value: unknown) {
-  const parts = key.split('.');
-  let node = tree;
-  for (const part of parts.slice(0, -1)) {
-    if (!isTree(node[part])) node[part] = {};
-    node = node[part] as Tree;
-  }
-  node[parts.at(-1)!] = value;
-}
-
-function deletePath(tree: Tree, key: string) {
-  const parts = key.split('.');
-  const parent = getPath(tree, parts.slice(0, -1).join('.'));
-  if (isTree(parent)) delete parent[parts.at(-1)!];
 }
 
 /** The value `config.yaml` sets for a key, or undefined. */
@@ -325,8 +288,6 @@ export interface ConfigOptions {
 
 export interface ParsedConfigResult {
   config: AppConfig;
-  /** One line for each deprecated key the file uses; the server logs them at startup. */
-  warnings: string[];
 }
 
 /**
@@ -345,23 +306,13 @@ export function readConfig(text: string, options: ConfigOptions = {}): ParsedCon
   const tree = withoutNulls(raw) ?? {};
   if (!isTree(tree)) throw new ConfigError(`Invalid ${source}: (root): Expected object`);
 
-  const warnings: string[] = [];
-  for (const [from, to] of renamedKeys) {
-    const value = getPath(tree, from);
-    if (value === undefined) continue;
-    if (getPath(tree, to) !== undefined) {
-      throw new ConfigError(`Invalid ${source}: ${from}: deprecated name of ${to}, which is also set; remove ${from}`);
-    }
-    deletePath(tree, from);
-    setPath(tree, to, value);
-    warnings.push(`${source}: ${from} is deprecated and will be removed in 3.0.0; rename it to ${to}.`);
-  }
-  for (const [key, advice] of Object.entries(deprecatedKeys)) {
-    if (getPath(tree, key) !== undefined) warnings.push(`${source}: ${key} is deprecated and will be removed in 3.0.0; ${advice}.`);
-  }
+  const removed = Object.entries(removedKeys)
+    .filter(([key]) => getPath(tree, key) !== undefined)
+    .map(([key, advice]) => `${key}: Unexpected property (removed in 3.0.0; ${advice})`);
   if (typeof getPath(tree, 'server.trustProxy') === 'number') {
-    warnings.push(`${source}: server.trustProxy as a number of proxy hops is deprecated and will be removed in 3.0.0; set it to the address the proxy connects from (127.0.0.1, or the Docker network's gateway), or false without a proxy.`);
+    removed.push('server.trustProxy: a number of proxy hops is no longer accepted (removed in 3.0.0); set it to the address the proxy connects from (127.0.0.1, or the Docker network\'s gateway), or false without a proxy');
   }
+  if (removed.length > 0) throw new ConfigError(`Invalid ${source}: ${removed.join('; ')}`);
 
   // Defaults fill only absent keys; every value the file sets is then checked.
   const withDefaults = Value.Default(ConfigSchema, structuredClone(tree));
@@ -376,7 +327,7 @@ export function readConfig(text: string, options: ConfigOptions = {}): ParsedCon
     server: { ...parsed.server, host: parsed.server.host ?? options.defaultHost ?? '127.0.0.1' },
     session: { ...parsed.session, secureCookie: parsed.session.secureCookie ?? 'auto' },
   };
-  return { config, warnings };
+  return { config };
 }
 
 /** IAM credentials travel only over HTTPS, except to a loopback host (development and tests). */
@@ -392,7 +343,7 @@ function allowedIamUrl(value: string) {
   return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 }
 
-/** `readConfig()` without the warnings, for tests and tools. */
+/** `readConfig()`'s configuration, for tests and tools. */
 export function parseConfig(text: string, options: ConfigOptions = {}): AppConfig {
   return readConfig(text, options).config;
 }

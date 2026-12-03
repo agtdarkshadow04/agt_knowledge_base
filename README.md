@@ -306,7 +306,7 @@ Compose mounts `config.yaml` read-only at `/app/config.yaml`, and the local inst
 | `logs.auditRetentionDays`, `logs.auditMaxEntries` | `365`, `1000000` | How long and how many audit log entries are kept (30–3650 days, 10000–10000000 entries) |
 | `iam.enabled` | `false` | Whether members can sign in with their AGT account ([AGT sign-in](#agt-sign-in)). Switching it off signs every AGT member out |
 
-**Deprecated keys** (still accepted until 3.0.0; the server logs a warning for each one it finds): `site.applicationName` and `site.applicationSubtitle` (now `site.title` and `site.subtitle`), `backup.maxBytes` (now `backup.maxZipBytes`), `adminSession.secureCookie` (now `session.secureCookie`), `adminSession.ttlHours` (the Admin lifetime, overriding `session.ttlHours`), `rateLimits.adminLogin` and `rateLimits.adminPassword` (overriding `rateLimits.login` for those routes), `server.frontendOrigin` (when `https://`, makes the session cookies `Secure` under `auto`), and a number of proxy hops as `server.trustProxy` (the 1.x setting for the bundled Nginx). A deprecated key next to its new name stops the server.
+**Removed keys** (3.0.0): the 1.x keys deprecated in 2.0.0 now stop the server like any unknown key, and the message names what replaces each: `site.applicationName` and `site.applicationSubtitle` (use `site.title` and `site.subtitle`), `backup.maxBytes` (use `backup.maxZipBytes`), `adminSession.secureCookie` and `adminSession.ttlHours` (use `session.secureCookie` and `session.ttlHours`), `rateLimits.adminLogin` and `rateLimits.adminPassword` (use `rateLimits.login`), and `server.frontendOrigin` (remove it: with `session.secureCookie: auto`, cookies are `Secure` when the request arrives over HTTPS, as a trusted proxy reports it). `server.trustProxy` no longer takes a number of proxy hops: set the address the proxy connects from.
 
 ### Environment variables
 
@@ -322,7 +322,7 @@ Set by the Dockerfile or Compose file, or for development: `AGT_KNOWLEDGE_BASE_C
 
 With Docker Compose, `.env.db` holds `POSTGRES_PASSWORD`, the database superuser's password, which only the `db` container reads (DEP-3); the `db` container also receives `AGT_KNOWLEDGE_BASE_DB_PASSWORD` to create the app role on its first start.
 
-**Deprecated variables** (still read until 3.0.0, each with a startup warning): `AGT_SETUP_PASSWORD`, `CONFIG_FILE`, `DB_PASSWORD`, `DATABASE_URL` (use the `AGT_KNOWLEDGE_BASE_` names above), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DATABASE_SSL` (use `database.*` in `config.yaml`), and `AUTH_MODE` (only `local` is accepted). `MIGRATION_TARGET_ID` is no longer used.
+**Removed variables** (3.0.0): the server no longer reads the 1.x names `AGT_SETUP_PASSWORD`, `CONFIG_FILE`, `DB_PASSWORD`, `DATABASE_URL` (use the `AGT_KNOWLEDGE_BASE_` names above), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DATABASE_SSL` (use `database.*` in `config.yaml`), or `AUTH_MODE`. A leftover one is ignored without a warning, so rename them before upgrading: a database password only in `DB_PASSWORD` stops the server with "AGT_KNOWLEDGE_BASE_DB_PASSWORD must be set". `MIGRATION_TARGET_ID` is no longer used.
 
 `API_HOST`, `API_PORT`, `APP_ORIGIN`, `LOCAL_FRONTEND_ORIGIN`, and `LOCAL_AUTH_SESSION_HOURS` are no longer read: use `server.*` and `session.ttlHours` in `config.yaml`. `LOCAL_USER_PASSWORD` and `AGT_KNOWLEDGE_BASE_LOCAL_USER_PASSWORD` went with the member-recovery command, and Compose no longer reads `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_BIND_ADDRESS`, `POSTGRES_PORT`, `APP_BIND_ADDRESS` or `APP_PORT`. `LOCAL_AUTH_SECRET` is no longer used (members have cookie sessions); the server logs a reminder while it is still set.
 
@@ -598,7 +598,7 @@ GitHub Actions runs `npm run check` and `npm run test:e2e`, each with a PostgreS
 Look at the **Server log** tab first: startup problems, warnings and every unexpected error are there, with request IDs. If the server does not start, read its standard output instead: `docker compose logs knowledge-base`, or `journalctl -u agt-knowledge-base`.
 
 - **The server refuses to start.** The last log line says why:
-  - *Invalid config.yaml*: an unknown key or invalid value, named in the message (see [Configuration reference](#configuration-reference)); a deprecated key next to its new name also stops it.
+  - *Invalid config.yaml*: an unknown key or invalid value, named in the message (see [Configuration reference](#configuration-reference)); a 1.x key removed in 3.0.0 is named with its replacement.
   - *The database role is a superuser*: connect as `agt_knowledge_base` (`database.user`), created as in [Installation](#installation).
   - *A newer schema*: the database was migrated by a newer version; see [Rolling back](#rolling-back).
   - *The preview database is the app's database*: set `database.previewName` to another database.

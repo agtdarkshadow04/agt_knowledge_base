@@ -305,8 +305,8 @@ Members put images in articles (#74). An image is a file of its own, shown in Ma
 | --- | --- | --- |
 | `POST /api/member/login` | `rateLimits.login` | 10 per 15 minutes |
 | `POST /api/member/iam/login` | `rateLimits.login` | 10 per 15 minutes |
-| `POST /api/admin/login` | `rateLimits.login` (deprecated `rateLimits.adminLogin` overrides it) | 10 per 15 minutes |
-| `POST /api/admin/password` | `rateLimits.login` (deprecated `rateLimits.adminPassword` overrides it) | 10 per 15 minutes |
+| `POST /api/admin/login` | `rateLimits.login`, on its own counter | 10 per 15 minutes |
+| `POST /api/admin/password` | `rateLimits.login`, on its own counter | 10 per 15 minutes |
 | `POST /api/setup` | `rateLimits.setup` | 10 per 15 minutes |
 | `POST /api/admin/restore` | `rateLimits.adminUploads` | 120 per 15 minutes |
 | `POST /api/images` | `rateLimits.imageUploads` | 120 per 15 minutes |

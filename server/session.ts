@@ -103,7 +103,7 @@ export class AdminAuthService {
   ) {}
 
   private ttlHours() {
-    return this.context.config.adminSession.ttlHours ?? this.context.config.session.ttlHours;
+    return this.context.config.session.ttlHours;
   }
 
   private async newSession(sql: repo.Sql, username: string): Promise<AdminSessionResult> {

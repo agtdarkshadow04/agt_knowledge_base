@@ -21,6 +21,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/session`, `POST /api/admin/password`,
   `GET /api/settings/public` and the multipart `POST /api/admin/restore` instead (see *Removed*). Move article
   protection, pinning and verification from `PATCH` to `POST` on the same paths before 4.0.0.
+- **Rename the 1.x configuration before upgrading.** The `config.yaml` keys and environment variables deprecated in
+  2.0.0 are gone (see *Removed*). A removed key now stops the server, and the message names its replacement. A
+  removed variable is silently ignored, so set the `AGT_KNOWLEDGE_BASE_` names and `database.*` keys first: with the
+  database password only in `DB_PASSWORD`, the server stops with "AGT_KNOWLEDGE_BASE_DB_PASSWORD must be set".
+  `server.trustProxy` takes the proxy's address instead of a number of hops.
 - **API clients: the 1.x fields are gone** (see *Removed*). Read `error` and `fields` of an error body, not `code`
   and `issues`; page article lists with `limit` and `cursor`, since `page` or `pageSize` now answers
   `400 validation_failed`; send `/api/admin/settings` changes as `{ "values": { … } }` and read `states`; read
@@ -132,6 +137,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   - `migrations` in restore previews and reports: use `schemaVersion`;
   - `required` in `GET /api/setup/status` (use `adminExists`) and `setupPasswordSet` in the Admin session (use
     `setupPasswordStillSet`) (AUTH-5, AUTH-6).
+- The 1.x configuration deprecated in 2.0.0 (CFG-2, CFG-5,
+  [#66](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/66)):
+  - the `config.yaml` keys `site.applicationName`, `site.applicationSubtitle`, `backup.maxBytes`,
+    `adminSession.secureCookie`, `adminSession.ttlHours`, `rateLimits.adminLogin`, `rateLimits.adminPassword` and
+    `server.frontendOrigin`, and a number of proxy hops as `server.trustProxy`. Each now fails like an unknown key,
+    naming what replaces it, and the startup warnings for them are gone. Admin sign-in and the Admin password change
+    use `rateLimits.login`, each on its own counter;
+  - the environment variables `AGT_SETUP_PASSWORD`, `CONFIG_FILE`, `DB_PASSWORD`, `DATABASE_URL`, `DB_HOST`,
+    `DB_PORT`, `DB_NAME`, `DB_USER`, `DATABASE_SSL` and `AUTH_MODE`, which are no longer read. A leftover
+    `AUTH_MODE=cognito` no longer stops the server.
 
 ### Fixed
 

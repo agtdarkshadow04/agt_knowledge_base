@@ -205,25 +205,15 @@ const json = (statusCode: number, body: unknown, headers: Record<string, string 
   { statusCode, body, headers: { ...headers, ...jsonType } }
 );
 
-/**
- * `server.trustProxy`: false uses the socket address, true trusts every
- * X-Forwarded-For hop, a string or list names trusted proxy addresses, and a
- * number trusts that many proxies nearest the server.
- */
-function trustProxyOption(trustProxy: AppConfig['server']['trustProxy']) {
-  if (typeof trustProxy !== 'number') return trustProxy;
-  return (_address: string, hop: number) => hop < trustProxy;
-}
-
-/** The limit each rate-limit bucket uses (SEC-7); the deprecated 1.x keys still override theirs until 3.0.0. */
+/** The limit each rate-limit bucket uses (SEC-7); the credential checks share `rateLimits.login`, each with its own counter. */
 function rateLimitRule(config: AppConfig, name: RateLimitName) {
   const limits = config.rateLimits;
   switch (name) {
     case 'login': return limits.login;
     case 'iamLogin': return limits.login;
     case 'memberPassword': return limits.login;
-    case 'adminLogin': return limits.adminLogin ?? limits.login;
-    case 'adminPassword': return limits.adminPassword ?? limits.login;
+    case 'adminLogin': return limits.login;
+    case 'adminPassword': return limits.login;
     case 'setup': return limits.setup;
     case 'adminUploads': return limits.adminUploads;
     case 'imageUploads': return limits.imageUploads;
@@ -316,7 +306,8 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
   const { config } = context;
   const app = Fastify({
     ...(options.loggerInstance ? { loggerInstance: options.loggerInstance } : { logger: options.logger ?? false }),
-    trustProxy: trustProxyOption(config.server.trustProxy),
+    // false uses the socket address, true trusts every X-Forwarded-For hop, and a string or list names trusted proxies.
+    trustProxy: config.server.trustProxy,
     bodyLimit: defaultMaxBodyBytes,
     // LOG-10: request IDs link an audit entry to its server log entry, across restarts too.
     genReqId: () => randomUUID(),
@@ -349,13 +340,12 @@ export function buildApp(context: AppContext, options: BuildAppOptions = {}) {
 
   /**
    * Whether session cookies get the Secure attribute (AUTH-8). `auto` sets it
-   * when the request arrived over HTTPS, as a trusted proxy reports it, or when
-   * the deprecated `server.frontendOrigin` is an HTTPS origin.
+   * when the request arrived over HTTPS, as a trusted proxy reports it.
    */
   function secureCookie(request: FastifyRequest) {
-    const { session, server } = config;
+    const { session } = config;
     if (session.secureCookie !== 'auto') return session.secureCookie;
-    return request.protocol === 'https' || Boolean(server.frontendOrigin?.startsWith('https:'));
+    return request.protocol === 'https';
   }
 
   function adminSessionBody(username: string) {
