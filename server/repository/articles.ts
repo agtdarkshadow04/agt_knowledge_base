@@ -240,14 +240,20 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
     ];
     const where = conditions.join(' AND ');
     // The sort column, and its value as exact text for the cursor (timestamps keep their microseconds).
-    const sortColumns = { createdAt: 'a.created_at', modifiedAt: 'a.updated_at', title: 'lower(a.title)' } as const;
+    // #82: relevance ranks by the title (weight A) and content (weight B) matches of the search, $1. A real's text
+    // form reads back as the same real, so the cursor compares exactly.
+    const rank = `ts_rank(a.search_vector, websearch_to_tsquery('simple', $1))`;
+    const relevance = query.sort === 'relevance';
+    const sortColumns = { createdAt: 'a.created_at', modifiedAt: 'a.updated_at', title: 'lower(a.title)', relevance: rank } as const;
     const sortKeys = {
       createdAt: `to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       modifiedAt: `to_char(a.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       title: 'lower(a.title)',
+      relevance: `${rank}::text`,
     } as const;
     const column = sortColumns[query.sort];
-    const direction = query.direction === 'asc' ? 'ASC' : 'DESC';
+    // The best match first: `direction` does not apply to relevance.
+    const direction = relevance || query.direction !== 'asc' ? 'DESC' : 'ASC';
     const params: unknown[] = [
       query.search,
       query.tagId,
@@ -260,9 +266,13 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
 
     // Keyset paging: the order is pinned first, then the sort column, then the
     // ID as a unique tie-breaker, so pages never overlap or skip items (API-8).
+    // Relevance leaves pinning out: the best match comes first, pinned or not (#82).
     const pageParams: unknown[] = [];
     let after = '';
-    if (query.after) {
+    if (query.after && relevance) {
+      pageParams.push(query.after.value, query.after.id);
+      after = ` AND (${rank} < $8::real OR (${rank} = $8::real AND a.id < $9::uuid))`;
+    } else if (query.after) {
       const later = query.direction === 'asc' ? '>' : '<';
       const cast = query.sort === 'title' ? 'text' : 'timestamptz';
       pageParams.push(query.after.isPinned, query.after.value, query.after.id);
@@ -285,7 +295,7 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
          JOIN app_users creator ON creator.user_id = a.created_by
          JOIN app_users editor ON editor.user_id = a.modified_by
          WHERE ${where}${after}
-         ORDER BY a.is_pinned DESC, ${column} ${direction}, a.id ${direction}
+         ORDER BY ${relevance ? '' : 'a.is_pinned DESC, '}${column} ${direction}, a.id ${direction}
          LIMIT $${limitIndex}`,
         [...params, ...pageParams, query.limit + 1],
       ),

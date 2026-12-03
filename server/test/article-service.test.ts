@@ -75,16 +75,20 @@ class MemoryRepository implements ArticleRepository {
     if (query.protection !== 'all') items = items.filter((item) => item.isProtected === (query.protection === 'protected'));
     if (query.verification !== 'all') items = items.filter((item) => item.isVerified === (query.verification === 'verified'));
     items = items.filter((item) => canViewArticleVisibility(viewer, item.visibility));
+    const relevance = query.sort === 'relevance';
     const key = (item: { isPinned: boolean; id: string; title: string; createdAt: string; modifiedAt: string }) => ({
       isPinned: item.isPinned,
-      value: query.sort === 'title' ? item.title.toLowerCase() : item[query.sort],
+      // Relevance here: a title match ranks above a content match, as weights A and B do in PostgreSQL.
+      value: query.sort === 'title' ? item.title.toLowerCase()
+        : query.sort === 'relevance' ? (item.title.toLowerCase().includes(search) ? '1' : '0.5')
+          : item[query.sort],
       id: item.id,
     });
-    // The repository's order: pinned first, then the sort key, then the ID.
+    // The repository's order: pinned first (not for relevance), then the sort key, then the ID.
     const compare = (left: ArticleCursor, right: ArticleCursor) => {
-      if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1;
+      if (!relevance && left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1;
       const result = left.value.localeCompare(right.value) || left.id.localeCompare(right.id);
-      return query.direction === 'asc' ? result : -result;
+      return query.direction === 'asc' && !relevance ? result : -result;
     };
     items.sort((left, right) => compare(key(left), key(right)));
     const total = items.length;

@@ -167,7 +167,7 @@ export interface ArticleRevisionRecord {
 /** Where a page of articles starts: after the item with these sort keys (API-8). */
 export interface ArticleCursor {
   isPinned: boolean;
-  /** The sort column's value: an ISO timestamp with microseconds, or the lower-cased title. */
+  /** The sort column's value: an ISO timestamp with microseconds, the lower-cased title, or the rank as text (#82). */
   value: string;
   id: string;
 }

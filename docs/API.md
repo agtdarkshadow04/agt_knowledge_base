@@ -187,12 +187,14 @@ On a conflict, reload the resource, reapply the change, and retry with the new v
 | `pinned` | `all`, `pinned` | `all` |
 | `protection` | `all`, `protected`, `unprotected` | `all` |
 | `verification` | `all`, `verified`, `unverified` | `all` |
-| `sort` | `createdAt`, `modifiedAt`, `title` | `modifiedAt` |
+| `sort` | `createdAt`, `modifiedAt`, `title`, `relevance` (only with `search`) | `modifiedAt` |
 | `direction` | `asc`, `desc` | `desc` |
 | `limit` | 1–200 | `50` |
 | `cursor` | The `nextCursor` of the previous page | first page |
 
-Pinned articles always sort first, then the `sort` field, then the article ID as a tie-breaker, so pages never overlap or skip articles while others are added or changed. `nextCursor` is `null` on the last page. Send the same filters and sort with every page: a cursor made for another sort order, or one that cannot be decoded, answers `400 invalid_request`. `total` counts every article that matches the filters. Items are summaries with an `excerpt` instead of `content`; fetch an article by ID for its full Markdown.
+Pinned articles sort first, then the `sort` field, then the article ID as a tie-breaker, so pages never overlap or skip articles while others are added or changed. `nextCursor` is `null` on the last page. Send the same filters and sort with every page: a cursor made for another sort order, or one that cannot be decoded, answers `400 invalid_request`. `total` counts every article that matches the filters.
+
+`sort=relevance` (#82) ranks the matches of `search` by how well they match, with words in the title counting more than words in the content (PostgreSQL `ts_rank` over the title and content), the best match first and then the article ID. It ignores `direction` and does not put pinned articles first: the best match comes first, pinned or not. Without a `search` term it answers `400 validation_failed` with a `not_allowed` field error on `sort`. Like every order, it lists only articles the reader may read. Items are summaries with an `excerpt` instead of `content`; fetch an article by ID for its full Markdown.
 
 The public routes `GET /api/articles` and `GET /api/articles/{id}` answer with their own schemas (API-3), so the serializer drops any field they do not list. They still carry `createdBy` and `modifiedBy`, the member user IDs, marked `deprecated: true`; these leave public responses in 4.0.0. Show `createdByName` and `modifiedByName` instead.
 

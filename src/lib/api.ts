@@ -52,7 +52,7 @@ export interface ListArticlesQuery {
   pinned: 'all' | 'pinned';
   protection: 'all' | 'protected' | 'unprotected';
   verification: 'all' | 'verified' | 'unverified';
-  sort: 'createdAt' | 'modifiedAt' | 'title';
+  sort: 'createdAt' | 'modifiedAt' | 'title' | 'relevance';
   direction: 'asc' | 'desc';
   /** Items per page: 1–200, default 50 (API-8). */
   limit: number;
@@ -162,7 +162,8 @@ export interface ArticleRevision {
   version: number;
 }
 
-export type ArticleSort = 'createdAt' | 'modifiedAt' | 'title';
+/** `relevance` (#82) only with a search term: the best match first. */
+export type ArticleSort = 'createdAt' | 'modifiedAt' | 'title' | 'relevance';
 export type SortDirection = 'asc' | 'desc';
 
 export interface ArticleListResponse {

@@ -102,6 +102,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `session.ttlHours`; lowering the days shortens every remembered session. `POST /api/member/login` and
   `POST /api/member/iam/login` take an optional `rememberMe`, and `GET /api/settings/public` answers
   `rememberMe: { enabled, days }`. Migration `0023` adds `member_sessions.remembered`.
+- **Search results by relevance** ([#82](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/82)): a
+  search is sorted by **Relevance** unless the reader picked another sort, so an article titled with the search words
+  comes before one that only mentions them; clearing the search returns to the previous sort. The best match comes
+  first even when other articles are pinned. `GET /api/articles` and `GET /api/member/articles` accept
+  `sort=relevance`, only together with `search` (`400 validation_failed` otherwise), and page it with the same
+  cursors (API-8).
 - **Pinned toolbars while writing** ([#80](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/80)): in the
   article editor, the Save/Cancel bar stays below the site header and the visual editor's formatting toolbar below
   that bar while a long article scrolls, at every width. Where the header and the bar would take more than about a

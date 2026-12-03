@@ -476,7 +476,7 @@ export const ArticleListQuery = object({
   pinned: Type.Optional(text('`all` or `pinned`.')),
   protection: Type.Optional(text('`all`, `protected` or `unprotected`.')),
   verification: Type.Optional(text('`all`, `verified` or `unverified`.')),
-  sort: Type.Optional(text('`createdAt`, `modifiedAt` or `title`.')),
+  sort: Type.Optional(text('`createdAt`, `modifiedAt`, `title`, or `relevance` (only with `search`: the best match first, pinned articles not first, `direction` ignored).')),
   direction: Type.Optional(text('`asc` or `desc`.')),
   limit: Type.Optional(text('1–200, default 50 (API-8).')),
   cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
