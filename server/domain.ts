@@ -64,6 +64,8 @@ export interface LocalUserRecord {
   isActive: boolean;
   /** How the member signs in: a local password or their AGT account. */
   authSource: 'local' | 'agt_iam';
+  /** A local member whose stored password hash can no longer verify, such as a 1.x one: they cannot sign in until the Admin resets it (#66). */
+  passwordResetRequired: boolean;
   /** The AGT traveller ID of an AGT member. */
   agtTravellerId?: string;
   /** The AGT IAM permission tier an AGT member had at their last sign-in. */

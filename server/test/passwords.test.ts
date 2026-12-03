@@ -54,11 +54,12 @@ describe('password hashing (AUTH-2)', () => {
     }
   });
 
-  it('verifies a migrated 1.x hash and asks for a rehash', async () => {
+  it('refuses a migrated 1.x hash, whose profile 3.0.0 removed, even with the right password and without a rehash (#66)', async () => {
     const stored = await migratedLegacyHash('Permanent123!');
-    assert.ok(parseHash(stored));
-    assert.deepEqual(await verifyPassword('Permanent123!', stored), { ok: true, rehash: true });
-    assert.deepEqual(await verifyPassword('Wrong-Password1', stored), { ok: false, malformed: false });
+    assert.match(stored, /^scrypt\$16384\$8\$1\$/);
+    assert.equal(parseHash(stored), null);
+    assert.deepEqual(await verifyPassword('Permanent123!', stored), { ok: false, malformed: true });
+    assert.deepEqual(SCRYPT_PROFILES, [{ N: 32768, r: 8, p: 1 }]);
   });
 });
 

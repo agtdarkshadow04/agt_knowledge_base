@@ -146,9 +146,9 @@ describe('Admin sign-in and sessions (AUTH-3, AUTH-4, AUTH-8)', () => {
     assert.ok(!JSON.stringify(log.error.mock.calls).includes('scrypt$'));
   });
 
-  dataWriteIt('rehashes a password stored with the 1.x profile on sign-in', async () => {
+  dataWriteIt('rehashes a password stored with an older supported profile on sign-in (AUTH-2)', async () => {
     auth.verifyPassword.mock.mockImplementationOnce(async () => ({ ok: true, rehash: true }));
-    adminRow('scrypt$16384$8$1$legacy$legacy');
+    adminRow('scrypt$older$profile');
     await service().login('Atlas', 'Permanent123!');
     const update = database.query.mock.calls.find(({ arguments: [sql] }) => sql.startsWith('UPDATE admin'))!;
     assertEquals(update.arguments[1], [match.stringMatching(/^scrypt\$32768\$8\$1\$/)]);
@@ -254,9 +254,9 @@ describe('member sign-in and sessions (AUTH-1 deviation)', () => {
     assert.equal(database.query.mock.calls.some(({ arguments: [sql] }) => sql.includes('INSERT INTO member_sessions')), false);
   });
 
-  dataWriteIt('rehashes a 1.x password on sign-in', async () => {
+  dataWriteIt('rehashes a member password stored with an older supported profile on sign-in (AUTH-2)', async () => {
     auth.verifyPassword.mock.mockImplementationOnce(async () => ({ ok: true, rehash: true }));
-    database.query.mock.mockImplementation(async (sql: string) => (sql.startsWith('SELECT') ? { rows: [memberRow('legacy')] } : { rows: [] }));
+    database.query.mock.mockImplementation(async (sql: string) => (sql.startsWith('SELECT') ? { rows: [memberRow('older-profile')] } : { rows: [] }));
     await members().login('traveller', 'Permanent123!');
     const update = database.query.mock.calls.find(({ arguments: [sql] }) => sql.startsWith('UPDATE local_users'))!;
     assertEquals(update.arguments[1], ['10000000-0000-4000-8000-000000000001', match.stringMatching(/^scrypt\$32768\$/)]);

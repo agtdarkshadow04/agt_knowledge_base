@@ -168,6 +168,46 @@ The app then takes the client address for rate limits from the `X-Forwarded-For`
 
 The new version applies pending migrations before it listens; several processes starting together take turns under a database lock. The **Server log** tab lists every migration, and the dashboard header shows the new version.
 
+#### Upgrading from 2.x to 3.0
+
+Upgrade from 2.1.0, the last 2.x release.
+
+**Before upgrading, reset the passwords still stored in the 1.x format.** 3.0 no longer verifies the password hashes that 1.x made (`scrypt$16384$8$1$…`, AUTH-2). 2.x converted each of them at the account's next sign-in, so they remain only on accounts that have not signed in since the upgrade to 2.0 and have not had a password reset. Such an account cannot sign in to 3.0 until its password is reset. While still on 2.1.0, list them with this read-only query. It prints the kind of account and its username, never a hash, and leaves out AGT members, who have no password here:
+
+- **Docker Compose:**
+
+  <!-- password-check:compose -->
+  ```bash
+  docker compose exec -T db psql -U agt_knowledge_base -d agt_knowledge_base --no-psqlrc <<'SQL'
+SELECT 'member' AS account, username
+  FROM local_users
+ WHERE auth_source = 'local' AND password_hash LIKE 'scrypt$16384$8$1$%'
+UNION ALL
+SELECT 'admin', username
+  FROM admin
+ WHERE password_hash LIKE 'scrypt$16384$8$1$%'
+ ORDER BY account, username;
+SQL
+  ```
+
+- **Local installation:**
+
+  <!-- password-check:local -->
+  ```bash
+  sudo -u postgres psql -d agt_knowledge_base --no-psqlrc <<'SQL'
+SELECT 'member' AS account, username
+  FROM local_users
+ WHERE auth_source = 'local' AND password_hash LIKE 'scrypt$16384$8$1$%'
+UNION ALL
+SELECT 'admin', username
+  FROM admin
+ WHERE password_hash LIKE 'scrypt$16384$8$1$%'
+ ORDER BY account, username;
+SQL
+  ```
+
+Reset each listed member's password in the **Members** tab, and tell them the new one. If the Admin is listed, sign in at `/admin` before upgrading: 2.1.0 converts the hash. Once on 3.0, the **Members** tab marks any member who was missed as *Can't sign in until the password is reset*, until their password is reset. An Admin who was missed follows [The Admin is locked out](#troubleshooting).
+
 #### Upgrading from 1.x to 2.0
 
 2.0 replaces the 1.x stack: one app container instead of Nginx, API and migration containers, PostgreSQL 18 instead of 16, new volume names, and the site on `127.0.0.1:8081` instead of port 8080. The 1.x data moves into the new database once, with `pg_dump`, and 2.0 migrates it at its first start. The 1.x containers' volumes are left alone, so going back to 1.x needs nothing but the old files. 2.0 cannot restore 1.x backup archives.

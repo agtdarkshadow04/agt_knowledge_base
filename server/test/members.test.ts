@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { after, describe, it } from 'node:test';
-import { closeTestServers, createTestServer, type TestServer } from './postgres.js';
+import pg from 'pg';
+import { connectionParameters } from '../db.js';
+import { closeTestServers, createTestServer, testDatabaseUrl, type TestServer } from './postgres.js';
 
 /**
  * Member accounts as spec §9.4 defines them, on a real PostgreSQL database: the Admin's Members tab routes
@@ -49,6 +52,23 @@ async function signIn(target: TestServer, username: string, password = memberPas
 
 function memberSession(target: TestServer, memberCookie: string) {
   return target.app.inject({ method: 'GET', url: '/api/member/session', headers: { cookie: memberCookie } });
+}
+
+/** Runs SQL as the test role, outside the app: for state the API cannot make, such as a 1.x password hash. */
+async function query(target: TestServer, sql: string, values: unknown[] = []) {
+  const url = connectionParameters({ connectionString: testDatabaseUrl(), ssl: false });
+  const client = new pg.Client({ ...url, database: target.database });
+  await client.connect();
+  try {
+    return (await client.query(sql, values)).rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A well-formed hash in the 1.x profile that 3.0.0 removed (AUTH-2, #66). */
+function oneXHash() {
+  return `scrypt$16384$8$1$${randomBytes(16).toString('base64')}$${randomBytes(64).toString('base64')}`;
 }
 
 describe('the Members tab (spec MEM-7)', () => {
@@ -192,6 +212,38 @@ describe('the Members tab (spec MEM-7)', () => {
       payload: { username: 'scribe', displayName: 'Renamed', role: 'Editor', isActive: true },
     });
     assert.equal(JSON.parse(replaced.body).displayName, 'Renamed');
+  });
+});
+
+describe('passwords in the 1.x format, removed in 3.0.0 (AUTH-2, #66)', () => {
+  it('refuses the sign-in without a rehash, marks the member in the Members tab, and clears the mark with a reset', async () => {
+    const { target, admin } = await server();
+    const created = JSON.parse((await createMember(target, admin, 'oldtimer')).body).member;
+    await createMember(target, admin, 'newcomer');
+    const stored = oneXHash();
+    await query(target, 'UPDATE local_users SET password_hash = $2 WHERE id = $1', [created.id, stored]);
+
+    const list = async () => {
+      const reply = await target.app.inject({ method: 'GET', url: '/api/admin/members', headers: { cookie: admin } });
+      assert.equal(reply.statusCode, 200, reply.body);
+      assert.ok(!reply.body.includes('scrypt'), 'no hash in the answer');
+      return Object.fromEntries(JSON.parse(reply.body).items.map((member: { username: string; passwordResetRequired: boolean }) => [member.username, member.passwordResetRequired]));
+    };
+    assert.deepEqual(await list(), { oldtimer: true, newcomer: false });
+
+    // Even a password that 1.x would have accepted no longer signs in, and the stored hash is left alone.
+    const refused = await target.app.inject({ method: 'POST', url: '/api/member/login', headers: csrf, payload: { username: 'oldtimer', password: memberPassword } });
+    assert.equal(refused.statusCode, 401, refused.body);
+    assert.equal(JSON.parse(refused.body).error, 'invalid_credentials');
+    assert.deepEqual(await query(target, 'SELECT password_hash FROM local_users WHERE id = $1', [created.id]), [{ password_hash: stored }]);
+
+    const reset = await target.app.inject({
+      method: 'POST', url: `/api/admin/members/${created.id}/password`, headers: { ...csrf, cookie: admin }, payload: { password: 'Fresh-Password-2!' },
+    });
+    assert.equal(reset.statusCode, 200, reset.body);
+    assert.equal(JSON.parse(reset.body).passwordResetRequired, false);
+    assert.deepEqual(await list(), { oldtimer: false, newcomer: false });
+    await signIn(target, 'oldtimer', 'Fresh-Password-2!');
   });
 });
 

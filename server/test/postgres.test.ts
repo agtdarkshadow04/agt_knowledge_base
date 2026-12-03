@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -800,5 +800,59 @@ describe('the drain across two processes (BAK-8, BAK-12)', () => {
     response.resume();
     await new Promise((resolve) => response.on('end', resolve));
     assert.equal((await restoring).statusCode, 200);
+  });
+});
+
+describe('the 3.0.0 password check of the README (AUTH-2, #66)', () => {
+  /** The SQL of the README's two `password-check` blocks, which must be the same query. */
+  function documentedQuery() {
+    const readme = readFileSync('README.md', 'utf8');
+    const block = (name: string) => {
+      const found = new RegExp(`<!-- password-check:${name} -->\\n\\s*\`\`\`bash\\n\\s*(.+?) <<'SQL'\\n([\\s\\S]+?)\\nSQL\\n`).exec(readme);
+      assert.ok(found, `README has no password-check:${name} block`);
+      return { command: found[1], sql: found[2] };
+    };
+    const compose = block('compose');
+    const local = block('local');
+    assert.equal(compose.command, 'docker compose exec -T db psql -U agt_knowledge_base -d agt_knowledge_base --no-psqlrc');
+    assert.equal(local.command, 'sudo -u postgres psql -d agt_knowledge_base --no-psqlrc');
+    assert.equal(compose.sql, local.sql);
+    return compose.sql;
+  }
+
+  it('lists the local members and the Admin with a 1.x hash, by username only, and skips AGT members', async () => {
+    const sql = documentedQuery();
+    assert.match(sql, /^SELECT /);
+    // Read-only: no statement that writes.
+    assert.doesNotMatch(sql, /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE)\b/i);
+
+    const target = await server();
+    const setup = await target.app.inject({
+      method: 'POST', url: '/api/setup', headers: csrf,
+      payload: { setupPassword: 'test-setup-password-1A!', username: 'keeper', password: adminPassword },
+    });
+    assert.equal(setup.statusCode, 201, setup.body);
+    const oneX = () => `scrypt$16384$8$1$${randomBytes(16).toString('base64')}$${randomBytes(64).toString('base64')}`;
+    const current = `scrypt$32768$8$1$${randomBytes(16).toString('base64')}$${randomBytes(64).toString('base64')}`;
+    await query(target.database, `
+      INSERT INTO local_users (id, username, password_hash, display_name, role, security_level) VALUES
+        ('${randomUUID()}', 'oldtimer', '${oneX()}', 'Old Timer', 'Editor', 0),
+        ('${randomUUID()}', 'another.old', '${oneX()}', 'Another', 'Moderator', 0),
+        ('${randomUUID()}', 'newcomer', '${current}', 'Newcomer', 'Editor', 0);
+      INSERT INTO local_users (id, display_name, role, security_level, auth_source, iam_traveller_id, iam_traveller_name)
+        VALUES ('${randomUUID()}', 'Wanderer', 'Editor', 0, 'agt_iam', 'traveller-1', 'Wanderer');
+    `);
+    const run = () => execFileSync('psql', ['--no-psqlrc', '-v', 'ON_ERROR_STOP=1'], { input: sql, env: connectionEnv(target.database), encoding: 'utf8' });
+
+    const before = run();
+    assert.ok(!before.includes('scrypt'), before);
+    const rows = before.split('\n').filter((line) => line.includes('|')).slice(1).map((line) => line.split('|').map((cell) => cell.trim()));
+    assert.deepEqual(rows, [['member', 'another.old'], ['member', 'oldtimer']]);
+
+    await query(target.database, `UPDATE admin SET password_hash = '${oneX()}'`);
+    const after = run();
+    assert.ok(!after.includes('scrypt'), after);
+    assert.match(after, /^\s*admin\s*\|\s*keeper\s*$/m);
+    assert.match(after, /\(3 rows\)/);
   });
 });
