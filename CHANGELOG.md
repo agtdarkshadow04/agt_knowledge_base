@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - `id` on the member in `POST /api/member/login`, `POST /api/member/iam/login` and `GET /api/member/session` (MEM-6).
 - An email address entered as the Traveller Name gets its own message, "Enter your Traveller Name, not an email
   address." (`400 validation_failed` with the field code `email_not_allowed`, IAM-5), in every language.
+- A startup warning (source `config`) when `server.host` in `config.yaml` is a loopback address (`127.0.0.1`,
+  `localhost`, `::1`) while `AGT_KNOWLEDGE_BASE_SERVER_HOST` asks for every interface, as the Docker image's
+  `0.0.0.0` does. The file wins, so the app then listens only inside its container: the healthcheck passes, but the
+  published port resets every connection and a reverse proxy answers `502`. Remove `server.host` from `config.yaml`
+  with Docker Compose ([#73](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/73)).
 
 ### Changed
 
@@ -60,6 +65,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `PUT /api/admin/users/{userId}/password` and `DELETE /api/admin/users/{userId}`. They keep their 2.1 requests
   and answers.
 - `sub` on the member in the member routes' answers: read `id` instead. It is removed in 4.0.0.
+
+### Fixed
+
+- A server that cannot listen on `server.host` and `server.port` (an address the machine or container does not
+  have, a port in use, a port below 1024) now stops with exit code 1 and one clear log line that names the cause
+  (SRV-8), instead of an uncaught exception, a stack trace and a restart loop
+  ([#73](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/73)).
 
 ### Security
 

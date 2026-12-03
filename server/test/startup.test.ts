@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseConfig } from '../config.js';
-import { databaseSettings, envValue, loadStartup, StartupError } from '../startup.js';
+import { databaseSettings, envValue, isLoopbackHost, listenFailureMessage, loadStartup, StartupError } from '../startup.js';
 
 function configFile(text: string) {
   const path = join(mkdtempSync(join(tmpdir(), 'agt-startup-')), 'config.yaml');
@@ -102,5 +102,49 @@ describe('environment variables (CFG-2)', () => {
     assert.deepEqual(warnings, []);
     assert.equal(envValue({ DB_PASSWORD: 'b' }, 'DB_PASSWORD', warnings, 'DB_PASSWORD'), 'b');
     assert.equal(warnings.length, 1);
+  });
+});
+
+describe('the listening address (#73, SRV-8)', () => {
+  const docker = (host?: string) => loadStartup({
+    AGT_KNOWLEDGE_BASE_CONFIG_FILE: configFile(host === undefined ? '' : `server:\n  host: ${JSON.stringify(host)}\n`),
+    AGT_KNOWLEDGE_BASE_DB_PASSWORD: 'x',
+    AGT_KNOWLEDGE_BASE_SERVER_HOST: '0.0.0.0',
+  });
+
+  it('warns when server.host in config.yaml puts the Docker image\'s 0.0.0.0 on loopback', () => {
+    for (const host of ['127.0.0.1', '127.0.1.1', 'localhost', '::1']) {
+      const startup = docker(host);
+      assert.equal(startup.configFile.config.server.host, host, 'the file still wins (CFG-1)');
+      assert.deepEqual(startup.warnings, [
+        `server.host in config.yaml (${host}) overrides AGT_KNOWLEDGE_BASE_SERVER_HOST (0.0.0.0): the server listens only inside its own container, so the published port is unreachable. In Docker, remove server.host from config.yaml; Compose already publishes the port on 127.0.0.1 only.`,
+      ], host);
+    }
+  });
+
+  it('says nothing when server.host is unset or not loopback, or the variable is unset or loopback', () => {
+    assert.deepEqual(docker().warnings, []);
+    assert.deepEqual(docker('0.0.0.0').warnings, []);
+    assert.deepEqual(docker('192.168.1.20').warnings, []);
+    // The local installation: no variable, and 127.0.0.1 is the intended default.
+    for (const text of ['', 'server:\n  host: 127.0.0.1\n']) {
+      assert.deepEqual(loadStartup({ AGT_KNOWLEDGE_BASE_CONFIG_FILE: configFile(text), AGT_KNOWLEDGE_BASE_DB_PASSWORD: 'x' }).warnings, []);
+    }
+    assert.deepEqual(loadStartup({ AGT_KNOWLEDGE_BASE_CONFIG_FILE: configFile('server:\n  host: localhost\n'), AGT_KNOWLEDGE_BASE_DB_PASSWORD: 'x', AGT_KNOWLEDGE_BASE_SERVER_HOST: '127.0.0.1' }).warnings, []);
+  });
+
+  it('recognizes loopback hosts', () => {
+    for (const host of ['localhost', 'LOCALHOST', 'app.localhost', '127.0.0.1', '127.255.0.9', '::1', '[::1]', '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1']) assert.ok(isLoopbackHost(host), host);
+    for (const host of ['0.0.0.0', '::', '192.168.1.20', '128.0.0.1', 'fe80::1', '::2', 'db', 'localhost.example.com']) assert.ok(!isLoopbackHost(host), host);
+  });
+
+  it('turns each listen() error into one line that names the cause', () => {
+    const failure = (code: string) => Object.assign(new Error(`listen ${code}`), { code });
+    assert.equal(listenFailureMessage(failure('EADDRNOTAVAIL'), '192.168.1.20', 8081), 'Cannot listen on 192.168.1.20:8081: 192.168.1.20 is not an address of this machine or container. Set server.host to one of its addresses; in Docker, leave server.host unset.');
+    assert.match(listenFailureMessage(failure('EADDRINUSE'), '::1', 8081), /^Cannot listen on \[::1\]:8081: the port is already in use/);
+    assert.match(listenFailureMessage(failure('EACCES'), '0.0.0.0', 80), /permission denied\. Ports below 1024/);
+    assert.match(listenFailureMessage(failure('ENOTFOUND'), 'no-such-host', 8081), /no-such-host is not a known host name or address\. Check server\.host/);
+    assert.match(listenFailureMessage(new Error('boom'), '0.0.0.0', 8081), /^Cannot listen on 0\.0\.0\.0:8081: boom\. Check server\.host/);
+    for (const code of ['EADDRNOTAVAIL', 'EADDRINUSE', 'EACCES', 'ENOTFOUND', 'OTHER']) assert.doesNotMatch(listenFailureMessage(failure(code), 'h', 1), /\n/);
   });
 });

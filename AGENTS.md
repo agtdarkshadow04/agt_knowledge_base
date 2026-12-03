@@ -73,8 +73,8 @@ healthy (TEST-8), on pull requests and pushes to `main`. Releases follow `docs/R
 | --- | --- |
 | `docs/agt-webapp-spec.md` | Pinned copy of the AGT Web Application Specification v7.1.0 (tag `v7.1.0`). Never edit; `.gitattributes` keeps it byte-identical |
 | `CHANGELOG.md` | Release notes (Keep a Changelog 1.1.0), newest first (VER-9) |
-| `server/index.ts` | Entry point and the only server file that reads `process.env`: builds the `AppContext` from `loadStartup()`, logs deprecation warnings, listens, shuts down on SIGTERM/SIGINT |
-| `server/startup.ts` | `loadStartup(env)`: the CFG-2 `AGT_KNOWLEDGE_BASE_*` variables (and their deprecated 1.x names), `config.yaml` loading and the database settings, for `server/index.ts` |
+| `server/index.ts` | Entry point and the only server file that reads `process.env`: builds the `AppContext` from `loadStartup()`, logs its warnings, listens (a failed `listen()` is one fatal line, SRV-8), shuts down on SIGTERM/SIGINT |
+| `server/startup.ts` | `loadStartup(env)`: the CFG-2 `AGT_KNOWLEDGE_BASE_*` variables (and their deprecated 1.x names), `config.yaml` loading and the database settings, for `server/index.ts`; the loopback `server.host` warning and `listenFailureMessage()` (#73) |
 | `server/app.ts`, `server/headers.ts` | `buildApp(context, options)`: the Fastify app without `listen()` — route registration, the public reads (`createRequestHandler()`), the SEC-1..SEC-3 headers (their values in `headers.ts`), `@fastify/rate-limit` (SEC-7), body limits, the single error handler, and the sign-in/setup/session/logout/password routes it serves itself |
 | `server/context.ts` | `AppContext` (config, config file text, database, setup password, version, operation lock, log store, tool path) and the settings precedence: `setting()`, `settingStates()`, `settingValues()`, `lockedSettingKeys()` (CFG-7) |
 | `server/http.ts` | `HttpError(statusCode, error, message, { fields, params, legacyCode })` and `errorReply()`, the one mapping from errors to the API-6 error body |
