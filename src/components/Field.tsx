@@ -1,4 +1,4 @@
-import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId } from 'react';
+import { type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, useId } from 'react';
 import { ApiError } from '../lib/client';
 import { errorText, fieldErrorText, type FieldError } from '../lib/errors';
 import type { Validation } from '../lib/validation';
@@ -32,7 +32,7 @@ function useDescription({ help, error }: FieldParts) {
   };
 }
 
-export function TextField({ label, help, error, ...input }: FieldParts & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({ label, help, error, ...input }: FieldParts & InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   const { id, describedBy, after } = useDescription({ label, help, error });
   return (
     <div className="field">

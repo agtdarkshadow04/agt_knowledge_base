@@ -5,6 +5,8 @@ import {
   BoldItalicUnderlineToggles,
   CreateLink,
   headingsPlugin,
+  imagePlugin,
+  InsertImage,
   linkDialogPlugin,
   linkPlugin,
   listsPlugin,
@@ -16,6 +18,7 @@ import {
   UndoRedo,
 } from '@mdxeditor/editor';
 import { editorTranslation } from '../lib/editorTranslation';
+import { ImageDialog } from './ImageDialog';
 import { useI18n } from './I18n';
 
 
@@ -75,6 +78,9 @@ export function RichMarkdownEditor({ value, onChange }: RichMarkdownEditorProps)
           thematicBreakPlugin(),
           linkPlugin(),
           linkDialogPlugin(),
+          // #74: uploads only through ImageDialog, which requires alt text. No upload handler, so a
+          // pasted or dropped file is not uploaded without one; no resizing, which would store HTML.
+          imagePlugin({ ImageDialog, disableImageResize: true }),
           toolbarPlugin({
             toolbarContents: () => (
               <>
@@ -83,6 +89,7 @@ export function RichMarkdownEditor({ value, onChange }: RichMarkdownEditorProps)
                 <BoldItalicUnderlineToggles />
                 <ListsToggle />
                 <CreateLink />
+                <InsertImage />
               </>
             ),
           }),

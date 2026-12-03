@@ -93,6 +93,15 @@ export interface SessionUser {
 }
 
 /** The settings the public UI needs, from `GET /api/settings/public`, grouped as in config.yaml. */
+/** The answer to an image upload (`POST /api/images`, #74). */
+export interface UploadedImage {
+  id: string;
+  /** The path to put in article Markdown: `/api/images/{id}`. */
+  url: string;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  size: number;
+}
+
 export interface ApplicationSettings {
   site: { title: string; subtitle: string; supportUrl: string };
   articles: { defaultVisibility: ArticleVisibility };

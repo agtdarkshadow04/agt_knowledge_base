@@ -9,6 +9,7 @@ import type {
   OrphanTagReference,
   SessionUser,
   TagWrite,
+  UploadedImage,
 } from './api.js';
 import { apiRequest as request } from './client.js';
 
@@ -155,4 +156,15 @@ export function restoreArticleRevision(id: string, revisionVersion: number, curr
     `/articles/${encodeURIComponent(id)}/revisions/${revisionVersion}/restore`,
     { method: 'POST', body: { currentVersion } },
   );
+}
+
+/**
+ * Uploads an image for an article (#74) as the multipart field `image`. The
+ * server checks it by its magic bytes (SEC-9); it stays pending until an
+ * article that shows it is saved.
+ */
+export function uploadImage(file: File, signal?: AbortSignal) {
+  const form = new FormData();
+  form.append('image', file, file.name);
+  return request<UploadedImage>('/images', { method: 'POST', body: form, signal });
 }

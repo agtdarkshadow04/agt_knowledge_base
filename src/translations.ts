@@ -394,6 +394,18 @@ const en = {
     discardText: 'Your draft has not been saved.',
     discardConfirm: 'Discard and leave',
   },
+  imageDialog: {
+    insertTitle: 'Insert an image',
+    editTitle: 'Edit image',
+    description: 'Upload a PNG, JPEG, WebP or GIF image of at most {{size}}. The image can be read by everyone who can read the article.',
+    file: 'Image file',
+    altText: 'Alt text',
+    altHelp: 'Describe the image for readers who cannot see it.',
+    insert: 'Insert image',
+    save: 'Save',
+    uploading: 'Uploading the image…',
+    tooLarge: 'The image is larger than {{size}}.',
+  },
   tagPicker: {
     label: 'Tags',
     loading: 'Loading tags…',
@@ -487,6 +499,9 @@ const en = {
     "createLink.titleTooltip": 'The link\'s title, shown on hover',
     "dialog.close": 'Close dialog',
     "toolbar.thematicBreak": 'Insert horizontal line',
+    "toolbar.image": 'Insert image',
+    "imageEditor.deleteImage": 'Delete image',
+    "imageEditor.editImage": 'Edit image',
   },
 };
 
@@ -842,6 +857,18 @@ const fr: Translations = {
     discardText: 'Votre brouillon n\'a pas été enregistré.',
     discardConfirm: 'Abandonner et quitter',
   },
+  imageDialog: {
+    insertTitle: 'Insérer une image',
+    editTitle: 'Modifier l\'image',
+    description: 'Téléversez une image PNG, JPEG, WebP ou GIF de {{size}} au plus. Toute personne qui peut lire l\'article peut voir l\'image.',
+    file: 'Fichier image',
+    altText: 'Texte alternatif',
+    altHelp: 'Décrivez l\'image pour les lecteurs qui ne peuvent pas la voir.',
+    insert: 'Insérer l\'image',
+    save: 'Enregistrer',
+    uploading: 'Téléversement de l\'image…',
+    tooLarge: 'L\'image dépasse {{size}}.',
+  },
   tagPicker: {
     label: 'Étiquettes',
     loading: 'Chargement des étiquettes…',
@@ -935,6 +962,9 @@ const fr: Translations = {
     "createLink.titleTooltip": 'Le titre du lien, affiché au survol',
     "dialog.close": 'Fermer la boîte de dialogue',
     "toolbar.thematicBreak": 'Insérer une ligne horizontale',
+    "toolbar.image": 'Insérer une image',
+    "imageEditor.deleteImage": 'Supprimer l\'image',
+    "imageEditor.editImage": 'Modifier l\'image',
   },
 };
 
@@ -1288,6 +1318,18 @@ const de: Translations = {
     discardText: 'Ihr Entwurf wurde nicht gespeichert.',
     discardConfirm: 'Verwerfen und verlassen',
   },
+  imageDialog: {
+    insertTitle: 'Bild einfügen',
+    editTitle: 'Bild bearbeiten',
+    description: 'Lade ein PNG-, JPEG-, WebP- oder GIF-Bild mit höchstens {{size}} hoch. Alle, die den Artikel lesen können, können das Bild sehen.',
+    file: 'Bilddatei',
+    altText: 'Alternativtext',
+    altHelp: 'Beschreibe das Bild für Leser, die es nicht sehen können.',
+    insert: 'Bild einfügen',
+    save: 'Speichern',
+    uploading: 'Bild wird hochgeladen…',
+    tooLarge: 'Das Bild ist größer als {{size}}.',
+  },
   tagPicker: {
     label: 'Tags',
     loading: 'Tags werden geladen…',
@@ -1381,6 +1423,9 @@ const de: Translations = {
     "createLink.titleTooltip": 'Der Titel des Links, beim Überfahren angezeigt',
     "dialog.close": 'Dialog schließen',
     "toolbar.thematicBreak": 'Horizontale Linie einfügen',
+    "toolbar.image": 'Bild einfügen',
+    "imageEditor.deleteImage": 'Bild löschen',
+    "imageEditor.editImage": 'Bild bearbeiten',
   },
 };
 
@@ -1734,6 +1779,18 @@ const es: Translations = {
     discardText: 'Tu borrador no se ha guardado.',
     discardConfirm: 'Descartar y salir',
   },
+  imageDialog: {
+    insertTitle: 'Insertar una imagen',
+    editTitle: 'Editar imagen',
+    description: 'Sube una imagen PNG, JPEG, WebP o GIF de {{size}} como máximo. Cualquiera que pueda leer el artículo podrá ver la imagen.',
+    file: 'Archivo de imagen',
+    altText: 'Texto alternativo',
+    altHelp: 'Describe la imagen para los lectores que no pueden verla.',
+    insert: 'Insertar imagen',
+    save: 'Guardar',
+    uploading: 'Subiendo la imagen…',
+    tooLarge: 'La imagen supera {{size}}.',
+  },
   tagPicker: {
     label: 'Etiquetas',
     loading: 'Cargando etiquetas…',
@@ -1827,6 +1884,9 @@ const es: Translations = {
     "createLink.titleTooltip": 'El título del enlace, visible al pasar el cursor',
     "dialog.close": 'Cerrar el cuadro de diálogo',
     "toolbar.thematicBreak": 'Insertar línea horizontal',
+    "toolbar.image": 'Insertar imagen',
+    "imageEditor.deleteImage": 'Eliminar imagen',
+    "imageEditor.editImage": 'Editar imagen',
   },
 };
 
@@ -2180,6 +2240,18 @@ const pt: Translations = {
     discardText: 'Seu rascunho não foi salvo.',
     discardConfirm: 'Descartar e sair',
   },
+  imageDialog: {
+    insertTitle: 'Inserir uma imagem',
+    editTitle: 'Editar imagem',
+    description: 'Envie uma imagem PNG, JPEG, WebP ou GIF de no máximo {{size}}. Todos que podem ler o artigo podem ver a imagem.',
+    file: 'Arquivo de imagem',
+    altText: 'Texto alternativo',
+    altHelp: 'Descreva a imagem para leitores que não podem vê-la.',
+    insert: 'Inserir imagem',
+    save: 'Salvar',
+    uploading: 'Enviando a imagem…',
+    tooLarge: 'A imagem é maior que {{size}}.',
+  },
   tagPicker: {
     label: 'Tags',
     loading: 'Carregando tags…',
@@ -2273,6 +2345,9 @@ const pt: Translations = {
     "createLink.titleTooltip": 'O título do link, exibido ao passar o mouse',
     "dialog.close": 'Fechar a caixa de diálogo',
     "toolbar.thematicBreak": 'Inserir linha horizontal',
+    "toolbar.image": 'Inserir imagem',
+    "imageEditor.deleteImage": 'Excluir imagem',
+    "imageEditor.editImage": 'Editar imagem',
   },
 };
 
@@ -2626,6 +2701,18 @@ const it: Translations = {
     discardText: 'La tua bozza non è stata salvata.',
     discardConfirm: 'Scarta ed esci',
   },
+  imageDialog: {
+    insertTitle: 'Inserisci un\'immagine',
+    editTitle: 'Modifica l\'immagine',
+    description: 'Carica un\'immagine PNG, JPEG, WebP o GIF di al massimo {{size}}. Chiunque possa leggere l\'articolo può vedere l\'immagine.',
+    file: 'File immagine',
+    altText: 'Testo alternativo',
+    altHelp: 'Descrivi l\'immagine per chi non può vederla.',
+    insert: 'Inserisci l\'immagine',
+    save: 'Salva',
+    uploading: 'Caricamento dell\'immagine…',
+    tooLarge: 'L\'immagine supera {{size}}.',
+  },
   tagPicker: {
     label: 'Tag',
     loading: 'Caricamento dei tag…',
@@ -2719,6 +2806,9 @@ const it: Translations = {
     "createLink.titleTooltip": 'Il titolo del link, mostrato al passaggio del mouse',
     "dialog.close": 'Chiudi la finestra di dialogo',
     "toolbar.thematicBreak": 'Inserisci una linea orizzontale',
+    "toolbar.image": 'Inserisci un\'immagine',
+    "imageEditor.deleteImage": 'Elimina l\'immagine',
+    "imageEditor.editImage": 'Modifica l\'immagine',
   },
 };
 
@@ -3072,6 +3162,18 @@ const th: Translations = {
     discardText: 'ฉบับร่างของคุณยังไม่ได้บันทึก',
     discardConfirm: 'ละทิ้งและออก',
   },
+  imageDialog: {
+    insertTitle: 'แทรกรูปภาพ',
+    editTitle: 'แก้ไขรูปภาพ',
+    description: 'อัปโหลดรูปภาพ PNG, JPEG, WebP หรือ GIF ขนาดไม่เกิน {{size}} ทุกคนที่อ่านบทความได้จะเห็นรูปภาพนี้',
+    file: 'ไฟล์รูปภาพ',
+    altText: 'ข้อความแทนรูปภาพ',
+    altHelp: 'อธิบายรูปภาพสำหรับผู้อ่านที่มองไม่เห็น',
+    insert: 'แทรกรูปภาพนี้',
+    save: 'บันทึก',
+    uploading: 'กำลังอัปโหลดรูปภาพ…',
+    tooLarge: 'รูปภาพมีขนาดใหญ่กว่า {{size}}',
+  },
   tagPicker: {
     label: 'แท็ก',
     loading: 'กำลังโหลดแท็ก…',
@@ -3165,6 +3267,9 @@ const th: Translations = {
     "createLink.titleTooltip": 'ชื่อของลิงก์ ซึ่งแสดงเมื่อชี้เมาส์',
     "dialog.close": 'ปิดกล่องโต้ตอบ',
     "toolbar.thematicBreak": 'แทรกเส้นแนวนอน',
+    "toolbar.image": 'แทรกรูปภาพ',
+    "imageEditor.deleteImage": 'ลบรูปภาพ',
+    "imageEditor.editImage": 'แก้ไขรูปภาพ',
   },
 };
 
@@ -3518,6 +3623,18 @@ const zh: Translations = {
     discardText: '你的草稿尚未保存。',
     discardConfirm: '放弃并离开',
   },
+  imageDialog: {
+    insertTitle: '插入一张图片',
+    editTitle: '编辑图片',
+    description: '上传不超过 {{size}} 的 PNG、JPEG、WebP 或 GIF 图片。能阅读该文章的人都能看到这张图片。',
+    file: '图片文件',
+    altText: '替代文本',
+    altHelp: '为看不到图片的读者描述这张图片。',
+    insert: '插入这张图片',
+    save: '保存',
+    uploading: '正在上传图片…',
+    tooLarge: '图片大于 {{size}}。',
+  },
   tagPicker: {
     label: '标签',
     loading: '正在加载标签…',
@@ -3611,6 +3728,9 @@ const zh: Translations = {
     "createLink.titleTooltip": '链接的标题，悬停时显示',
     "dialog.close": '关闭对话框',
     "toolbar.thematicBreak": '插入水平线',
+    "toolbar.image": '插入图片',
+    "imageEditor.deleteImage": '删除图片',
+    "imageEditor.editImage": '编辑图片',
   },
 };
 
@@ -3964,6 +4084,18 @@ const hi: Translations = {
     discardText: 'आपका ड्राफ़्ट सेव नहीं हुआ है।',
     discardConfirm: 'छोड़ें और बाहर निकलें',
   },
+  imageDialog: {
+    insertTitle: 'एक छवि डालें',
+    editTitle: 'छवि संपादित करें',
+    description: 'अधिकतम {{size}} की PNG, JPEG, WebP या GIF छवि अपलोड करें। लेख पढ़ सकने वाला हर व्यक्ति यह छवि देख सकता है।',
+    file: 'छवि फ़ाइल',
+    altText: 'वैकल्पिक पाठ',
+    altHelp: 'जो पाठक छवि नहीं देख सकते, उनके लिए इसका वर्णन करें।',
+    insert: 'यह छवि डालें',
+    save: 'सहेजें',
+    uploading: 'छवि अपलोड हो रही है…',
+    tooLarge: 'छवि {{size}} से बड़ी है।',
+  },
   tagPicker: {
     label: 'टैग',
     loading: 'टैग लोड हो रहे हैं…',
@@ -4057,6 +4189,9 @@ const hi: Translations = {
     "createLink.titleTooltip": 'लिंक का शीर्षक, जो माउस ले जाने पर दिखता है',
     "dialog.close": 'डायलॉग बंद करें',
     "toolbar.thematicBreak": 'क्षैतिज रेखा डालें',
+    "toolbar.image": 'छवि डालें',
+    "imageEditor.deleteImage": 'छवि हटाएँ',
+    "imageEditor.editImage": 'छवि संपादित करें',
   },
 };
 
@@ -4410,6 +4545,18 @@ const ja: Translations = {
     discardText: '下書きはまだ保存されていません。',
     discardConfirm: '破棄して移動',
   },
+  imageDialog: {
+    insertTitle: '画像を挿入',
+    editTitle: '画像を編集',
+    description: '{{size}} 以下の PNG、JPEG、WebP、GIF 画像をアップロードします。記事を読めるすべての人が画像を見られます。',
+    file: '画像ファイル',
+    altText: '代替テキスト',
+    altHelp: '画像を見られない読者のために、画像の内容を説明してください。',
+    insert: 'この画像を挿入',
+    save: '保存',
+    uploading: '画像をアップロードしています…',
+    tooLarge: '画像が {{size}} を超えています。',
+  },
   tagPicker: {
     label: 'タグ',
     loading: 'タグを読み込み中…',
@@ -4503,6 +4650,9 @@ const ja: Translations = {
     "createLink.titleTooltip": 'リンクのタイトル。ポインターを重ねると表示されます',
     "dialog.close": 'ダイアログを閉じる',
     "toolbar.thematicBreak": '水平線を挿入',
+    "toolbar.image": '画像を挿入',
+    "imageEditor.deleteImage": '画像を削除',
+    "imageEditor.editImage": '画像を編集',
   },
 };
 

@@ -48,6 +48,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   that the archive has exactly the files the database refers to, each with its size, SHA-256 and image type (new
   rejection reasons `missing_image` and `invalid_image`), and a restore swaps the uploads folder after the database
   and swaps it back on a rollback (BAK-4, BAK-10). Backups made by 2.x, without images, still restore.
+- **Insert image** in the Visual Markdown editor (#74): a dialog that uploads a PNG, JPEG, WebP or GIF image and
+  inserts it as `![alt text](/api/images/<id>)`. Alt text is required, and a file over `uploads.maxImageBytes` is
+  refused before it is uploaded (FE-6). An image in the article can have its alt text changed or be removed. Pasted
+  or dropped files are not uploaded, since they would have no alt text, and images are not resized, which would store
+  HTML.
 
 ### Changed
 
