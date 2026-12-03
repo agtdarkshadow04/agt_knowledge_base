@@ -1,4 +1,4 @@
-import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, FormEvent, type RefObject, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { Markdown } from './Markdown';
 import { ErrorState, LoadingState } from './States';
@@ -58,6 +58,8 @@ export function EditorPage({ id }: { id?: string }) {
   const { t, error: describe } = useI18n();
   const keepEditing = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const editorBar = useRef<HTMLDivElement>(null);
+  const stickyOffsets = useStickyOffsets(editorBar);
   const { user } = useAuth();
   const { settings } = useAppSettings();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -243,7 +245,7 @@ export function EditorPage({ id }: { id?: string }) {
   if (loadError) return <ErrorState message={loadError} />;
 
   return (
-    <div className="page editor-page">
+    <div className="page editor-page" style={stickyOffsets.style} data-pinned={stickyOffsets.pinned || undefined}>
       <header className="editor-header">
         <div><p className="eyebrow">{t.editor.eyebrow}</p><h1>{isNew ? t.editor.createTitle : t.editor.editTitle}</h1></div>
         <span className={`save-state ${dirty ? 'dirty' : ''}`} role="status">{dirty ? t.editor.unsaved : t.editor.saved}</span>
@@ -282,7 +284,7 @@ export function EditorPage({ id }: { id?: string }) {
           </label>
         </div>
 
-        <div className="editor-toolbar" aria-label={t.editor.options}>
+        <div ref={editorBar} className="editor-toolbar" aria-label={t.editor.options}>
           <div className="segmented-control" role="group" aria-label={t.editor.mode}>
             <button type="button" className={mode === 'plain' ? 'active' : ''} aria-pressed={mode === 'plain'} onClick={() => setMode('plain')}>{t.editor.plain}</button>
             <button type="button" className={mode === 'rich' ? 'active' : ''} aria-pressed={mode === 'rich'} onClick={() => setMode('rich')}>{t.editor.rich}</button>
@@ -356,4 +358,35 @@ export function EditorPage({ id }: { id?: string }) {
       )}
     </div>
   );
+}
+
+/** The most of the window the site header and the Save/Cancel bar may take while pinned (#80). */
+const PINNED_SHARE = 0.35;
+
+/**
+ * #80: the Save/Cancel bar sticks below the sticky site header, and the visual editor's own toolbar below that bar
+ * (`styles.css`, `[data-pinned]`). Both wrap at narrow widths and larger text sizes, so their heights are measured,
+ * not assumed; and they are pinned only while they leave most of the window to the text.
+ */
+function useStickyOffsets(editorBar: RefObject<HTMLDivElement | null>) {
+  const [offsets, setOffsets] = useState({ header: 0, bar: 0, window: 0 });
+  useLayoutEffect(() => {
+    const header = document.querySelector<HTMLElement>('.site-header');
+    const bar = editorBar.current;
+    if (!bar) return undefined;
+    const measure = () => setOffsets({ header: header?.offsetHeight ?? 0, bar: bar.offsetHeight, window: window.innerHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    if (header) observer.observe(header);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [editorBar]);
+  return {
+    pinned: offsets.window > 0 && offsets.header + offsets.bar <= offsets.window * PINNED_SHARE,
+    style: { '--site-header-height': `${offsets.header}px`, '--editor-bar-height': `${offsets.bar}px` } as CSSProperties,
+  };
 }

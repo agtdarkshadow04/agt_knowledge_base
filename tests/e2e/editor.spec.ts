@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { auth, createArticle, createTag, csrf, expectAccessible, expectDialogBehaviour, violations, watchViolations } from './fixtures';
+import { auth, createArticle, createTag, csrf, expectAccessible, expectDialogBehaviour, expectNoHorizontalScroll, preferences, violations, watchViolations } from './fixtures';
 
 /** A real 1×1 PNG. */
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -267,5 +267,65 @@ test.describe('as a moderator', () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.locator('.rich-editor-content img')).toHaveCount(0);
+  });
+});
+
+test.describe('pinned toolbars while writing (#80)', () => {
+  test.use({ storageState: auth.editor });
+
+  const long = Array.from({ length: 60 }, (_, index) => `Line ${index + 1} of a long draft about portal travel.`).join('\n\n');
+
+  /** The box of a locator, which must be in the viewport. */
+  async function box(locator: import('@playwright/test').Locator) {
+    await expect(locator).toBeInViewport();
+    return (await locator.boundingBox())!;
+  }
+
+  /** Scrolls the page until the end of the editing area is at the bottom of the window. */
+  async function scrollToEditorEnd(page: import('@playwright/test').Page) {
+    await page.locator('.editor-workspace').evaluate((element) => element.scrollIntoView({ block: 'end' }));
+  }
+
+  for (const width of [1280, 760, 520, 300]) {
+    test(`keeps Save and the visual editor's toolbar below the header at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/?view=new');
+      await page.getByRole('textbox', { name: /markdown source/i }).fill(long);
+      await expect(page.locator('.editor-page')).toHaveAttribute('data-pinned', 'true');
+
+      // Visual Markdown: a long draft makes the page scroll; the bar and the editor's toolbar stay in view.
+      await page.getByRole('button', { name: 'Visual Markdown' }).click();
+      await expect(page.locator('.rich-editor-content[contenteditable="true"]')).toContainText('Line 60');
+      await scrollToEditorEnd(page);
+      const header = await box(page.locator('.site-header'));
+      const bar = await box(page.locator('.editor-toolbar'));
+      const toolbar = await box(page.locator('.mdxeditor-toolbar'));
+      expect(Math.abs(bar.y - (header.y + header.height)), 'the bar sits right below the header').toBeLessThan(2);
+      expect(Math.abs(toolbar.y - (bar.y + bar.height)), 'the editor toolbar sits right below the bar').toBeLessThan(2);
+      await expect(page.getByRole('button', { name: 'Save article' })).toBeInViewport();
+      await expect(page.getByRole('heading', { name: 'Visual Markdown' })).not.toBeInViewport();
+      await expectNoHorizontalScroll(page, `editor at ${width} px`);
+
+      // The pinned bars still work: Save opens the review of the draft.
+      await page.getByLabel('Title').fill(`Pinned toolbar ${width}`);
+      await scrollToEditorEnd(page);
+      await page.getByRole('button', { name: 'Save article' }).click();
+      await expect(page.getByRole('dialog', { name: 'Review changes' })).toBeVisible();
+    });
+  }
+
+  test('leaves the window to the text where the header and the bar would take too much of it', async ({ page }) => {
+    // 300 px with 2× text: the header alone is a large part of the window. A short window: the same.
+    for (const { width, height, scale } of [{ width: 300, height: 800, scale: '2' }, { width: 760, height: 360, scale: '1' }]) {
+      await page.setViewportSize({ width, height });
+      await preferences(page, { fontScale: scale });
+      await page.goto('/?view=new');
+      await page.getByRole('button', { name: 'Visual Markdown' }).click();
+      await expect(page.locator('.rich-editor-content[contenteditable="true"]')).toBeVisible();
+      await expect(page.locator('.editor-page')).not.toHaveAttribute('data-pinned');
+      await expect(page.locator('.editor-toolbar')).toHaveCSS('position', 'static');
+      await expect(page.locator('.mdxeditor-toolbar')).toHaveCSS('position', 'static');
+      await expectNoHorizontalScroll(page, `editor at ${width}×${height}, ${scale}× text`);
+    }
   });
 });

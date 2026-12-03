@@ -242,7 +242,7 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .editor-input-panel > h2 svg { width: 0.85rem; }
 .markdown-textarea { min-height: 30rem; flex: 1; resize: vertical; padding: 1rem; border-radius: 0.55rem; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.88rem; line-height: 1.6; tab-size: 2; }
 #content-help { font-size: 1rem; }
-.rich-editor-shell { min-height: 30rem; flex: 1; overflow: auto; border: 1px solid rgba(255, 180, 81, 0.25); border-radius: 0.55rem; background: #0c0c0c; }
+.rich-editor-shell { min-height: 30rem; flex: 1; border: 1px solid rgba(255, 180, 81, 0.25); border-radius: 0.55rem; background: #0c0c0c; }
 /* MDXEditor (the STACK-3/UI-9/A11Y-2 deviation): styled only through its own CSS variables and public classes. */
 .rich-editor-shell .mdxeditor.dark-theme {
   --basePageBg: var(--bg);
@@ -273,7 +273,7 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 }
 .rich-editor-shell .mdxeditor-root-contenteditable { background: var(--bg); }
 .rich-editor-shell .mdxeditor-toolbar { border-bottom: 1px solid var(--line); }
-.rich-editor-content { min-height: 25rem; padding: 1rem 1.2rem; color: var(--text); caret-color: #fff; font-family: Inter, sans-serif; line-height: 1.65; }
+.rich-editor-content { overflow-x: auto; min-height: 25rem; padding: 1rem 1.2rem; color: var(--text); caret-color: #fff; font-family: Inter, sans-serif; line-height: 1.65; }
 .rich-editor-content h1, .rich-editor-content h2, .rich-editor-content h3 { color: var(--agt-orange); font-family: 'NMS Futura', sans-serif; }
 .confirm-dialog h2 { margin-bottom: 0.6rem; }
 .confirm-dialog p { color: #aaa39a; }
@@ -429,3 +429,12 @@ a.button:not(.button-icon) { display: inline-block; }
 .tag-management-panel { grid-template-columns: minmax(0, 1fr); }
 .tag-management-panel > *, .settings-header > * { min-width: 0; }
 .settings-header { flex-wrap: wrap; }
+
+/*
+ * #80: while writing, the Save/Cancel bar stays below the sticky site header and the visual editor's toolbar below
+ * that bar. EditorPage (`useStickyOffsets`) measures the offsets and sets `data-pinned` only while the header and the
+ * bar leave most of the window to the text. The editor shell is not a scroll box, so the toolbar follows the page.
+ */
+.rich-editor-shell .mdxeditor-toolbar { position: static; }
+.editor-page[data-pinned] .editor-toolbar { position: sticky; top: var(--site-header-height); z-index: 20; }
+.editor-page[data-pinned] .rich-editor-shell .mdxeditor-toolbar { position: sticky; top: calc(var(--site-header-height) + var(--editor-bar-height)); }
