@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { auth, createArticle, createTag, csrf, violations, watchViolations } from './fixtures';
+import { auth, createArticle, createTag, csrf, expectAccessible, expectDialogBehaviour, violations, watchViolations } from './fixtures';
+
+/** A real 1×1 PNG. */
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 /**
  * The article editor and the revision history (TEST-6), including the rich
@@ -173,5 +176,96 @@ test.describe('as a moderator', () => {
     for (const violation of await violations(page)) {
       expect(violation, JSON.stringify(violation)).toEqual({ directive: 'style-src-elem', blocked: 'inline' });
     }
+  });
+
+  test('uploads an image with required alt text in the rich editor, and the saved article shows it (#74)', async ({ page }) => {
+    await watchViolations(page);
+    await page.goto('/?view=new');
+    await page.getByLabel('Title').fill('Illustrated Guide');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    const editor = page.locator('.rich-editor-content[contenteditable="true"]');
+    await editor.click();
+    await page.keyboard.type('Before the image.');
+
+    // A11Y-2: the dialog opens from the keyboard, keeps Tab inside, closes with Escape and returns focus.
+    const insert = page.getByRole('button', { name: 'Insert image' });
+    await expectDialogBehaviour(page, insert, 'Insert an image');
+
+    await insert.click();
+    const dialog = page.getByRole('dialog', { name: 'Insert an image' });
+    await expect(dialog.getByLabel('Image file')).toBeFocused();
+    await expect(dialog).toContainText('10.5 MB');
+    await expectAccessible(page, 'image dialog');
+
+    // FE-6: nothing is uploaded until a file and alt text are given.
+    let uploads = 0;
+    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/images') uploads += 1; });
+    await dialog.getByRole('button', { name: 'Insert image' }).click();
+    await expect(dialog.getByText('Image file is required.')).toBeVisible();
+    await expect(dialog.getByText('Alt text is required.')).toBeVisible();
+    await expect(dialog.getByLabel('Image file')).toHaveAttribute('aria-invalid', 'true');
+    await dialog.getByLabel('Image file').setInputFiles({ name: 'portal.png', mimeType: 'image/png', buffer: png });
+    await dialog.getByRole('button', { name: 'Insert image' }).click();
+    await expect(dialog.getByLabel('Alt text')).toBeFocused();
+    expect(uploads).toBe(0);
+
+    await dialog.getByLabel('Alt text').fill('The portal at dawn');
+    const uploaded = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/images');
+    await dialog.getByRole('button', { name: 'Insert image' }).click();
+    const image = await (await uploaded).json() as { id: string; url: string };
+    expect(image.url).toBe(`/api/images/${image.id}`);
+    await expect(dialog).toBeHidden();
+    await expect(editor.locator('img[alt="The portal at dawn"]')).toHaveAttribute('src', image.url);
+
+    // Editing an image in the article changes its alt text only.
+    await page.getByRole('button', { name: 'Edit image' }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit image' });
+    await expect(edit.getByLabel('Alt text')).toHaveValue('The portal at dawn');
+    await expect(edit.getByLabel('Image file')).toHaveCount(0);
+    await edit.getByLabel('Alt text').fill('The portal at sunrise');
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect(edit).toBeHidden();
+    await expect(editor.locator('img[alt="The portal at sunrise"]')).toHaveAttribute('src', image.url);
+
+    // The Markdown holds a plain image with its alt text, never HTML.
+    await page.getByRole('button', { name: 'Plain Markdown' }).click();
+    await expect(page.getByRole('textbox', { name: /markdown source/i })).toHaveValue(new RegExp(`!\\[The portal at sunrise\\]\\(${image.url}\\)`));
+
+    await page.getByRole('button', { name: 'Save article' }).click();
+    await page.getByRole('button', { name: 'Confirm save' }).click();
+    await expect(page).toHaveURL(/\/\?article=[0-9a-f-]{36}$/);
+    const shown = page.locator('.article-body img[alt="The portal at sunrise"]');
+    await expect(shown).toHaveAttribute('src', image.url);
+    await expect.poll(() => shown.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(1);
+
+    // The one exception the editor brings (the Radix scroll-lock <style>, see AGENTS.md); nothing else.
+    for (const violation of await violations(page)) {
+      expect(violation, JSON.stringify(violation)).toEqual({ directive: 'style-src-elem', blocked: 'inline' });
+    }
+  });
+
+  test('refuses an image over the size limit before uploading, and shows the server\'s refusal of a file that is no image (#74)', async ({ page }) => {
+    await page.goto('/?view=new');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    await page.locator('.rich-editor-content[contenteditable="true"]').click();
+    await page.getByRole('button', { name: 'Insert image' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Insert an image' });
+    let uploads = 0;
+    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/images') uploads += 1; });
+
+    const large = Buffer.concat([png, Buffer.alloc(10 * 1024 * 1024)]);
+    await dialog.getByLabel('Image file').setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: large });
+    await dialog.getByLabel('Alt text').fill('A large map');
+    await dialog.getByRole('button', { name: 'Insert image' }).click();
+    await expect(dialog.getByText('The image is larger than 10.5 MB.')).toBeVisible();
+    expect(uploads).toBe(0);
+
+    await dialog.getByLabel('Image file').setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
+    await dialog.getByRole('button', { name: 'Insert image' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(/Only PNG, JPEG, WebP and GIF images can be uploaded/);
+    expect(uploads).toBe(1);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.rich-editor-content img')).toHaveCount(0);
   });
 });
