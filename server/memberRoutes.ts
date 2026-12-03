@@ -26,13 +26,13 @@ import {
  * `adminRoutes.ts`; the public reads are served by `app.ts` (REPO-1).
  */
 
-const articleId = (request: ApiRequest) => pathId(request, 'id', 'article', 'INVALID_ID');
-const tagId = (request: ApiRequest) => pathId(request, 'tagId', 'tag', 'INVALID_TAG_ID');
+const articleId = (request: ApiRequest) => pathId(request, 'id', 'article');
+const tagId = (request: ApiRequest) => pathId(request, 'tagId', 'tag');
 
 function revisionVersion(request: ApiRequest) {
   const version = Number(request.pathParameters.version);
   if (!Number.isSafeInteger(version) || version < 1) {
-    throw invalidField('version', 'invalid_format', 'A valid revision version is required.', 'INVALID_VERSION');
+    throw invalidField('version', 'invalid_format', 'A valid revision version is required.');
   }
   return version;
 }
@@ -127,7 +127,7 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
       }
       case 'DELETE /api/articles/{id}/orphan-tags/{tagId}': {
         const version = Number(request.query.version);
-        if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.', 'INVALID_VERSION');
+        if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.');
         return json(200, await saveImages(await service.removeOrphanTag(
           articleId(request),
           tagId(request),
@@ -137,7 +137,7 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
       }
       case 'DELETE /api/articles/{id}': {
         const version = Number(request.query.version);
-        if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.', 'INVALID_VERSION');
+        if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.');
         const id = articleId(request);
         // #74: the image rows go with the article; their files once the delete has committed.
         await images.beforeDelete(id);

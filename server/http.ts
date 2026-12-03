@@ -9,11 +9,6 @@ export interface HttpErrorOptions {
   fields?: FieldError[];
   /** Values the translated message needs, e.g. `{ retryAfterSeconds }` (API-6). */
   params?: ErrorParams;
-  /**
-   * The 1.x UPPER_SNAKE_CASE code, still sent as the deprecated `code` property
-   * until 3.0.0 (VER-10). Defaults to `error` in upper case.
-   */
-  legacyCode?: string;
 }
 
 /**
@@ -24,20 +19,18 @@ export interface HttpErrorOptions {
 export class HttpError extends Error {
   readonly fields?: FieldError[];
   readonly params?: ErrorParams;
-  readonly legacyCode: string;
 
   constructor(readonly statusCode: number, readonly error: string, message: string, options: HttpErrorOptions = {}) {
     super(message);
     this.name = 'HttpError';
     this.fields = options.fields;
     this.params = options.params;
-    this.legacyCode = options.legacyCode ?? error.toUpperCase();
   }
 }
 
 /** A `400 validation_failed` for one field. */
-export function invalidField(field: string, code: FieldCode, message: string, legacyCode = 'VALIDATION_ERROR') {
-  return new HttpError(400, 'validation_failed', message, { fields: [fieldError(field, code, message)], legacyCode });
+export function invalidField(field: string, code: FieldCode, message: string) {
+  return new HttpError(400, 'validation_failed', message, { fields: [fieldError(field, code, message)] });
 }
 
 export interface ErrorReply {
@@ -46,17 +39,12 @@ export interface ErrorReply {
   body: ErrorBody;
 }
 
-/**
- * The error body (API-6). `code` and `issues` are the deprecated 1.x
- * properties, kept until 3.0.0 (VER-10).
- */
+/** The error body (API-6). */
 export interface ErrorBody {
   error: string;
   message: string;
   params?: ErrorParams;
   fields?: FieldError[];
-  code: string;
-  issues?: unknown[];
 }
 
 /** Fastify's own errors carry a `code` such as FST_ERR_CTP_BODY_TOO_LARGE and a status. */
@@ -118,8 +106,8 @@ export function fieldErrorsFromSchema(issues: SchemaIssue[]): FieldError[] {
   });
 }
 
-function body(error: string, message: string, legacyCode: string, extra: Partial<ErrorBody> = {}): ErrorBody {
-  return { error, message, ...extra, code: legacyCode };
+function body(error: string, message: string, extra: Partial<ErrorBody> = {}): ErrorBody {
+  return { error, message, ...extra };
 }
 
 /**
@@ -137,31 +125,30 @@ export function errorReply(error: unknown, onUnexpected: (error: unknown) => voi
     const headers: Record<string, string> = {};
     if (error.params && typeof error.params.retryAfterSeconds === 'number') headers['retry-after'] = String(error.params.retryAfterSeconds);
     if (error instanceof BodyTooLargeError) headers.connection = 'close';
-    return reply(error.statusCode, body(error.error, error.message, error.legacyCode, {
+    return reply(error.statusCode, body(error.error, error.message, {
       ...(error.params ? { params: error.params } : {}),
       ...(error.fields ? { fields: error.fields } : {}),
     }), headers);
   }
   if (error instanceof ZodError) {
-    return reply(400, body('validation_failed', `The request is invalid: ${error.issues[0].message}`, 'VALIDATION_ERROR', {
+    return reply(400, body('validation_failed', `The request is invalid: ${error.issues[0].message}`, {
       fields: fieldErrorsFromIssues(error.issues),
-      issues: error.issues,
     }));
   }
   const issues = schemaIssues(error);
   if (issues) {
     const fields = fieldErrorsFromSchema(issues);
-    return reply(400, body('validation_failed', `The request is invalid: ${fields[0]?.message ?? 'it does not match the schema.'}`, 'VALIDATION_ERROR', { fields }));
+    return reply(400, body('validation_failed', `The request is invalid: ${fields[0]?.message ?? 'it does not match the schema.'}`, { fields }));
   }
   const fastify = fastifyError(error);
   if (fastify?.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
-    return reply(413, body('body_too_large', 'Request body is too large.', 'BODY_TOO_LARGE'), { connection: 'close' });
+    return reply(413, body('body_too_large', 'Request body is too large.'), { connection: 'close' });
   }
   if (fastify && fastify.statusCode && fastify.statusCode >= 400 && fastify.statusCode < 500) {
-    return reply(400, body('invalid_request', 'The request is invalid.', 'INVALID_REQUEST'));
+    return reply(400, body('invalid_request', 'The request is invalid.'));
   }
   onUnexpected(error);
-  return reply(500, body('internal', 'An unexpected server error occurred.', 'INTERNAL_ERROR'));
+  return reply(500, body('internal', 'An unexpected server error occurred.'));
 }
 
 /** A rate limit was hit; answered with `429`, `Retry-After` and `params.retryAfterSeconds`. */
@@ -169,7 +156,6 @@ export class RateLimitedError extends HttpError {
   constructor(readonly retryAfterSeconds: number) {
     super(429, 'rate_limited', `Too many requests. Try again in ${retryAfterSeconds} seconds.`, {
       params: { retryAfterSeconds },
-      legacyCode: 'RATE_LIMITED',
     });
   }
 }
@@ -177,7 +163,7 @@ export class RateLimitedError extends HttpError {
 /** A request body exceeded its route's limit. */
 export class BodyTooLargeError extends HttpError {
   constructor(maxBytes: number) {
-    super(413, 'file_too_large', 'Request body is too large.', { params: { maxBytes }, legacyCode: 'BODY_TOO_LARGE' });
+    super(413, 'file_too_large', 'Request body is too large.', { params: { maxBytes }, });
   }
 }
 
@@ -197,6 +183,6 @@ export function operationConflict(busy = false) {
 /** BAK-3, BAK-7: the archive failed a check; nothing changed. The English `message` names the details. */
 export class ArchiveRejectedError extends HttpError {
   constructor(reason: ArchiveRejectionReason, message: string) {
-    super(422, 'archive_rejected', message, { params: { reason }, legacyCode: 'INVALID_BACKUP' });
+    super(422, 'archive_rejected', message, { params: { reason }, });
   }
 }

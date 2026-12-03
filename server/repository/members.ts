@@ -71,7 +71,6 @@ function conflictFrom(error: unknown): never {
     const field = (error as { constraint?: string }).constraint === 'local_users_email_key' ? 'email' : 'username';
     const message = field === 'email' ? 'That email address is already in use.' : 'That username is already in use.';
     throw new HttpError(409, 'conflict', 'That username or email address is already in use.', {
-      legacyCode: 'USER_CONFLICT',
       fields: [fieldError(field, 'duplicate', message)],
     });
   }
@@ -111,7 +110,7 @@ async function lockedUser(client: pg.PoolClient, id: string) {
     `SELECT ${userColumns} FROM local_users WHERE id = $1 FOR UPDATE`,
     [id],
   );
-  if (!result.rows[0]) throw new HttpError(404, 'not_found', 'User not found.', { legacyCode: 'USER_NOT_FOUND' });
+  if (!result.rows[0]) throw new HttpError(404, 'not_found', 'User not found.');
   return result.rows[0];
 }
 
@@ -186,7 +185,7 @@ export class MemberRepository {
   async getUser(id: string) {
     const pool = await this.context.db.pool();
     const row = (await pool.query<LocalUserRow>(`SELECT ${userColumns} FROM local_users WHERE id = $1`, [id])).rows[0];
-    if (!row) throw new HttpError(404, 'not_found', 'User not found.', { legacyCode: 'USER_NOT_FOUND' });
+    if (!row) throw new HttpError(404, 'not_found', 'User not found.');
     return toUser(row);
   }
 
@@ -225,7 +224,7 @@ export class MemberRepository {
   async authSource(id: string): Promise<'local' | 'agt_iam'> {
     const pool = await this.context.db.pool();
     const row = (await pool.query<{ auth_source: 'local' | 'agt_iam' }>('SELECT auth_source FROM local_users WHERE id = $1', [id])).rows[0];
-    if (!row) throw new HttpError(404, 'not_found', 'User not found.', { legacyCode: 'USER_NOT_FOUND' });
+    if (!row) throw new HttpError(404, 'not_found', 'User not found.');
     return row.auth_source;
   }
 

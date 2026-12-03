@@ -24,56 +24,20 @@ export interface PublicSettings {
   uploads: { maxImageBytes: number };
 }
 
-/** The 1.x names of the dashboard settings, used by the deprecated request and response fields until 3.0.0. */
-export const legacySettingNames = {
-  applicationName: 'site.title',
-  applicationSubtitle: 'site.subtitle',
-  defaultVisibility: 'articles.defaultVisibility',
-  allowPublicBrowsing: 'access.allowPublicBrowsing',
-  backupMaxBytes: 'backup.maxZipBytes',
-  backupMaxEntries: 'backup.maxEntries',
-  backupMaxUncompressedBytes: 'backup.maxUncompressedBytes',
-} as const satisfies Record<string, SettingKey>;
-
-export type LegacySettingName = keyof typeof legacySettingNames;
-const legacyNames = Object.keys(legacySettingNames) as LegacySettingName[];
-
-/** `GET`/`PUT /api/admin/settings`: `states` (CFG-7), plus the deprecated 1.x `version` and `settings`. */
+/** `GET`/`PUT /api/admin/settings`: `states` (CFG-7) and the AGT sign-in status. */
 export interface AdminSettingsView {
   states: SettingState[];
   /** Whether AGT IAM sign-in is on, and what it is missing. */
   iam: IamStatus;
-  /** Deprecated: always 1; settings no longer carry a version. */
-  version: number;
-  /** Deprecated: the states by 1.x name, with `source: 'file'` for `config`. */
-  settings: Record<LegacySettingName, { key: string; value: unknown; source: 'file' | 'dashboard' | 'default' }>;
 }
 
-/** `PUT /api/admin/settings`: `values` (CFG-8), or the deprecated 1.x fields with a `version`. */
-export type SettingsWrite = { values?: Record<string, unknown>; version?: number } & { [Name in LegacySettingName]?: unknown };
+/** `PUT /api/admin/settings` (CFG-8). */
+export interface SettingsWrite {
+  values: Record<string, unknown>;
+}
 
 function toView(states: SettingState[], iam: IamStatus): AdminSettingsView {
-  const byKey = new Map(states.map((state) => [state.key, state]));
-  const settings = Object.fromEntries(legacyNames.map((name) => {
-    const state = byKey.get(legacySettingNames[name])!;
-    return [name, { key: state.key, value: state.value, source: state.source === 'config' ? 'file' : state.source }];
-  })) as AdminSettingsView['settings'];
-  return { states, iam, version: 1, settings };
-}
-
-/** Turns a deprecated 1.x settings write into `values`. */
-function legacyValues(input: SettingsWrite): Record<string, unknown> {
-  const values: Record<string, unknown> = {};
-  for (const name of legacyNames) {
-    const value = input[name];
-    if (value === undefined) continue;
-    // 1.x accepted null only for the backup limits.
-    if (value === null && !legacySettingNames[name].startsWith('backup.')) {
-      throw new HttpError(400, 'invalid_setting', `${legacySettingNames[name]} cannot be cleared.`, { params: { key: legacySettingNames[name] } });
-    }
-    values[legacySettingNames[name]] = typeof value === 'string' && !name.startsWith('backup') ? value.trim() : value;
-  }
-  return values;
+  return { states, iam };
 }
 
 export class SettingsService {
@@ -120,11 +84,7 @@ export class SettingsService {
 
   /** `update()`, also returning each changed key's old and new effective value, for the audit log (LOG-14). */
   async updateWithChanges(input: SettingsWrite): Promise<{ view: AdminSettingsView; changes: Record<string, { old: unknown; new: unknown }> }> {
-    const usesLegacy = legacyNames.some((name) => input[name] !== undefined);
-    if (input.values !== undefined && (usesLegacy || input.version !== undefined)) {
-      throw new HttpError(400, 'invalid_request', 'Send either values or the deprecated 1.x fields, not both.');
-    }
-    const values = input.values ?? legacyValues(input);
+    const { values } = input;
     const keys = Object.keys(values);
 
     const unknown = keys.find((key) => !isSettingKey(key));
@@ -136,7 +96,6 @@ export class SettingsService {
     if (lockedKey !== undefined) {
       throw new HttpError(409, 'defined_in_config', `${lockedKey} is defined in the configuration file and cannot be changed from the dashboard.`, {
         params: { key: lockedKey },
-        legacyCode: 'SETTING_DEFINED_IN_FILE',
       });
     }
     const invalid = (keys as SettingKey[]).find((key) => values[key] !== null && !validSetting(key, values[key]));

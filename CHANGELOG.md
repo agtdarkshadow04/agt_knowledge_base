@@ -21,6 +21,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/session`, `POST /api/admin/password`,
   `GET /api/settings/public` and the multipart `POST /api/admin/restore` instead (see *Removed*). Move article
   protection, pinning and verification from `PATCH` to `POST` on the same paths before 4.0.0.
+- **API clients: the 1.x fields are gone** (see *Removed*). Read `error` and `fields` of an error body, not `code`
+  and `issues`; page article lists with `limit` and `cursor`, since `page` or `pageSize` now answers
+  `400 validation_failed`; send `/api/admin/settings` changes as `{ "values": { … } }` and read `states`; read
+  `adminExists` from `GET /api/setup/status`, `setupPasswordStillSet` from the Admin session, and `schemaVersion`
+  from restore previews and reports.
 
 ### Added
 
@@ -101,6 +106,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - `sub` on the member in the member routes' answers: read `id` instead. It is removed in 4.0.0.
 - `PATCH /api/articles/{id}/protection`, `/pinning` and `/verification`: use `POST` on the same paths. They are
   removed in 4.0.0 (API-2).
+- `createdBy` and `modifiedBy` in the public article responses (`GET /api/articles`, `GET /api/articles/{id}`),
+  which now have their own response schemas (API-3): show `createdByName` and `modifiedByName`. The member user IDs
+  leave public responses in 4.0.0.
 
 ### Removed
 
@@ -113,6 +121,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `POST /api/admin/logout`, `GET /api/admin/session` and `POST /api/admin/password`); `GET /api/settings` (use
   `GET /api/settings/public`); and `POST /api/admin/backup/restore?action=` with the raw ZIP body (use the multipart
   `POST /api/admin/restore`).
+- The 1.x fields deprecated in 2.0.0
+  ([#66](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/66)):
+  - `code` and `issues` in error bodies, which now hold only `error`, `message`, `params` and `fields` (API-6);
+  - the `page` and `pageSize` parameters of the article lists and their `page`, `pageSize` and `totalPages` fields
+    (API-8): use `limit`, `cursor` and `nextCursor`;
+  - the `version` and `settings` fields of `/api/admin/settings` and its 1.x request fields (`applicationName`,
+    `applicationSubtitle`, `defaultVisibility`, `allowPublicBrowsing`, `backupMaxBytes`, `backupMaxEntries`,
+    `backupMaxUncompressedBytes`, `version`): use `states` and `values`, which `PUT` now requires;
+  - `migrations` in restore previews and reports: use `schemaVersion`;
+  - `required` in `GET /api/setup/status` (use `adminExists`) and `setupPasswordSet` in the Admin session (use
+    `setupPasswordStillSet`) (AUTH-5, AUTH-6).
 
 ### Fixed
 

@@ -209,7 +209,7 @@ export const MIGRATIONS: readonly Migration[] = [
   [m0022, 'article_images'],
 ].map(([sql, name], index) => ({ version: index + 1, name, sql }));
 
-/** The 1.x name of a migration (`001_initial`), still reported in the deprecated `migrations` field of a restore preview. */
+/** A migration's id with its zero-padded version (`001_initial`). */
 export function migrationId(migration: Pick<Migration, 'version' | 'name'>) {
   return `${String(migration.version).padStart(3, '0')}_${migration.name}`;
 }

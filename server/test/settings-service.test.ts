@@ -123,19 +123,17 @@ describe('SettingsService', () => {
     assert.ok(!on.mock.calls.some(({ arguments: [statement] }) => statement.startsWith('DELETE FROM member_sessions')));
   });
 
-  dataWriteIt('returns the states and the deprecated 1.x view', async () => {
+  dataWriteIt('returns the states and the AGT sign-in status, without the 1.x view (#66)', async () => {
     const view = await service('site:\n  title: File Archive\n').getAdminView();
     assertMatches(view.states[0], { key: 'site.title', value: 'File Archive', source: 'config', locked: true });
-    assert.equal(view.version, 1);
-    assert.deepEqual(view.settings.applicationName, { key: 'site.title', value: 'File Archive', source: 'file' });
-    assert.deepEqual(view.settings.backupMaxBytes, { key: 'backup.maxZipBytes', value: 52428800, source: 'dashboard' });
+    assertMatches(view.states.find((state) => state.key === 'backup.maxZipBytes'), { value: 52428800, source: 'dashboard' });
+    assert.deepEqual(Object.keys(view).sort(), ['iam', 'states']);
   });
 
   dataWriteIt('refuses the whole request if a key is set in config.yaml, before touching the database (CFG-8)', async () => {
     await rejectsMatching(service('articles:\n  defaultVisibility: 0\n').update({ values: { 'site.title': 'Renamed', 'articles.defaultVisibility': 2 } }), {
       statusCode: 409,
       error: 'defined_in_config',
-      legacyCode: 'SETTING_DEFINED_IN_FILE',
       message: 'articles.defaultVisibility is defined in the configuration file and cannot be changed from the dashboard.',
       params: { key: 'articles.defaultVisibility' },
     });
@@ -160,17 +158,6 @@ describe('SettingsService', () => {
     assertMatches(view.states.find((state) => state.key === 'site.title'), { value: 'Renamed', source: 'dashboard' });
     assertMatches(view.states.find((state) => state.key === 'backup.maxZipBytes'), { value: 200 * 1024 * 1024, source: 'default' });
     assert.equal(table.get('site.subtitle'), 'Dashboard subtitle');
-  });
-
-  dataWriteIt('still accepts the deprecated 1.x body, mapping it to values', async () => {
-    const table = new Map<string, unknown>();
-    transaction(table);
-    const view = await service('').update({ version: 4, applicationName: '  Renamed  ', backupMaxEntries: 40, backupMaxBytes: null });
-    assert.deepEqual([...table], [['site.title', 'Renamed'], ['backup.maxEntries', 40]]);
-    assertMatches(view.settings.applicationName, { value: 'Renamed', source: 'dashboard' });
-    await rejectsMatching(service('').update({ version: 4, applicationName: null }), { statusCode: 400, error: 'invalid_setting' });
-    await rejectsMatching(service('').update({ values: {}, applicationName: 'Both' }), { statusCode: 400, error: 'invalid_request' });
-    await rejectsMatching(service('site:\n  title: File\n').update({ version: 4, applicationName: 'Renamed' }), { statusCode: 409, error: 'defined_in_config' });
   });
 
   dataWriteIt('rolls back when a write fails', async () => {

@@ -57,8 +57,6 @@ export const ErrorBodySchema = Type.Object({
   message: Type.String({ description: 'English text for humans and logs.' }),
   params: Type.Optional(Params),
   fields: Type.Optional(Type.Array(Type.Ref('FieldError'))),
-  code: Type.String({ deprecated: true, description: 'The 1.x UPPER_SNAKE_CASE code. Use `error`; removed in 3.0.0.' }),
-  issues: Type.Optional(Type.Array(Type.Unknown(), { deprecated: true, description: 'The 1.x validation issues. Use `fields`; removed in 3.0.0.' })),
 }, { $id: 'ErrorBody' });
 
 // --- Shared resources -----------------------------------------------------
@@ -92,14 +90,27 @@ const articleFields = {
 export const ArticleSummary = object({ ...articleFields, excerpt: Type.String() });
 export const Article = object({ ...articleFields, content: Type.String({ description: 'Markdown, stored exactly as written.' }) });
 
-export const ArticleList = object({
-  items: Type.Array(ArticleSummary),
+const articleList = (summary: typeof ArticleSummary | typeof PublicArticleSummary) => object({
+  items: Type.Array(summary),
   nextCursor: nullable(Type.String({ description: 'Pass as `cursor` to get the next page; null on the last page.' })),
   total: Type.Integer({ minimum: 0, description: 'How many articles match the filters.' }),
-  page: Type.Optional(Type.Integer({ deprecated: true, description: 'Only with the deprecated `page` parameter; removed in 3.0.0.' })),
-  pageSize: Type.Optional(Type.Integer({ deprecated: true, description: 'Only with the deprecated `page` parameter; removed in 3.0.0.' })),
-  totalPages: Type.Optional(Type.Integer({ deprecated: true, description: 'Only with the deprecated `page` parameter; removed in 3.0.0.' })),
 });
+
+/**
+ * What visitors read (API-3): the serializer drops every field these schemas
+ * do not list. `createdBy` and `modifiedBy` are member user IDs, deprecated
+ * here in 3.0.0 and removed from public responses in 4.0.0 (VER-10, #66).
+ */
+const publicArticleFields = {
+  ...articleFields,
+  createdBy: Type.String({ deprecated: true, description: 'Deprecated: a member user ID. Removed from public responses in 4.0.0; use `createdByName`.' }),
+  modifiedBy: Type.String({ deprecated: true, description: 'Deprecated: a member user ID. Removed from public responses in 4.0.0; use `modifiedByName`.' }),
+};
+export const PublicArticleSummary = object({ ...publicArticleFields, excerpt: Type.String() });
+export const PublicArticle = object({ ...publicArticleFields, content: Type.String({ description: 'Markdown, stored exactly as written.' }) });
+
+export const ArticleList = articleList(ArticleSummary);
+export const PublicArticleList = articleList(PublicArticleSummary);
 
 export const Revision = object({
   articleId: Id,
@@ -155,13 +166,11 @@ export const MemberUser = object({
 export const SetupStatus = object({
   adminExists: Type.Boolean(),
   setupPasswordConfigured: Type.Boolean({ description: 'AGT_KNOWLEDGE_BASE_SETUP_PASSWORD is set (AUTH-5).' }),
-  required: Type.Boolean({ deprecated: true, description: 'The 1.x name of `!adminExists`. Removed in 3.0.0.' }),
 });
 
 export const AdminSession = object({
   username: Type.String(),
   setupPasswordStillSet: Type.Boolean({ description: 'AGT_KNOWLEDGE_BASE_SETUP_PASSWORD is still set and should be removed (AUTH-6).' }),
-  setupPasswordSet: Type.Boolean({ deprecated: true, description: 'The 1.x name of `setupPasswordStillSet`. Removed in 3.0.0.' }),
   version: Type.String({ description: 'The app version (VER-2).' }),
 });
 
@@ -211,8 +220,6 @@ export const AdminStats = object({
   orphanedTagReferences: Type.Integer(),
 });
 
-const LegacySettingSource = Type.Union([Type.Literal('file'), Type.Literal('dashboard'), Type.Literal('default')]);
-const settingView = <T extends TSchema>(value: T) => object({ key: Type.String(), value, source: LegacySettingSource });
 const SettingValue = Type.Union([Type.String(), Type.Number(), Type.Boolean()]);
 
 export const SettingState = object({
@@ -233,16 +240,6 @@ export const AdminSettings = object({
       description: 'What AGT sign-in still needs: `iam.baseUrl`, `iam.appId` in config.yaml, or AGT_KNOWLEDGE_BASE_IAM_API_KEY.',
     }),
   }, 'AGT IAM sign-in status.'),
-  version: Type.Integer({ deprecated: true, description: 'Always 1; settings no longer carry a version. Removed in 3.0.0.' }),
-  settings: Type.Object({
-    applicationName: settingView(Type.String()),
-    applicationSubtitle: settingView(Type.String()),
-    defaultVisibility: settingView(Visibility),
-    allowPublicBrowsing: settingView(Type.Boolean()),
-    backupMaxBytes: settingView(Type.Integer()),
-    backupMaxEntries: settingView(Type.Integer()),
-    backupMaxUncompressedBytes: settingView(Type.Integer()),
-  }, { additionalProperties: false, ...{ deprecated: true, description: 'The 1.x view; use `states`. Removed in 3.0.0.' } }),
 });
 
 const DiffLine = object({ kind: Type.Union([Type.Literal(' '), Type.Literal('-'), Type.Literal('+')]), text: Type.String() });
@@ -255,10 +252,6 @@ const restorePreviewFields = {
     backup: Type.Integer({ description: 'The schema version of the backup; older ones are migrated by the restore.' }),
     current: Type.Integer({ description: 'This installation\'s schema version.' }),
   }),
-  migrations: object(
-    { backup: Type.Array(Type.String()), upgrade: Type.Array(Type.String()) },
-    { deprecated: true, description: 'The 1.x view of `schemaVersion` as migration ids. Removed in 3.0.0.' },
-  ),
   counts: Type.Record(Type.String(), Type.Integer()),
   config: object({
     included: Type.Boolean(),
@@ -476,8 +469,6 @@ export const ArticleListQuery = object({
   direction: Type.Optional(text('`asc` or `desc`.')),
   limit: Type.Optional(text('1–200, default 50 (API-8).')),
   cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
-  page: Type.Optional(Type.String({ deprecated: true, description: 'Deprecated page number; use `cursor`. Removed in 3.0.0.' })),
-  pageSize: Type.Optional(Type.String({ deprecated: true, description: 'Deprecated page size; use `limit`. Removed in 3.0.0.' })),
 });
 
 export const TagListQuery = object({ search: Type.Optional(text()) });
@@ -529,18 +520,9 @@ export const MemberPasswordChangeBody = object({
   passwordConfirmation: Type.Optional(password('When sent, must equal `password`.')),
 });
 
-const legacyInput = <T extends TSchema>(schema: T) => Type.Optional(Type.Union([schema, Type.Null()], { deprecated: true, description: 'Deprecated 1.x field; use `values`. Removed in 3.0.0.' }));
 export const SettingsWriteBody = object({
-  values: Type.Optional(Type.Record(Type.String(), Type.Unknown(), {
+  values: Type.Record(Type.String(), Type.Unknown(), {
     description: 'Dotted setting keys with their new values; `null` resets a key to its default (CFG-8).',
-  })),
-  version: Type.Optional(Type.Integer({ deprecated: true, description: 'Deprecated 1.x field; use `values`. Removed in 3.0.0.' })),
-  applicationName: legacyInput(Type.String()),
-  applicationSubtitle: legacyInput(Type.String()),
-  defaultVisibility: legacyInput(Visibility),
-  allowPublicBrowsing: legacyInput(Type.Boolean()),
-  backupMaxBytes: legacyInput(Type.Integer()),
-  backupMaxEntries: legacyInput(Type.Integer()),
-  backupMaxUncompressedBytes: legacyInput(Type.Integer()),
-}, 'Send `values`. The whole request is refused if a key is unknown, set in config.yaml, or invalid.');
+  }),
+}, 'The whole request is refused if a key is unknown, set in config.yaml, or invalid.');
 

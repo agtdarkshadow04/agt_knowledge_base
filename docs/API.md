@@ -114,7 +114,18 @@ These paths still work, with the same request and response as before, and are ma
 | `PUT /api/admin/users/{userId}/password` (since 2.2.0) | `POST /api/admin/members/{id}/password`, which answers `200` with the member | 4.0.0 |
 | `DELETE /api/admin/users/{userId}` (since 2.2.0) | `DELETE /api/admin/members/{id}` | 4.0.0 |
 
-The `page` and `pageSize` list parameters and the `page`, `pageSize` and `totalPages` list fields (see [pagination](#lists-filters-and-pagination)), and the `code` and `issues` error properties (see [Errors](#errors)), are deprecated the same way and removed in 3.0.0, as are the 1.x fields of `/api/admin/settings` (see [Settings](#settings)), the `required` field of `GET /api/setup/status` (use `adminExists`) and the `setupPasswordSet` field of the Admin session (use `setupPasswordStillSet`). The member's `sub` (use `id`), deprecated since 2.2.0, is removed in 4.0.0.
+Two fields are deprecated the same way and removed in 4.0.0: the member's `sub` (use `id`), deprecated since 2.2.0, and `createdBy` and `modifiedBy` in public article responses (use `createdByName` and `modifiedByName`; see [pagination](#lists-filters-and-pagination)), deprecated since 3.0.0.
+
+3.0.0 removed the 1.x fields deprecated in 2.0.0:
+
+| Removed | Use instead |
+| --- | --- |
+| `page` and `pageSize` list parameters; `page`, `pageSize` and `totalPages` list fields | `limit`, `cursor` and `nextCursor` ([pagination](#lists-filters-and-pagination)). An unknown parameter answers `400 validation_failed` |
+| `code` and `issues` in error bodies | `error` and `fields` ([Errors](#errors)) |
+| `version` and `settings` in `/api/admin/settings` answers; the 1.x request fields (`applicationName`, …, `version`) | `states` and `values` ([Settings](#settings)) |
+| `required` in `GET /api/setup/status` | `adminExists` |
+| `setupPasswordSet` in the Admin session | `setupPasswordStillSet` |
+| `migrations` in restore previews and reports | `schemaVersion` |
 
 ## Roles and visibility
 
@@ -183,7 +194,7 @@ On a conflict, reload the resource, reapply the change, and retry with the new v
 
 Pinned articles always sort first, then the `sort` field, then the article ID as a tie-breaker, so pages never overlap or skip articles while others are added or changed. `nextCursor` is `null` on the last page. Send the same filters and sort with every page: a cursor made for another sort order, or one that cannot be decoded, answers `400 invalid_request`. `total` counts every article that matches the filters. Items are summaries with an `excerpt` instead of `content`; fetch an article by ID for its full Markdown.
 
-**Deprecated:** `page` (1 or more) with `pageSize` (1–50, default 12) still returns that page with the 1.x fields `page`, `pageSize` and `totalPages`; it is removed in 3.0.0.
+The public routes `GET /api/articles` and `GET /api/articles/{id}` answer with their own schemas (API-3), so the serializer drops any field they do not list. They still carry `createdBy` and `modifiedBy`, the member user IDs, marked `deprecated: true`; these leave public responses in 4.0.0. Show `createdByName` and `modifiedByName` instead.
 
 `GET /api/admin/members` (spec MEM-7) lists members newest first, `limit` (1–200, default 50) at a time, with `cursor` and `nextCursor` as above, and takes `q` (username, Traveller Name, display name, or email), `role` (`all`, `Editor`, `Moderator`) and `active` (`all`, `active`, `inactive`). The deprecated `GET /api/admin/users` still takes `search`, `role`, `active`, `page` and `pageSize` (1–100, default 25). Tag lists (`GET /api/tags`, `GET /api/member/tags`) take `search` (up to 40 characters) and return every match without pagination.
 
@@ -207,8 +218,7 @@ Every error response has the same body (API-6):
   "message": "The request is invalid: Title must contain at least 3 characters.",
   "fields": [
     { "field": "title", "code": "too_short", "message": "Title must contain at least 3 characters.", "params": { "min": 3 } }
-  ],
-  "code": "VALIDATION_ERROR"
+  ]
 }
 ```
 
@@ -218,48 +228,46 @@ Every error response has the same body (API-6):
 | `message` | English text for people and logs; it may change |
 | `params` | Values the text needs: `retryAfterSeconds` (`rate_limited`), `maxBytes` (`file_too_large`), `key` (`unknown_setting`, `invalid_setting`, `defined_in_config`), `reason` (`archive_rejected`, below) |
 | `fields` | Field errors `{ field, code, message, params? }`; `field` is the request property, dotted for nested ones (`tagIds.2`) |
-| `code` | **Deprecated**: the 1.x UPPER_SNAKE_CASE code (second column below). Removed in 3.0.0 |
-| `issues` | **Deprecated**: the 1.x Zod issues of a semantic validation failure. Removed in 3.0.0 |
 
 Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`, `email_not_allowed` (AGT sign-in, spec IAM-5), `image_unavailable` (`content` shows an image
 of another article, or another member's unattached upload; [Images](#images)).
 
 `500 internal` never includes internal details; the server logs them with a request ID.
 
-| Status | `error` | Deprecated `code` | Meaning |
-| --- | --- | --- | --- |
-| 400 | `invalid_request` | `INVALID_REQUEST`, `INVALID_JSON` | The body is missing or not valid JSON, a restore upload has an unexpected part, or a cursor cannot be used. |
-| 400 | `file_required` | `FILE_REQUIRED` | A restore upload has no `backup` file, or an image upload no `image` file or an empty one. |
-| 400 | `validation_failed` | `VALIDATION_ERROR`, `INVALID_VERSION`, `INVALID_TAG_IDS`, `PASSWORD_REUSED`, `INVALID_ACTION` | The path, query or body fails validation; see `fields`. |
-| 400 | `no_changes` | `NO_CHANGES` | An article update changes nothing. |
-| 400 | `tag_not_orphaned` | `TAG_NOT_ORPHANED` | The tag is not an unresolved reference on that article. |
-| 400 | `unknown_setting` | — | A settings update names a key (`params.key`) that is not a dashboard setting. |
-| 400 | `invalid_setting` | `INVALID_SETTING` | A settings update gives a key (`params.key`) a value its schema does not allow. |
-| 401 | `unauthorized` | `UNAUTHENTICATED` | The member or Admin session cookie is missing, unknown, or expired. |
-| 401 | `invalid_credentials` | `INVALID_CREDENTIALS`, `INVALID_CURRENT_PASSWORD` | Wrong username or password (or an inactive member), or a wrong current password on the Admin password change. |
-| 401 | `invalid_setup_password` | `INVALID_SETUP_PASSWORD` | The setup password is wrong. |
-| 403 | `forbidden` | `FORBIDDEN` | The member's role does not allow the action. |
-| 403 | `public_browsing_closed` | `PUBLIC_BROWSING_DISABLED` | Anonymous reads are turned off. |
-| 403 | `csrf` | `CSRF_HEADER_REQUIRED` | The request lacks `x-agt-request: 1`. |
-| 403 | `iam_disabled` | `IAM_DISABLED` | AGT sign-in is switched off (`iam.enabled`). |
-| 403 | `app_access_denied` | `APP_ACCESS_DENIED` | AGT IAM signed the traveller in, but their AGT account is not authorized for this app. |
-| 404 | `not_found` | `NOT_FOUND`, `INVALID_ID`, `INVALID_TAG_ID`, `INVALID_USER_ID`, `TAG_NOT_FOUND`, `USER_NOT_FOUND` | The route, article, revision, tag or member account does not exist, the ID is malformed, or the caller may not see the article. |
-| 409 | `conflict` | `VERSION_CONFLICT`, `TAG_NAME_CONFLICT`, `USER_CONFLICT`, `CONFLICT` | The article changed since it was read, a name, username or email is taken, or a backup or restore is already running or could not start ("The server is busy. Try again."). |
-| 409 | `managed_by_iam` | `MANAGED_BY_IAM` | The member signs in with their AGT account: only AGT IAM changes their name, role, security level or password. |
-| 409 | `defined_in_config` | `SETTING_DEFINED_IN_FILE` | The setting (`params.key`) is defined in `config.yaml` and cannot be changed through the API. |
-| 410 | `setup_complete` | `SETUP_ALREADY_COMPLETED` | An Admin already exists, so setup is closed (even while the setup password is still set). |
-| 413 | `file_too_large` | `BODY_TOO_LARGE` | A backup upload exceeds `backup.maxZipBytes`, or an image `uploads.maxImageBytes` (`params.maxBytes`). |
-| 413 | `body_too_large` | `BODY_TOO_LARGE` | A JSON body exceeds 1 MB. |
-| 415 | `multipart_required` | `MULTIPART_REQUIRED` | `POST /api/admin/restore` or `POST /api/images` was not sent as `multipart/form-data`. |
-| 415 | `image_rejected` | — | The uploaded file is not a PNG, JPEG, WebP or GIF image by its contents, or its declared type or file extension names another type (SEC-9). |
-| 422 | `archive_rejected` | `INVALID_BACKUP` | The backup archive failed a check (layout, manifest, checksums, limits, the dump's contents, a newer format or schema, or a 1.x backup); the message says why, `params.reason` gives the check as a code clients translate, and nothing changed. |
-| 429 | `rate_limited` | `RATE_LIMITED` | Too many attempts; wait `params.retryAfterSeconds` (also sent as `Retry-After`). |
-| 503 | `setup_password_missing` | `SETUP_DISABLED` | `AGT_KNOWLEDGE_BASE_SETUP_PASSWORD` is not set on the server, so setup is unavailable. |
-| 502 | `iam_bad_gateway` | `IAM_BAD_GATEWAY` | AGT IAM could not be reached or answered with an error or something the app does not understand. |
-| 503 | `iam_unavailable` | `IAM_UNAVAILABLE` | AGT sign-in is on but not configured, or AGT IAM refused this app (API key, App ID or capability); the server log says which. |
-| 504 | `iam_timeout` | `IAM_TIMEOUT` | AGT IAM did not answer within `iam.timeoutSeconds`. |
-| 500 | `internal` | `INTERNAL_ERROR` | An unexpected failure, or a restore that failed (the message says whether it was rolled back). |
-| 503 | `maintenance` | `MAINTENANCE` | A restore is running or has failed, or a write waited 30 seconds for a backup; retry after `params.retryAfterSeconds` (also sent as `Retry-After`). |
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_request` | The body is missing or not valid JSON, a restore upload has an unexpected part, or a cursor cannot be used. |
+| 400 | `file_required` | A restore upload has no `backup` file, or an image upload no `image` file or an empty one. |
+| 400 | `validation_failed` | The path, query or body fails validation; see `fields`. |
+| 400 | `no_changes` | An article update changes nothing. |
+| 400 | `tag_not_orphaned` | The tag is not an unresolved reference on that article. |
+| 400 | `unknown_setting` | A settings update names a key (`params.key`) that is not a dashboard setting. |
+| 400 | `invalid_setting` | A settings update gives a key (`params.key`) a value its schema does not allow. |
+| 401 | `unauthorized` | The member or Admin session cookie is missing, unknown, or expired. |
+| 401 | `invalid_credentials` | Wrong username or password (or an inactive member), or a wrong current password on the Admin password change. |
+| 401 | `invalid_setup_password` | The setup password is wrong. |
+| 403 | `forbidden` | The member's role does not allow the action. |
+| 403 | `public_browsing_closed` | Anonymous reads are turned off. |
+| 403 | `csrf` | The request lacks `x-agt-request: 1`. |
+| 403 | `iam_disabled` | AGT sign-in is switched off (`iam.enabled`). |
+| 403 | `app_access_denied` | AGT IAM signed the traveller in, but their AGT account is not authorized for this app. |
+| 404 | `not_found` | The route, article, revision, tag or member account does not exist, the ID is malformed, or the caller may not see the article. |
+| 409 | `conflict` | The article changed since it was read, a name, username or email is taken, or a backup or restore is already running or could not start ("The server is busy. Try again."). |
+| 409 | `managed_by_iam` | The member signs in with their AGT account: only AGT IAM changes their name, role, security level or password. |
+| 409 | `defined_in_config` | The setting (`params.key`) is defined in `config.yaml` and cannot be changed through the API. |
+| 410 | `setup_complete` | An Admin already exists, so setup is closed (even while the setup password is still set). |
+| 413 | `file_too_large` | A backup upload exceeds `backup.maxZipBytes`, or an image `uploads.maxImageBytes` (`params.maxBytes`). |
+| 413 | `body_too_large` | A JSON body exceeds 1 MB. |
+| 415 | `multipart_required` | `POST /api/admin/restore` or `POST /api/images` was not sent as `multipart/form-data`. |
+| 415 | `image_rejected` | The uploaded file is not a PNG, JPEG, WebP or GIF image by its contents, or its declared type or file extension names another type (SEC-9). |
+| 422 | `archive_rejected` | The backup archive failed a check (layout, manifest, checksums, limits, the dump's contents, a newer format or schema, or a 1.x backup); the message says why, `params.reason` gives the check as a code clients translate, and nothing changed. |
+| 429 | `rate_limited` | Too many attempts; wait `params.retryAfterSeconds` (also sent as `Retry-After`). |
+| 503 | `setup_password_missing` | `AGT_KNOWLEDGE_BASE_SETUP_PASSWORD` is not set on the server, so setup is unavailable. |
+| 502 | `iam_bad_gateway` | AGT IAM could not be reached or answered with an error or something the app does not understand. |
+| 503 | `iam_unavailable` | AGT sign-in is on but not configured, or AGT IAM refused this app (API key, App ID or capability); the server log says which. |
+| 504 | `iam_timeout` | AGT IAM did not answer within `iam.timeoutSeconds`. |
+| 500 | `internal` | An unexpected failure, or a restore that failed (the message says whether it was rolled back). |
+| 503 | `maintenance` | A restore is running or has failed, or a write waited 30 seconds for a backup; retry after `params.retryAfterSeconds` (also sent as `Retry-After`). |
 
 ## Images
 
@@ -323,8 +331,6 @@ curl -sS -X PUT "$SITE/api/admin/settings" -b admin.cookies \
   -d '{"values":{"site.title":"Field Archive","backup.maxEntries":null}}'
 ```
 
-Deprecated until 3.0.0 (VER-10): in `/api/admin/settings`, the response fields `version` (always `1`) and `settings` (the states by 1.x name, with `source: "file"` for `config`) and the 1.x request fields (`applicationName`, …, `backupMaxBytes` and `version`, which is ignored). A request may not mix `values` with 1.x fields.
-
 ## Backups
 
 - `GET /api/admin/backup` downloads a ZIP named `agt-knowledge-base-backup-<timestamp>.zip` (BAK-2): `manifest.json` (`format`, `formatVersion` 1, `appVersion`, `schemaVersion`, `createdAt`, and `files` with each entry's `path`, `size` and `sha256`), `database.dump` (a `pg_dump` custom-format dump of the `public` schema without session rows) and the current `config.yaml`.
@@ -348,8 +354,6 @@ Backups made by AGT Knowledge Base 1.x (a `database.json` table dump) are refuse
 English `message` as technical detail.
 
 **Maintenance** (BAK-8). While a restore runs, or after one failed and could not be rolled back, every API request except `GET /api/health` answers `503 maintenance` with `Retry-After: 10`. During a backup, reads continue and writes wait for up to 30 seconds before answering `503 maintenance`. Clients retry once after `Retry-After` and never treat `503` as a sign-out.
-
-Deprecated until 3.0.0 (VER-10): the preview and report field `migrations` (`backup` and `upgrade` migration ids) is deprecated in favour of `schemaVersion`.
 
 See the [Backup & restore section of the README](../README.md#backup--restore) for operational details.
 

@@ -30,7 +30,6 @@ describe('article request validation', () => {
     assertMatches(response, { statusCode: 400 });
     assertMatches(response.body, {
       error: 'validation_failed',
-      code: 'VALIDATION_ERROR',
       message: 'The request is invalid: Executable MDX and raw HTML are not allowed.',
     });
   });
@@ -148,6 +147,6 @@ describe('article request validation', () => {
   it('returns 404 for route keys it does not handle', async () => {
     const response = await handleRequest(apiRequest({ routeKey: 'GET /api/unknown', actor: editorActor }));
     assertMatches(response, { statusCode: 404 });
-    assertMatches(response.body, { error: 'not_found', code: 'NOT_FOUND' });
+    assertMatches(response.body, { error: 'not_found' });
   });
 });

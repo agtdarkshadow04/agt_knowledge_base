@@ -105,8 +105,6 @@ export interface RestorePreview {
   formatVersion: number;
   /** The backup's schema version and this installation's; an older one is migrated by the restore. */
   schemaVersion: { backup: number; current: number };
-  /** Deprecated: migration ids; use `schemaVersion`. */
-  migrations: { backup: string[]; upgrade: string[] };
   counts: Record<string, number>;
   config: { included: boolean; content: string | null; diff: DiffLine[] | null; identical: boolean };
   ignoredSettings: string[];

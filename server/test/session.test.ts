@@ -52,9 +52,9 @@ describe('Admin setup (AUTH-5, AUTH-6)', () => {
 
   dataWriteIt('reports adminExists and whether the setup password is configured', async () => {
     database.query.mock.mockImplementation(async () => ({ rowCount: 0, rows: [] }));
-    assert.deepEqual(await service(setupSecret).setupStatus(), { adminExists: false, setupPasswordConfigured: true, required: true });
+    assert.deepEqual(await service(setupSecret).setupStatus(), { adminExists: false, setupPasswordConfigured: true });
     database.query.mock.mockImplementation(async () => ({ rowCount: 1, rows: [{}] }));
-    assert.deepEqual(await service(null).setupStatus(), { adminExists: true, setupPasswordConfigured: false, required: false });
+    assert.deepEqual(await service(null).setupStatus(), { adminExists: true, setupPasswordConfigured: false });
   });
 
   dataWriteIt('answers 503 setup_password_missing when AGT_KNOWLEDGE_BASE_SETUP_PASSWORD is unset', async () => {
@@ -62,7 +62,6 @@ describe('Admin setup (AUTH-5, AUTH-6)', () => {
     await rejectsMatching(service(null).setup(input), {
       statusCode: 503,
       error: 'setup_password_missing',
-      legacyCode: 'SETUP_DISABLED',
       message: 'Setup is unavailable: AGT_KNOWLEDGE_BASE_SETUP_PASSWORD is not set. Set it in .env and restart.',
     });
     assert.equal(database.connect.mock.callCount(), 0);
@@ -70,20 +69,20 @@ describe('Admin setup (AUTH-5, AUTH-6)', () => {
 
   dataWriteIt('requires the setup password', async () => {
     database.query.mock.mockImplementation(async () => ({ rowCount: 0, rows: [] }));
-    await rejectsMatching(service(setupSecret).setup({ ...input, setupPassword: 'guess' }), { statusCode: 401, error: 'invalid_setup_password', legacyCode: 'INVALID_SETUP_PASSWORD' });
+    await rejectsMatching(service(setupSecret).setup({ ...input, setupPassword: 'guess' }), { statusCode: 401, error: 'invalid_setup_password' });
     assert.equal(database.connect.mock.callCount(), 0);
   });
 
   dataWriteIt('rejects a new password equal to the setup password', async () => {
     database.query.mock.mockImplementation(async () => ({ rowCount: 0, rows: [] }));
     await rejectsMatching(service(setupSecret).setup({ ...input, password: setupSecret }), {
-      statusCode: 400, error: 'validation_failed', legacyCode: 'PASSWORD_REUSED', fields: [{ field: 'password', code: 'same_as_setup_password' }],
+      statusCode: 400, error: 'validation_failed', fields: [{ field: 'password', code: 'same_as_setup_password' }],
     });
   });
 
   dataWriteIt('answers 410 setup_complete once an Admin exists, even with or without the setup password', async () => {
     database.query.mock.mockImplementation(async () => ({ rowCount: 1, rows: [{}] }));
-    await rejectsMatching(service(setupSecret).setup(input), { statusCode: 410, error: 'setup_complete', legacyCode: 'SETUP_ALREADY_COMPLETED' });
+    await rejectsMatching(service(setupSecret).setup(input), { statusCode: 410, error: 'setup_complete' });
     await rejectsMatching(service(null).setup(input), { statusCode: 410, error: 'setup_complete' });
     assert.equal(database.connect.mock.callCount(), 0);
   });
@@ -125,7 +124,7 @@ describe('Admin sign-in and sessions (AUTH-3, AUTH-4, AUTH-8)', () => {
 
   dataWriteIt('verifies against a dummy hash when no Admin exists', async () => {
     database.query.mock.mockImplementation(async () => ({ rowCount: 0, rows: [] }));
-    await rejectsMatching(service().login('atlas', 'Permanent123!'), { statusCode: 401, error: 'invalid_credentials', legacyCode: 'INVALID_CREDENTIALS' });
+    await rejectsMatching(service().login('atlas', 'Permanent123!'), { statusCode: 401, error: 'invalid_credentials' });
     assertCalledWith(auth.verifyPassword, 'Permanent123!', await dummyPasswordHash());
   });
 
@@ -183,10 +182,10 @@ describe('Admin sign-in and sessions (AUTH-3, AUTH-4, AUTH-8)', () => {
       ? { rowCount: 1, rows: [{ username: 'atlas', password_hash: passwordHash }] }
       : undefined));
 
-    await rejectsMatching(service().changePassword('Wrong123!', 'Replacement123!'), { statusCode: 401, error: 'invalid_credentials', legacyCode: 'INVALID_CURRENT_PASSWORD' });
+    await rejectsMatching(service().changePassword('Wrong123!', 'Replacement123!'), { statusCode: 401, error: 'invalid_credentials' });
     assert.ok(!statements(query).includes('DELETE FROM sessions'));
 
-    await rejectsMatching(service(setupSecret).changePassword('Permanent123!', setupSecret), { statusCode: 400, legacyCode: 'PASSWORD_REUSED' });
+    await rejectsMatching(service(setupSecret).changePassword('Permanent123!', setupSecret), { statusCode: 400 });
 
     query.mock.resetCalls();
     const session = await service().changePassword('Permanent123!', 'Replacement123!');
