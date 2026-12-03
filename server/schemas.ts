@@ -150,7 +150,7 @@ const AuthSource = Type.Union([Type.Literal('local'), Type.Literal('agt_iam')], 
 
 export const MemberUser = object({
   id: Id,
-  sub: Type.String({ deprecated: true, description: 'The same as `id`. Deprecated since 2.2.0, use `id`; removed in 3.0.0 (VER-10).' }),
+  sub: Type.String({ deprecated: true, description: 'The same as `id`. Deprecated since 2.2.0, use `id`; removed in 4.0.0 (VER-10).' }),
   username: Type.String({ description: 'The local username, or the Traveller Name of an AGT member.' }),
   displayName: Type.String(),
   email: Type.Optional(Type.String()),

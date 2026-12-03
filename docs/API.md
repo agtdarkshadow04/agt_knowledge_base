@@ -53,7 +53,7 @@ curl -sS -b member.cookies "$SITE/api/member/articles?search=portal"
 curl -sS -b member.cookies -X POST "$SITE/api/articles" -H 'x-agt-request: 1' -H 'content-type: application/json' -d @article.json
 ```
 
-- `POST /api/member/login` answers `{ id, username, displayName, email, role, securityLevel, authSource }` (spec MEM-6; `sub`, the same as `id`, is deprecated since 2.2.0 and removed in 3.0.0) and sets the member cookie. Wrong credentials and inactive accounts both answer `401 invalid_credentials`. It is rate-limited per client address (`rateLimits.login`, see [Limits and caching](#limits-and-caching)).
+- `POST /api/member/login` answers `{ id, username, displayName, email, role, securityLevel, authSource }` (spec MEM-6; `sub`, the same as `id`, is deprecated since 2.2.0 and removed in 4.0.0) and sets the member cookie. Wrong credentials and inactive accounts both answer `401 invalid_credentials`. It is rate-limited per client address (`rateLimits.login`, see [Limits and caching](#limits-and-caching)).
 - `GET /api/member/session` returns the signed-in member.
 - `POST /api/member/logout` ends the session on the server and clears the cookie.
 - `POST /api/member/password` with `{ currentPassword, password }` changes a local member's own password (`passwordConfirmation` is optional and must match when sent). It ends every session of the member and answers `200` with the member and a new cookie. A wrong current password answers `401 invalid_credentials`, an AGT member `409 managed_by_iam`. It has its own counter on `rateLimits.login`.
@@ -100,24 +100,24 @@ curl -sS -b admin.cookies "$SITE/api/admin/stats"
 
 ## Deprecated paths
 
-These 1.x and 2.x paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. They are removed in 3.0.0 (VER-10):
+These 1.x and 2.x paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. Each is removed in the version the table names (VER-10): the 1.x paths, deprecated since 2.0.0, in 3.0.0; the 2.x member routes, deprecated in 2.2.0, which was never released, in 4.0.0, after a 3.x minor release has listed them as deprecated.
 
-| Deprecated | Use instead |
-| --- | --- |
-| `GET /api/admin/setup/status` | `GET /api/setup/status` |
-| `POST /api/admin/setup` | `POST /api/setup` |
-| `POST /api/admin/auth/login` | `POST /api/admin/login` |
-| `POST /api/admin/auth/logout` | `POST /api/admin/logout` |
-| `GET /api/admin/auth/session` | `GET /api/admin/session` |
-| `PUT /api/admin/auth/password` | `POST /api/admin/password` |
-| `GET /api/settings` (1.x body) | `GET /api/settings/public` (see [Settings](#settings)) |
-| `GET /api/admin/users` (since 2.2.0) | `GET /api/admin/members`, which pages with `limit` and `cursor` |
-| `POST /api/admin/users` (since 2.2.0) | `POST /api/admin/members`, which answers `201 { member, notices }` |
-| `PUT /api/admin/users/{userId}` (since 2.2.0) | `PUT /api/admin/members/{id}`, which answers `200 { member, notices }` |
-| `PUT /api/admin/users/{userId}/password` (since 2.2.0) | `POST /api/admin/members/{id}/password`, which answers `200` with the member |
-| `DELETE /api/admin/users/{userId}` (since 2.2.0) | `DELETE /api/admin/members/{id}` |
+| Deprecated | Use instead | Removed in |
+| --- | --- | --- |
+| `GET /api/admin/setup/status` | `GET /api/setup/status` | 3.0.0 |
+| `POST /api/admin/setup` | `POST /api/setup` | 3.0.0 |
+| `POST /api/admin/auth/login` | `POST /api/admin/login` | 3.0.0 |
+| `POST /api/admin/auth/logout` | `POST /api/admin/logout` | 3.0.0 |
+| `GET /api/admin/auth/session` | `GET /api/admin/session` | 3.0.0 |
+| `PUT /api/admin/auth/password` | `POST /api/admin/password` | 3.0.0 |
+| `GET /api/settings` (1.x body) | `GET /api/settings/public` (see [Settings](#settings)) | 3.0.0 |
+| `GET /api/admin/users` (since 2.2.0) | `GET /api/admin/members`, which pages with `limit` and `cursor` | 4.0.0 |
+| `POST /api/admin/users` (since 2.2.0) | `POST /api/admin/members`, which answers `201 { member, notices }` | 4.0.0 |
+| `PUT /api/admin/users/{userId}` (since 2.2.0) | `PUT /api/admin/members/{id}`, which answers `200 { member, notices }` | 4.0.0 |
+| `PUT /api/admin/users/{userId}/password` (since 2.2.0) | `POST /api/admin/members/{id}/password`, which answers `200` with the member | 4.0.0 |
+| `DELETE /api/admin/users/{userId}` (since 2.2.0) | `DELETE /api/admin/members/{id}` | 4.0.0 |
 
-The `page` and `pageSize` list parameters and the `page`, `pageSize` and `totalPages` list fields (see [pagination](#lists-filters-and-pagination)), and the `code` and `issues` error properties (see [Errors](#errors)), are deprecated the same way, as are the 1.x fields of `/api/admin/settings` (see [Settings](#settings)), the `required` field of `GET /api/setup/status` (use `adminExists`), the `setupPasswordSet` field of the Admin session (use `setupPasswordStillSet`) and, since 2.2.0, the member's `sub` (use `id`).
+The `page` and `pageSize` list parameters and the `page`, `pageSize` and `totalPages` list fields (see [pagination](#lists-filters-and-pagination)), and the `code` and `issues` error properties (see [Errors](#errors)), are deprecated the same way and removed in 3.0.0, as are the 1.x fields of `/api/admin/settings` (see [Settings](#settings)), the `required` field of `GET /api/setup/status` (use `adminExists`) and the `setupPasswordSet` field of the Admin session (use `setupPasswordStillSet`). The member's `sub` (use `id`), deprecated since 2.2.0, is removed in 4.0.0.
 
 ## Roles and visibility
 

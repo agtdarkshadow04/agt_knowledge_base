@@ -6,7 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
-## [2.2.0] - Unreleased
+## [3.0.0] - Unreleased
+
+2.2.0 was never released: its changes ship in 3.0.0, and 3.0.0 upgrades from 2.1.0, the last 2.x release
+([#83](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/83)).
 
 ### Added
 
@@ -51,11 +54,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Deprecated
 
-- The 2.x member routes, replaced by the `/api/admin/members` routes above and removed in 3.0.0 (VER-10):
+- The 2.x member routes, replaced by the `/api/admin/members` routes above. They are removed in 4.0.0, after a 3.x
+  minor release has listed them here too (VER-10):
   `GET /api/admin/users` (with `page` and `pageSize`), `POST /api/admin/users`, `PUT /api/admin/users/{userId}`,
   `PUT /api/admin/users/{userId}/password` and `DELETE /api/admin/users/{userId}`. They keep their 2.1 requests
   and answers.
-- `sub` on the member in the member routes' answers: read `id` instead. It is removed in 3.0.0.
+- `sub` on the member in the member routes' answers: read `id` instead. It is removed in 4.0.0.
 
 ### Security
 
