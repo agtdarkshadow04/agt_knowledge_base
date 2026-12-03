@@ -4,6 +4,7 @@ import { extractHeadings, Markdown } from './Markdown';
 import { ARTICLE_TOP_ID } from '../lib/markdown';
 import { ErrorState, LoadingState } from './States';
 import { ConfirmDialog } from './Dialog';
+import { ShareDialog } from './ShareDialog';
 import { Link, useNavigation } from './Navigation';
 import { TagChip } from './TagChip';
 import { VisibilityChip } from './VisibilityChip';
@@ -13,7 +14,7 @@ import { preferencesChangedEvent, readPreferences } from '../lib/preferences';
 import { routeHref } from '../lib/routes';
 import { formatTranslation } from '../translations';
 import { useI18n } from './I18n';
-import { ArrowUpIcon, BadgeCheckIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShieldCheckIcon, TrashIcon, UnlockKeyholeIcon, UserRoundIcon } from './Icons';
+import { ArrowUpIcon, BadgeCheckIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShareIcon, ShieldCheckIcon, TrashIcon, UnlockKeyholeIcon, UserRoundIcon } from './Icons';
 
 function downloadFilename(title: string, extension: 'md' | 'pdf') {
   const basename = title
@@ -39,6 +40,7 @@ export function ArticlePage({ id }: { id: string }) {
   const [loading, setLoading] = useState(true);
   const [allowDownloads, setAllowDownloads] = useState(() => readPreferences().allowDownloads);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [notice, setNotice] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -196,8 +198,10 @@ export function ArticlePage({ id }: { id: string }) {
           <div><dt><UserRoundIcon />{t.article.modifiedBy}</dt><dd>{article.modifiedByName}</dd></div>
           <div><dt><ClockIcon />{t.article.modified}</dt><dd><time dateTime={article.modifiedAt}>{dateTime(article.modifiedAt)}</time></dd></div>
         </dl>
-        {user && (
-          <div className="article-actions">
+        <div className="article-actions">
+          {/* #78: for visitors too; a public article's link is worth sharing. */}
+          <button className="button button-secondary" type="button" aria-haspopup="dialog" aria-expanded={sharing} onClick={() => setSharing(true)}><ShareIcon />{t.article.share}</button>
+          {user && (<>
             {allowDownloads && (
               <>
                 <button className="button button-secondary" onClick={downloadMarkdown}>
@@ -227,8 +231,8 @@ export function ArticlePage({ id }: { id: string }) {
               </button>
             )}
             {isModerator && <button className="button button-danger" disabled={actionBusy} aria-haspopup="dialog" aria-expanded={confirmDelete} onClick={() => setConfirmDelete(true)}><TrashIcon />{t.article.delete}</button>}
-          </div>
-        )}
+          </>)}
+        </div>
       </header>
 
       <div className={`article-layout ${headings.length ? '' : 'without-toc'}`}>
@@ -247,6 +251,7 @@ export function ArticlePage({ id }: { id: string }) {
           <p className="back-to-top"><a href={`#${ARTICLE_TOP_ID}`} onClick={focusTitle}><ArrowUpIcon />{t.article.backToTop}</a></p>
         </div>
       </div>
+      {sharing && <ShareDialog id={article.id} title={article.title} onClose={() => setSharing(false)} />}
       {confirmDelete && (
         <ConfirmDialog
           title={t.article.deleteTitle}

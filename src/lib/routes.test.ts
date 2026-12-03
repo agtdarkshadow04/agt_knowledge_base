@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { canonicalHref, parseRoute, routeHref, safeNext } from './routes.js';
+import { articleLink, canonicalHref, parseRoute, routeHref, safeNext } from './routes.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
 
@@ -27,6 +27,15 @@ describe('routes (FE-4)', () => {
       assert.deepEqual(parseRoute(routeHref(route).slice(1)), route);
     }
     assert.equal(routeHref({ page: 'home' }, new URLSearchParams('search=warp&bogus=1&cursor=x')), '/?search=warp');
+  });
+
+  it('gives an article a permanent link that parses back to the article (#78)', () => {
+    const link = articleLink('https://kb.example.org', id.toUpperCase());
+    assert.equal(link, `https://kb.example.org/?article=${id}`);
+    const url = new URL(link);
+    assert.equal(url.hash, '');
+    assert.deepEqual(parseRoute(url.search), { page: 'article', id });
+    assert.equal(articleLink('http://127.0.0.1:8081', id), `http://127.0.0.1:8081/?article=${id}`);
   });
 
   it('accepts only return addresses inside the app after sign-in', () => {
