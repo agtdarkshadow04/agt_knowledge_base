@@ -274,8 +274,8 @@ healthy (TEST-8), on pull requests and pushes to `main`. Releases follow `docs/R
 ## Deviations from the AGT web app spec
 
 Rule IDs refer to the pinned v7.1.0 copy. 7.0.0 standardized member accounts (§9.4) and AGT sign-in (§9.5), so the
-former AUTH-1 and Principle 1/SEC-14 rows are gone. 7.1.0's optional Remember me (MEM-11) is not offered yet, which
-is no deviation; #79 adds it in 3.0.0. The STACK-3 row is permanent (issue #48). Every row marked **To fix** names
+former AUTH-1 and Principle 1/SEC-14 rows are gone; 7.1.0's Remember me (MEM-11) and AGT IAM links (IAM-10) are in
+since #79 and #77. The STACK-3 row is permanent (issue #48). Every row marked **To fix** names
 the release that removes it (tracked in #66 and #83); narrow the row as items go, and delete it in the PR that
 removes the last one.
 

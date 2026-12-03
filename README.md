@@ -288,7 +288,7 @@ Downgrading in place is not supported: a version refuses to start on a database 
   sudo systemctl start agt-knowledge-base
   ```
 
-`DROP SCHEMA public CASCADE` deletes the app's tables (the backup recreates them, owned by `agt_knowledge_base`); the `logs` schema, with the server log and the audit log, and the `control` schema are kept. Everyone signs in again afterwards. If the upgrade's notes say it changed the `control` or `logs` schema, the previous version refuses to start on it, and the notes say how to roll back. If `config.yaml` changed during the upgrade, put back the copy from the backup by hand (see [Backup & restore](#backup--restore)). To go back from 2.0 to 1.x, follow *Going back to 1.x* in [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20) instead.
+`DROP SCHEMA public CASCADE` deletes the app's tables (the backup recreates them, owned by `agt_knowledge_base`); the `logs` schema, with the server log and the audit log, and the `control` schema are kept. Everyone signs in again afterwards. Article images uploaded since the upgrade stay in the `uploads` folder of the data directory (`/app/data/uploads` in the `knowledge-base-data` volume, or `/var/lib/agt-knowledge-base/uploads`): a 2.x version ignores them, and no later version deletes them, so delete that folder when rolling back from 3.x to 2.x. If the upgrade's notes say it changed the `control` or `logs` schema, the previous version refuses to start on it, and the notes say how to roll back. If `config.yaml` changed during the upgrade, put back the copy from the backup by hand (see [Backup & restore](#backup--restore)). To go back from 2.0 to 1.x, follow *Going back to 1.x* in [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20) instead.
 
 ## First run
 
