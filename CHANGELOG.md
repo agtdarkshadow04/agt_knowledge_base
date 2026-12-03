@@ -82,6 +82,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refused before it is uploaded (FE-6). An image in the article can have its alt text changed or be removed. Pasted
   or dropped files are not uploaded, since they would have no alt text, and images are not resized, which would store
   HTML.
+- **Share** ([#78](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/78)): every article has a **Share**
+  button, for visitors too, that shows the article's permanent link (`/?article=<id>`) with **Copy link** and, where
+  the browser has one, **Share with…** for the system's share sheet. The link keeps working after the title, content
+  or tags change, and opens the article only for readers who may read it. Where the browser does not allow copying,
+  the link is selected to copy by hand.
 - **Pinned toolbars while writing** ([#80](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/80)): in the
   article editor, the Save/Cancel bar stays below the site header and the visual editor's formatting toolbar below
   that bar while a long article scrolls, at every width. Where the header and the bar would take more than about a

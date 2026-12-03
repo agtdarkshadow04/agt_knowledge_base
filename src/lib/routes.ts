@@ -45,6 +45,14 @@ export function parseRoute(search: string): Route {
   }
 }
 
+/**
+ * An article's permanent address (#78): its ID never changes, so the link keeps working after the title, the
+ * content or the tags change. Nothing else of the current address (filters, fragment) is carried over.
+ */
+export function articleLink(origin: string, id: string) {
+  return new URL(routeHref({ page: 'article', id: id.toLowerCase() }), origin).href;
+}
+
 /** The link to a page; `home` may carry the list filters. */
 export function routeHref(route: Route, filters?: URLSearchParams): string {
   const params = new URLSearchParams();

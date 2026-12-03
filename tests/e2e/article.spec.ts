@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser } from '@playwright/test';
-import { auth, createArticle, expectAccessible, expectNoHorizontalScroll, preferences, type CreatedArticle } from './fixtures';
+import { auth, createArticle, csrf, expectAccessible, expectDialogBehaviour, expectNoHorizontalScroll, preferences, type CreatedArticle } from './fixtures';
 
 /**
  * The article page (TEST-6): the downloads the reader's preference allows,
@@ -148,5 +148,88 @@ test.describe('Top and Back to top (#85)', () => {
     await back.scrollIntoViewIfNeeded();
     await back.click();
     await expectAtTitle(page, 'No headings guide');
+  });
+});
+
+test.describe('Share (#78)', () => {
+  test('copies the permanent link, which still opens the article after its title changes', async ({ browser }) => {
+    const article = await newArticle(browser, 'Shared Portal Guide');
+    const context = await browser.newContext({ storageState: auth.editor, permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    // A signed-in member's page reads the article again once the session is known; wait for that read.
+    const memberRead = page.waitForResponse((response) => response.url().includes(`/api/member/articles/${article.id}`));
+    await page.goto(`/?article=${article.id}#portal-guide`);
+    await memberRead;
+    await expect(page.getByRole('link', { name: 'Edit' })).toBeVisible();
+    const opener = page.getByRole('button', { name: 'Share', exact: true });
+    await expectDialogBehaviour(page, opener, 'Share this article');
+
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'Share this article' });
+    const field = dialog.getByRole('textbox', { name: 'Link' });
+    const origin = new URL(page.url()).origin;
+    const link = `${origin}/?article=${article.id}`;
+    await expect(field).toHaveValue(link);
+    await expect(field).toHaveAttribute('readonly', '');
+    await expect(field).toBeFocused();
+    await expectAccessible(page, 'Share dialog');
+    await dialog.getByRole('button', { name: 'Copy link' }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Link copied.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+
+    // A new title, new content and a new visibility (Editors read Internal): the link still opens the same article.
+    const response = await context.request.put(`/api/articles/${article.id}`, {
+      headers: csrf,
+      data: { title: 'Renamed Portal Guide', content: 'Renamed guidance for every traveller of the Alliance.', tagIds: [], visibility: 'Internal', version: article.version },
+    });
+    expect(response.status(), await response.text()).toBe(200);
+    await page.goto(link);
+    await expect(page.getByRole('heading', { level: 1, name: 'Renamed Portal Guide' })).toBeVisible();
+    await context.close();
+  });
+
+  test('is offered to visitors, and selects the link where copying is not allowed', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Visitor Shared Guide');
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) } });
+    });
+    await page.goto(`/?article=${article.id}`);
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share this article' });
+    await dialog.getByRole('button', { name: 'Copy link' }).click();
+    await expect(dialog.getByRole('status')).toHaveText('The link could not be copied. Select it and copy it yourself.');
+    const field = dialog.getByRole('textbox', { name: 'Link' });
+    await expect(field).toBeFocused();
+    expect(await field.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0))).toBe(`${new URL(page.url()).origin}/?article=${article.id}`);
+  });
+
+  test('offers the system share sheet where the browser has one', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'System Shared Guide');
+    await page.addInitScript(() => {
+      const calls: ShareData[] = [];
+      Object.defineProperty(window, 'shareCalls', { value: calls });
+      Object.defineProperty(navigator, 'share', { configurable: true, value: (data: ShareData) => { calls.push(data); return Promise.resolve(); } });
+    });
+    await page.goto(`/?article=${article.id}`);
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Share this article' }).getByRole('button', { name: 'Share with…' }).click();
+    expect(await page.evaluate(() => (window as unknown as { shareCalls: ShareData[] }).shareCalls)).toEqual([
+      { title: 'System Shared Guide', url: `${new URL(page.url()).origin}/?article=${article.id}` },
+    ]);
+  });
+
+  test('has no Share with… button where the browser has no share sheet, and fits at 300 px with 2× text', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Narrow Shared Guide');
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); });
+    await page.setViewportSize({ width: 300, height: 700 });
+    await preferences(page, { fontScale: '2' });
+    await page.goto(`/?article=${article.id}`);
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share this article' });
+    await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Share with…' })).toHaveCount(0);
+    await expectNoHorizontalScroll(page, 'Share dialog at 300 px, 2× text');
   });
 });

@@ -80,6 +80,10 @@ export function ClockIcon(props: IconProps) {
   return <Icon name="clock" {...props}><path d="M12 6v6h4" /><circle cx="12" cy="12" r="10" /></Icon>;
 }
 
+export function CopyIcon(props: IconProps) {
+  return <Icon name="copy" {...props}><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></Icon>;
+}
+
 export function DatabaseIcon(props: IconProps) {
   return <Icon name="database" {...props}><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5V19A9 3 0 0 0 21 19V5" /><path d="M3 12A9 3 0 0 0 21 12" /></Icon>;
 }
@@ -174,6 +178,10 @@ export function SearchXIcon(props: IconProps) {
 
 export function SettingsIcon(props: IconProps) {
   return <Icon name="settings" {...props}><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" /></Icon>;
+}
+
+export function ShareIcon(props: IconProps) {
+  return <Icon name="share-2" {...props}><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" x2="15.42" y1="13.51" y2="17.49" /><line x1="15.41" x2="8.59" y1="6.51" y2="10.49" /></Icon>;
 }
 
 export function ShieldCheckIcon(props: IconProps) {
