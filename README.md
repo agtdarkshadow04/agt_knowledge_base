@@ -370,7 +370,7 @@ With Docker Compose, `.env.db` holds `POSTGRES_PASSWORD`, the database superuser
 
 The admin panel is a separate page reachable only by visiting `/admin` directly; nothing in the knowledge base links to it, and its code is not part of the member app. It has its own sign-in and session, independent of member sign-in: signing in or out of one never affects the other. Its gear button sets the language, time zone and text size, as in the knowledge base. Its tabs:
 
-- **Members** lists member accounts newest first (with **Load more**), and creates, updates, deactivates, resets passwords for, and deletes them (Editor or Moderator), and sets each local member's [security level](#roles-and-editing-rules) (Public by default). Members who sign in with their AGT account are marked **AGT account**, with their AGT traveller ID and permission tier; AGT IAM sets their name, role and security level, so they can only be deactivated or deleted here.
+- **Members** lists member accounts newest first (with **Load more**), and creates, updates, deactivates, resets passwords for, and deletes them (Editor or Moderator), and sets each local member's [security level](#roles-and-editing-rules) (Public by default). Members who sign in with their AGT account are marked **AGT account**, with their AGT traveller ID and permission tier; AGT IAM sets their name, role and security level, so they can only be deactivated or deleted here. **Sign out** on a member, after a confirmation, ends every session of theirs on every device without deactivating the account, for AGT members too.
 - **Data** shows archive statistics and the inventory of every article at every visibility level.
 - **Settings** edits the [dashboard-editable keys](#dashboard-editable-keys). Settings defined in `config.yaml` are shown read-only, marked "Set in the configuration file". The **AGT sign-in** section switches [AGT sign-in](#agt-sign-in) on or off and says what the server still needs for it.
 - **Backup & restore** downloads and restores backups (see [Backup & restore](#backup--restore)).
@@ -439,7 +439,7 @@ A Moderator at a low security level moderates only the articles that level lets 
 
 Editors and Moderators are member accounts that sign in from the sign-in button in the header (`/?view=login`). Once
 signed in, the account button in the header shows their username and role; it opens the **Account** dialog with their
-details, **Sign out** and, for local members, **Change password** (the current password is needed, and every other
+details, **Sign out**, **Sign out on all devices** (after a confirmation, it ends every session of theirs on every device and browser, for example after losing a phone) and, for local members, **Change password** (the current password is needed, and every other
 session of theirs is signed out). Members who sign in with their AGT account change their password at AGT IAM, which
 the dialog links to. The
 **Admin** is not a member role: it is the single installation account, which signs in only at `/admin` and manages

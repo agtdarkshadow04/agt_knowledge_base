@@ -13,7 +13,8 @@ interface AuthContextValue {
   signIn(username: string, password: string): Promise<void>;
   /** Signs in with an AGT account through AGT IAM. */
   signInWithAgt(travellerName: string, password: string): Promise<void>;
-  signOut(): Promise<void>;
+  /** Signs out; with `allDevices`, on every device (#79). */
+  signOut(options?: { allDevices?: boolean }): Promise<void>;
   /** A local member changes their own password; the renewed session replaces this one (spec MEM-6). */
   changePassword(input: { currentPassword: string; password: string; passwordConfirmation?: string }): Promise<void>;
   refresh(): Promise<void>;
@@ -47,7 +48,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(await createAgtSession(travellerName, password));
   }, []);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (options: { allDevices?: boolean } = {}) => {
+    if (options.allDevices) {
+      // The other devices are signed out only once the server says so: a failure keeps this one signed in and says why.
+      await deleteLocalSession(true);
+      setUser(null);
+      return;
+    }
     try {
       await deleteLocalSession();
     } finally {

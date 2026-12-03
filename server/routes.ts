@@ -74,6 +74,8 @@ export interface RouteDefinition {
   params?: TSchema;
   querystring?: TSchema;
   body?: TSchema;
+  /** The body may be left out; a missing body is checked as `{}` (#79: a plain sign-out has none). */
+  optionalBody?: boolean;
   /** Success responses by status code. */
   response: Record<number, TSchema>;
   /** Largest accepted body in bytes, `backup` for the effective `backup.maxZipBytes`, or `image` for `uploads.maxImageBytes`. */
@@ -103,7 +105,7 @@ const routes: RouteDefinition[] = [
 
   { method: 'POST', path: '/api/member/login', writesData: true, auth: 'none', rateLimit: 'login', operationId: 'createMemberSession', tag: 'auth', summary: 'Sign in a member by username or email and set the member session cookie.', body: S.Credentials, response: { 200: S.MemberUser } },
   { method: 'POST', path: '/api/member/iam/login', writesData: true, auth: 'none', rateLimit: 'iamLogin', operationId: 'createMemberIamSession', tag: 'auth', summary: 'Sign in a member with their AGT account through AGT IAM and set the member session cookie.', description: 'Available while `iam.enabled` is on and AGT IAM is configured. The first sign-in creates the member; each sign-in sets the role from the AGT IAM permission tier.', body: S.IamCredentials, response: { 200: S.MemberUser } },
-  { method: 'POST', path: '/api/member/logout', writesData: false, auth: 'member', operationId: 'deleteMemberSession', tag: 'auth', summary: 'Sign the member out and clear the member session cookie.', response: { 204: S.NoContent } },
+  { method: 'POST', path: '/api/member/logout', writesData: false, auth: 'member', operationId: 'deleteMemberSession', tag: 'auth', summary: 'Sign the member out and clear the member session cookie.', description: 'With `{ "allDevices": true }` every session of the member ends, on every device (#79).', body: S.MemberLogoutBody, optionalBody: true, response: { 204: S.NoContent } },
   { method: 'GET', path: '/api/member/session', writesData: false, auth: 'member', operationId: 'getMemberSession', tag: 'auth', summary: 'Return the signed-in member.', response: { 200: S.MemberUser } },
   { method: 'POST', path: '/api/member/password', writesData: true, auth: 'member', rateLimit: 'memberPassword', operationId: 'changeMemberPassword', tag: 'auth', summary: 'Change the signed-in member\'s own password; ends their other sessions.', description: 'Local members only: an AGT member answers `409 managed_by_iam`. A wrong current password answers `401 invalid_credentials`.', body: S.MemberPasswordChangeBody, response: { 200: S.MemberUser } },
   { method: 'GET', path: '/api/settings/public', writesData: false, auth: 'none', operationId: 'getPublicSettings', tag: 'public', summary: 'Return the settings the public UI needs.', response: { 200: S.PublicSettings } },
@@ -151,6 +153,7 @@ const routes: RouteDefinition[] = [
   { method: 'POST', path: '/api/admin/members', writesData: true, auth: 'admin', operationId: 'createMember', tag: 'admin', summary: 'Create a local member account.', description: 'A taken username or email address answers `400 validation_failed` with the field code `duplicate`.', body: S.UserCreateBody, response: { 201: S.MemberResult } },
   { method: 'PUT', path: '/api/admin/members/{id}', writesData: true, auth: 'admin', operationId: 'updateMember', tag: 'admin', summary: 'Replace a member account; a role or security level change, or a deactivation, signs the member out.', params: S.MemberIdParams, body: S.MemberUpdateBody, response: { 200: S.MemberResult } },
   { method: 'POST', path: '/api/admin/members/{id}/password', writesData: true, auth: 'admin', operationId: 'setMemberPassword', tag: 'admin', summary: 'Set a local member\'s password and sign them out.', params: S.MemberIdParams, body: S.UserPasswordBody, response: { 200: S.LocalUser } },
+  { method: 'POST', path: '/api/admin/members/{id}/logout', writesData: false, auth: 'admin', operationId: 'deleteMemberSessions', tag: 'admin', summary: 'Sign a member out on every device without deactivating them.', params: S.MemberIdParams, response: { 204: S.NoContent } },
   { method: 'DELETE', path: '/api/admin/members/{id}', writesData: true, auth: 'admin', operationId: 'deleteMember', tag: 'admin', summary: 'Delete a member account and their sessions.', params: S.MemberIdParams, response: { 204: S.NoContent } },
   // The 2.x member routes, deprecated since 2.2.0 and kept until 4.0.0 (VER-10): their responses differ from the routes above.
   { method: 'GET', path: '/api/admin/users', writesData: false, auth: 'admin', replacedBy: 'GET /api/admin/members', ownHandler: true, operationId: 'listUsers', tag: 'admin', summary: 'Deprecated: use GET /api/admin/members, which pages with a cursor. Removed in 4.0.0.', querystring: S.UserListQuery, response: { 200: S.LocalUserList } },

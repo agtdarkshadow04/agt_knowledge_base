@@ -9,6 +9,7 @@ import { MaintenanceNotice } from './MaintenanceNotice';
 import { Link, useNavigation } from './Navigation';
 import { loginHref } from './RequireAuth';
 import { AccountDialog } from './AccountDialog';
+import { ConfirmDialog } from './Dialog';
 import { SettingsModal } from './SettingsModal';
 
 /**
@@ -22,8 +23,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const { route, navigate } = useNavigation();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  // #79: the confirmation replaces the account dialog, so focus returns to the account button.
+  const [confirmAllDevices, setConfirmAllDevices] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
   const main = useRef<HTMLElement>(null);
-  const { t } = useI18n();
+  const { t, error: describe } = useI18n();
 
   // Moving to another page announces it to screen readers by focusing the new content.
   const page = route.page === 'article' || route.page === 'history' || route.page === 'edit' ? `${route.page}:${route.id}` : route.page;
@@ -36,6 +41,18 @@ export function Layout({ children }: { children: ReactNode }) {
   async function handleSignOut() {
     await signOut();
     navigate('/');
+  }
+
+  async function signOutEverywhere() {
+    setSigningOut(true);
+    setSignOutError('');
+    try {
+      await signOut({ allDevices: true });
+      setConfirmAllDevices(false);
+      navigate('/');
+    } catch (cause) {
+      setSignOutError(describe(cause));
+    } finally { setSigningOut(false); }
   }
 
   const isModerator = user?.role === 'Moderator';
@@ -136,7 +153,19 @@ export function Layout({ children }: { children: ReactNode }) {
       </footer>
       {settingsOpen && <SettingsModal user={user} onClose={() => setSettingsOpen(false)} />}
       {accountOpen && user && (
-        <AccountDialog user={user} onClose={() => setAccountOpen(false)} onSignOut={() => { setAccountOpen(false); void handleSignOut(); }} />
+        <AccountDialog user={user} onClose={() => setAccountOpen(false)} onSignOut={() => { setAccountOpen(false); void handleSignOut(); }} onSignOutEverywhere={() => { setAccountOpen(false); setConfirmAllDevices(true); }} />
+      )}
+      {confirmAllDevices && user && (
+        <ConfirmDialog
+          title={t.account.signOutEverywhereTitle}
+          description={t.account.signOutEverywhereText}
+          confirmLabel={t.account.signOutEverywhereConfirm}
+          busy={signingOut}
+          onConfirm={() => void signOutEverywhere()}
+          onCancel={() => { setConfirmAllDevices(false); setSignOutError(''); }}
+        >
+          {signOutError && <p className="error-note" role="alert">{signOutError}</p>}
+        </ConfirmDialog>
       )}
     </div>
   );

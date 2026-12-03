@@ -338,6 +338,21 @@ export class MemberRepository {
     }
   }
 
+  /**
+   * Signs a member out on every device without deactivating them (#79), or `404 not_found`. Only session rows
+   * change, so it is not a data write (BAK-8).
+   */
+  async signOut(id: string) {
+    const pool = await this.context.db.pool();
+    const result = await pool.query<{ found: boolean }>(
+      `WITH member AS (SELECT id FROM local_users WHERE id = $1),
+            ended AS (DELETE FROM member_sessions WHERE user_id IN (SELECT id FROM member))
+       SELECT EXISTS (SELECT 1 FROM member) AS found`,
+      [id],
+    );
+    if (!result.rows[0]?.found) throw new HttpError(404, 'not_found', 'User not found.');
+  }
+
   async deleteUser(id: string) {
     assertDataWrite();
     const pool = await this.context.db.pool();

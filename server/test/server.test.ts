@@ -28,6 +28,7 @@ const mocks = {
     throw new HttpError(401, 'invalid_credentials', 'Invalid username or password.');
   }),
   memberLogout: mock.fn(async (_token: string | undefined) => undefined),
+  memberLogoutEverywhere: mock.fn(async (_memberId: string) => undefined),
   handleRequest: mock.fn(async (_request: ApiRequest): Promise<ApiResponse> => ({ statusCode: 200, headers: {}, body: '{"ok":"member"}' })),
   handleAdminRequest: mock.fn(async (_request: ApiRequest): Promise<ApiResponse> => ({ statusCode: 200, headers: {}, body: '{"ok":"admin"}' })),
   values: mock.fn(async () => ({ 'backup.maxZipBytes': 1000 })),
@@ -58,7 +59,7 @@ async function start(config = '', setupPassword: string | null = null) {
     rateLimitClock: () => now,
     handlers: { request: mocks.handleRequest, admin: mocks.handleAdminRequest },
     services: {
-      memberAuth: { login: mocks.memberLogin, session: mocks.memberSession, logout: mocks.memberLogout },
+      memberAuth: { login: mocks.memberLogin, session: mocks.memberSession, logout: mocks.memberLogout, logoutEverywhere: mocks.memberLogoutEverywhere },
       adminAuth: {
         session: mocks.session,
         login: mocks.login,
@@ -298,6 +299,32 @@ describe('member sessions (AUTH-1 deviation)', () => {
     assert.equal(logout.status, 204);
     assertCalledWith(mocks.memberLogout, 'member-token');
     assert.match(logout.headers['set-cookie']?.[0] ?? '', /^agt_knowledge_base_member_session=; Path=\/; Max-Age=0/);
+  });
+
+  it('signs out on all devices with { allDevices: true }, and only this session otherwise (#79)', async () => {
+    mocks.memberLogout.mock.resetCalls();
+    mocks.memberLogoutEverywhere.mock.resetCalls();
+    for (const body of ['{}', '{"allDevices":false}']) {
+      const reply = await send('POST', '/api/member/logout', { headers: moderatorToken, body });
+      assert.equal(reply.status, 204, body);
+    }
+    assert.equal(mocks.memberLogout.mock.callCount(), 2);
+    assert.equal(mocks.memberLogoutEverywhere.mock.callCount(), 0);
+
+    const everywhere = await send('POST', '/api/member/logout', { headers: moderatorToken, body: '{"allDevices":true}' });
+    assert.equal(everywhere.status, 204);
+    assertCalledWith(mocks.memberLogoutEverywhere, 'moderator-sub');
+    assert.equal(mocks.memberLogout.mock.callCount(), 2);
+    assert.match(everywhere.headers['set-cookie']?.[0] ?? '', /^agt_knowledge_base_member_session=; Path=\/; Max-Age=0/);
+
+    // A member write: the CSRF header is required, and the body takes nothing else (API-10).
+    const withoutCsrf = await send('POST', '/api/member/logout', { headers: memberCookie, body: '{"allDevices":true}' });
+    assert.equal(withoutCsrf.status, 403);
+    const extra = await send('POST', '/api/member/logout', { headers: moderatorToken, body: '{"allDevices":true,"memberId":"x"}' });
+    assert.equal(extra.status, 400);
+    const wrongType = await send('POST', '/api/member/logout', { headers: moderatorToken, body: '{"allDevices":"yes"}' });
+    assert.equal(wrongType.status, 400);
+    assert.equal(mocks.memberLogoutEverywhere.mock.callCount(), 1);
   });
 
   it('no longer serves the 1.x bearer-token routes', async () => {

@@ -113,6 +113,11 @@ export function setMemberPassword(id: string, password: string) {
   return adminRequest<LocalUser>(`/members/${encodeURIComponent(id)}/password`, { method: 'POST', body: { password } });
 }
 
+/** Signs a member out on every device without deactivating them (#79). */
+export function signOutMember(id: string) {
+  return adminRequest<void>(`/members/${encodeURIComponent(id)}/logout`, { method: 'POST' });
+}
+
 export function deleteMember(id: string) {
   return adminRequest<void>(`/members/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

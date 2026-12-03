@@ -163,6 +163,9 @@ export function createAdminRequestHandler(
       }
       case 'POST /api/admin/members/{id}/password':
         return json(200, await members.setPassword(memberId(request), parseAdminPasswordWrite(parseBody(request)).password));
+      case 'POST /api/admin/members/{id}/logout':
+        await members.signOut(memberId(request));
+        return noContent();
       case 'DELETE /api/admin/members/{id}':
         await members.deleteUser(memberId(request));
         return noContent();
