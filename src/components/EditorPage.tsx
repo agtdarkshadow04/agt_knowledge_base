@@ -1,4 +1,4 @@
-import { type CSSProperties, FormEvent, type RefObject, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, FormEvent, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { Markdown } from './Markdown';
 import { ErrorState, LoadingState } from './States';
@@ -58,8 +58,7 @@ export function EditorPage({ id }: { id?: string }) {
   const { t, error: describe } = useI18n();
   const keepEditing = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
-  const editorBar = useRef<HTMLDivElement>(null);
-  const stickyOffsets = useStickyOffsets(editorBar);
+  const stickyOffsets = useStickyOffsets();
   const { user } = useAuth();
   const { settings } = useAppSettings();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -291,7 +290,7 @@ export function EditorPage({ id }: { id?: string }) {
           </label>
         </div>
 
-        <div ref={editorBar} className="editor-toolbar" aria-label={t.editor.options}>
+        <div ref={stickyOffsets.barRef} className="editor-toolbar" aria-label={t.editor.options}>
           <div className="segmented-control" role="group" aria-label={t.editor.mode}>
             <button type="button" className={mode === 'plain' ? 'active' : ''} aria-pressed={mode === 'plain'} onClick={() => setMode('plain')}>{t.editor.plain}</button>
             <button type="button" className={mode === 'rich' ? 'active' : ''} aria-pressed={mode === 'rich'} onClick={() => setMode('rich')}>{t.editor.rich}</button>
@@ -373,13 +372,14 @@ const PINNED_SHARE = 0.35;
 /**
  * #80: the Save/Cancel bar sticks below the sticky site header, and the visual editor's own toolbar below that bar
  * (`styles.css`, `[data-pinned]`). Both wrap at narrow widths and larger text sizes, so their heights are measured,
- * not assumed; and they are pinned only while they leave most of the window to the text.
+ * not assumed; and they are pinned only while they leave most of the window to the text. The bar is measured through
+ * a callback ref, because it appears only after an existing article has loaded.
  */
-function useStickyOffsets(editorBar: RefObject<HTMLDivElement | null>) {
+function useStickyOffsets() {
   const [offsets, setOffsets] = useState({ header: 0, bar: 0, window: 0 });
+  const [bar, barRef] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const header = document.querySelector<HTMLElement>('.site-header');
-    const bar = editorBar.current;
     if (!bar) return undefined;
     const measure = () => setOffsets({ header: header?.offsetHeight ?? 0, bar: bar.offsetHeight, window: window.innerHeight });
     measure();
@@ -391,8 +391,9 @@ function useStickyOffsets(editorBar: RefObject<HTMLDivElement | null>) {
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [editorBar]);
+  }, [bar]);
   return {
+    barRef,
     pinned: offsets.window > 0 && offsets.header + offsets.bar <= offsets.window * PINNED_SHARE,
     style: { '--site-header-height': `${offsets.header}px`, '--editor-bar-height': `${offsets.bar}px` } as CSSProperties,
   };
