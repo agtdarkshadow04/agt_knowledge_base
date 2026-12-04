@@ -173,7 +173,7 @@ export function LogPanel({ kind }: { kind: LogKind }) {
       {entries === null ? <LoadingState message={a.logs.loading} /> : entries.length === 0 ? (
         <p className="field-help">{a.logs.empty}</p>
       ) : (
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-labelledby={`${kind}-log-title`} tabIndex={0}>
           <table className="admin-table log-table">
             <thead><tr>{columns.map((column, index) => <th key={index} scope="col">{column || <span className="sr-only">{a.logs.details}</span>}</th>)}</tr></thead>
             <tbody>

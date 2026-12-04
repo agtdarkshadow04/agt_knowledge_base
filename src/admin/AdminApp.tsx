@@ -84,7 +84,7 @@ function SetupScreen({ status, onComplete }: { status: SetupStatus; onComplete(s
       <p className="eyebrow">{a.setup.eyebrow}</p>
       <h1 id="admin-setup-title">{a.setup.title}</h1>
       {!status.setupPasswordConfigured ? (
-        <div className="admin-notice danger" role="alert">{a.setup.unavailable}</div>
+        <div className="admin-notice danger" role="alert"><span className="admin-notice-text">{a.setup.unavailable}</span></div>
       ) : (
         <>
           <p>{a.setup.intro}</p>
@@ -176,7 +176,7 @@ function Dashboard({ session, onSessionChange, onSignedOut }: {
   return (
     <>
       {session.setupPasswordStillSet && (
-        <div className="admin-notice danger" role="alert">{a.app.setupPasswordStillSet}</div>
+        <div className="admin-notice danger" role="alert"><span className="admin-notice-text">{a.app.setupPasswordStillSet}</span></div>
       )}
       {unseen > 0 && tab !== 'serverLog' && (
         <div className="admin-notice admin-log-link" role="status">

@@ -47,9 +47,15 @@ async function adminPage(browser: Browser, options: { width?: number } = {}) {
 const memberPages = () => ['/', `/?article=${articleId}`, `/?article=${articleId}&view=history`, '/?view=new', `/?article=${articleId}&view=edit`, '/?view=tags'];
 const adminTabs = ['Members', 'Data', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API'];
 
+/** Waits until the page's requests are done and nothing is loading any more: networkidle alone can come before a panel renders its data. */
+async function loaded(page: Page) {
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.state-panel .spin')).toHaveCount(0);
+}
+
 async function settle(page: Page) {
   await expect(page.locator('main')).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  await loaded(page);
 }
 
 test.describe('both entries (SEC-1)', () => {
@@ -123,7 +129,7 @@ test.describe('accessibility (A11Y-1, A11Y-3, A11Y-5)', () => {
     for (const tab of adminTabs) {
       await signedIn.page.getByRole('tab', { name: tab }).click();
       await expect(signedIn.page.getByRole('tabpanel', { name: tab })).toBeVisible();
-      await signedIn.page.waitForLoadState('networkidle');
+      await loaded(signedIn.page);
       await expectAccessible(signedIn.page, `admin ${tab}`);
     }
     await signedIn.context.close();
@@ -164,7 +170,7 @@ test.describe('layout (UI-12, A11Y-6, I18N-3)', () => {
       const signedIn = await adminPage(browser, { width });
       for (const tab of adminTabs) {
         await signedIn.page.getByRole('tab', { name: tab }).click();
-        await signedIn.page.waitForLoadState('networkidle');
+        await loaded(signedIn.page);
         await expectNoHorizontalScroll(signedIn.page, `${width} px admin ${tab}`);
       }
       await signedIn.context.close();
@@ -182,6 +188,44 @@ test.describe('layout (UI-12, A11Y-6, I18N-3)', () => {
       await expectNoHorizontalScroll(page, `2× ${url}`);
     }
     await context.close();
+  });
+
+  test('no admin tab scrolls sideways at 300 px with the 2× text size', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 300, height: 800 } });
+    const page = await context.newPage();
+    await preferences(page, { fontScale: '2' });
+    await page.goto('/admin');
+    await expect(page.locator('html')).toHaveAttribute('data-font-scale', '2');
+    await expectNoHorizontalScroll(page, '2× admin sign-in');
+    await page.getByLabel('Username').fill(admin.username);
+    await page.getByLabel('Password', { exact: true }).fill(admin.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('tablist')).toBeVisible();
+    await expectNoHorizontalScroll(page, '2× admin header');
+    for (const tab of adminTabs) {
+      await page.getByRole('tab', { name: tab }).click();
+      await loaded(page);
+      await expectNoHorizontalScroll(page, `2× admin ${tab}`);
+    }
+    await context.close();
+  });
+
+  test('every page passes axe at 300 px (A11Y-1, WCAG 2.5.8 target size)', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: auth.moderator, viewport: { width: 300, height: 800 } });
+    const page = await context.newPage();
+    for (const url of [...memberPages(), '/?view=login']) {
+      await page.goto(url);
+      await settle(page);
+      await expectAccessible(page, `300 px ${url}`);
+    }
+    await context.close();
+    const signedIn = await adminPage(browser, { width: 300 });
+    for (const tab of adminTabs) {
+      await signedIn.page.getByRole('tab', { name: tab }).click();
+      await loaded(signedIn.page);
+      await expectAccessible(signedIn.page, `300 px admin ${tab}`);
+    }
+    await signedIn.context.close();
   });
 
   for (const language of ['de', 'th', 'hi']) {
