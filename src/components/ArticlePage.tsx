@@ -27,6 +27,37 @@ function downloadFilename(title: string, extension: 'md' | 'pdf') {
   return `${basename}.${extension}`;
 }
 
+/** The class of the word spans `keepLinesWhole()` adds; html2pdf never breaks a page inside one. */
+const PDF_WORD = 'pdf-word';
+
+/**
+ * html2pdf draws the article as one tall image and cuts it into pages, which
+ * would cut through a line of text wherever a page ends. Each word becomes a
+ * span that html2pdf may not break inside (its `pagebreak.avoid`), so where a
+ * line would cross a page, it pushes that line to the top of the next page.
+ */
+function keepLinesWhole(root: HTMLElement) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  for (const text of texts) {
+    if (!text.data.trim()) continue;
+    const words = document.createDocumentFragment();
+    for (const part of text.data.split(/(\s+)/)) {
+      if (!part) continue;
+      if (!part.trim()) {
+        words.append(part);
+        continue;
+      }
+      const word = document.createElement('span');
+      word.className = PDF_WORD;
+      word.textContent = part;
+      words.append(word);
+    }
+    text.replaceWith(words);
+  }
+}
+
 export function ArticlePage({ id }: { id: string }) {
   const { navigate } = useNavigation();
   const { user } = useAuth();
@@ -93,6 +124,9 @@ export function ArticlePage({ id }: { id: string }) {
     const articleBody = articleBodyRef.current.cloneNode(true) as HTMLElement;
     articleBody.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
     pdfSource.append(title, articleBody);
+    keepLinesWhole(pdfSource);
+    // html2pdf.js supports `pagebreak` (its src/plugin/pagebreaks.js), but its type.d.ts leaves it out.
+    const pageBreaks: object = { pagebreak: { mode: ['css', 'legacy'], avoid: `.${PDF_WORD}` } };
 
     try {
       const { default: html2pdf } = await import('html2pdf.js');
@@ -112,6 +146,7 @@ export function ArticlePage({ id }: { id: string }) {
           },
           jsPDF: { format: 'a4', orientation: 'portrait', unit: 'mm' },
         })
+        .set(pageBreaks)
         .from(pdfSource)
         .save();
     } catch (cause) {

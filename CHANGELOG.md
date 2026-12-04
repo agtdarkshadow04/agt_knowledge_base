@@ -240,6 +240,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   **Plain Markdown** for those.
 - In the **Visual Markdown** toolbar, Undo and Redo while there is nothing to undo or redo, and the **Block type**
   placeholder, are shown in white instead of red; unavailable buttons are dimmed.
+- **Download PDF** no longer cuts a line of text in two where a page ends: a line that would cross a page break
+  starts the next page, so long paragraphs continue there whole.
 - At a 300 px wide window (UI-12, A11Y-1, A11Y-6): the footer's Contribute and Support links are now at least 24 px
   tall, so wrapped rows no longer crowd each other (WCAG 2.5.8 target size). The API tab's deprecation notes and
   media types wrap instead of making the admin panel scroll sideways, and with the 2× text size so do the admin

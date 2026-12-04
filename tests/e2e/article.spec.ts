@@ -68,6 +68,49 @@ test.describe('downloads', () => {
     await expect(page.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
     await context.close();
   });
+
+  test('breaks PDF pages between lines of text, never through one', async ({ browser }) => {
+    const sentence = 'Travellers record the glyphs of every portal they pass, with the planet, the system and the galaxy beside them. ';
+    const paragraph = (n: number) => `Paragraph ${n}. ${sentence.repeat(8 + (n % 5))}`;
+    const article = await newArticle(browser, 'Long Paragraphs Export', Array.from({ length: 14 }, (_, n) => paragraph(n + 1)).join('\n\n'));
+    const context = await browser.newContext({ storageState: auth.editor });
+    const page = await context.newPage();
+    await preferences(page, { allowDownloads: true });
+    await page.goto(`/?article=${article.id}`);
+    const pdf = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download PDF' }).click();
+    const bytes = readFileSync(await (await pdf).path());
+
+    // html2pdf puts each page in the PDF as one JPEG image of the page's text area.
+    const text = bytes.toString('latin1');
+    const pages: number[][] = [];
+    for (let at = text.indexOf('/DCTDecode'); at !== -1; at = text.indexOf('/DCTDecode', at + 1)) {
+      const start = text.indexOf('stream', at) + 'stream'.length;
+      const from = start + (text[start] === '\r' ? 2 : 1);
+      pages.push([...bytes.subarray(from, text.indexOf('endstream', from))]);
+    }
+    expect(pages.length, 'the article fills several pages').toBeGreaterThan(2);
+
+    // A line cut by a page break leaves dark pixels in the first or last rows of a page.
+    const edges = await page.evaluate(async (images) => Promise.all(images.map(async (jpeg) => {
+      const bitmap = await createImageBitmap(new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context2d = canvas.getContext('2d')!;
+      context2d.drawImage(bitmap, 0, 0);
+      const dark = (y: number) => {
+        const row = context2d.getImageData(0, y, bitmap.width, 1).data;
+        let count = 0;
+        for (let i = 0; i < row.length; i += 4) if (row[i] < 160 && row[i + 1] < 160 && row[i + 2] < 160) count += 1;
+        return count;
+      };
+      return { top: dark(0) + dark(1) + dark(2), bottom: dark(bitmap.height - 1) + dark(bitmap.height - 2) + dark(bitmap.height - 3) };
+    })), pages);
+    edges.forEach((edge, index) => {
+      if (index > 0) expect(edge.top, `no text cut at the top of page ${index + 1}`).toBe(0);
+      if (index < edges.length - 1) expect(edge.bottom, `no text cut at the bottom of page ${index + 1}`).toBe(0);
+    });
+    await context.close();
+  });
 });
 
 test.describe('moderation', () => {
