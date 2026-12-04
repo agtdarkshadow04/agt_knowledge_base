@@ -58,6 +58,37 @@ function keepLinesWhole(root: HTMLElement) {
   }
 }
 
+/** The PDF's A4 page and margin, in millimetres, and the scale html2canvas draws it at. */
+const PDF_PAGE = { width: 210, height: 297, margin: 12, scale: 2 };
+
+/**
+ * The page size html2pdf works with. It cuts the drawn article into pages
+ * `floor(canvas width × inner height / inner width)` canvas pixels tall, the
+ * canvas being `ceil(inner width in CSS px) × scale` wide (html2canvas), but
+ * its `pagebreak` rules assume pages `floor(inner height in CSS px)` tall:
+ * 1031 instead of 1031.5 px for A4, so from page to page the lines it moves
+ * clear of a break drift above the real one, until one is cut (#115). Giving
+ * it the height it cuts at keeps the two in step.
+ */
+function pdfPageSize() {
+  const cssPxPerMm = 96 / 25.4;
+  const inner = { width: PDF_PAGE.width - 2 * PDF_PAGE.margin, height: PDF_PAGE.height - 2 * PDF_PAGE.margin };
+  const ratio = inner.height / inner.width;
+  const canvasWidth = Math.floor(Math.ceil(inner.width * cssPxPerMm) * PDF_PAGE.scale);
+  return {
+    width: PDF_PAGE.width,
+    height: PDF_PAGE.height,
+    unit: 'mm',
+    k: 72 / 25.4,
+    orientation: 'p',
+    inner: {
+      ...inner,
+      ratio,
+      px: { width: Math.floor(inner.width * cssPxPerMm), height: Math.floor(canvasWidth * ratio) / PDF_PAGE.scale },
+    },
+  };
+}
+
 export function ArticlePage({ id }: { id: string }) {
   const { navigate } = useNavigation();
   const { user } = useAuth();
@@ -125,19 +156,19 @@ export function ArticlePage({ id }: { id: string }) {
     articleBody.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
     pdfSource.append(title, articleBody);
     keepLinesWhole(pdfSource);
-    // html2pdf.js supports `pagebreak` (its src/plugin/pagebreaks.js), but its type.d.ts leaves it out.
-    const pageBreaks: object = { pagebreak: { mode: ['css', 'legacy'], avoid: `.${PDF_WORD}` } };
+    // html2pdf.js supports `pagebreak` (its src/plugin/pagebreaks.js) and `pageSize`, but its type.d.ts leaves them out.
+    const pageBreaks: object = { pagebreak: { mode: ['css', 'legacy'], avoid: `.${PDF_WORD}` }, pageSize: pdfPageSize() };
 
     try {
       const { default: html2pdf } = await import('html2pdf.js');
       await html2pdf()
         .set({
-          margin: [12, 12],
+          margin: [PDF_PAGE.margin, PDF_PAGE.margin],
           filename: downloadFilename(article.title, 'pdf'),
           image: { type: 'jpeg', quality: 0.98 },
           html2canvas: {
             backgroundColor: '#ffffff',
-            scale: 2,
+            scale: PDF_PAGE.scale,
             useCORS: true,
             onclone: (clonedDocument: Document) => {
               // The PDF always uses the default text size, whatever the reader's font scale (A11Y-6).
