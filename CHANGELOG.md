@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
-## [3.0.0] - 2026-12-03
+## [3.0.0] - Unreleased
 
 2.2.0 was never released: its changes ship in 3.0.0, and 3.0.0 upgrades from 2.1.0, the last 2.x release
 ([#83](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/83)).
