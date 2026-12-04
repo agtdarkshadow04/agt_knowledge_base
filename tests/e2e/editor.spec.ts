@@ -94,6 +94,20 @@ test.describe('as an editor', () => {
     await expect(page.getByRole('heading', { name: 'Preview' })).toBeVisible();
   });
 
+  test('shows the visual toolbar\'s unavailable buttons and the block-type placeholder in white, not red', async ({ page }) => {
+    await page.goto('/?view=new');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    const toolbar = page.locator('.mdxeditor-toolbar');
+    await expect(toolbar).toBeVisible();
+    const white = 'rgb(247, 243, 238)'; // --text
+    const disabled = toolbar.locator('[data-disabled]');
+    await expect(disabled.first()).toBeVisible();
+    for (const color of await disabled.locator('svg').evaluateAll((icons) => icons.map((icon) => getComputedStyle(icon).color))) expect(color).toBe(white);
+    const placeholder = toolbar.locator('[data-placeholder] > span').first();
+    await expect(placeholder).toHaveText('Block type');
+    await expect(placeholder).toHaveCSS('color', white);
+  });
+
   test('labels and compares the latest and previous revisions, without a restore action', async ({ browser, page }) => {
     const moderatorContext = await browser.newContext({ storageState: auth.moderator });
     const article = await createArticle(moderatorContext.request, { title: 'History Guide', content: '# History Guide\n\nEarlier instructions.', visibility: 'Public' });
