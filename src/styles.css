@@ -82,7 +82,7 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .tag svg { width: 0.65rem; height: 0.65rem; }
 .tag-picker { position: relative; display: grid; min-width: 0; gap: 0.45rem; }
 .tag-picker-control { position: relative; }
-.tag-picker-options { position: absolute; top: calc(100% + 0.35rem); right: 0; left: 0; z-index: 20; display: grid; max-height: 19rem; overflow: auto; padding: 0.4rem; border: 1px solid rgba(255, 180, 81, 0.4); border-radius: 0.55rem; background: #101010; box-shadow: 0 1rem 2.5rem #000; }
+.tag-picker-options { position: absolute; top: calc(100% + 0.35rem); right: 0; left: 0; z-index: 30; display: grid; max-height: 19rem; overflow: auto; padding: 0.4rem; border: 1px solid rgba(255, 180, 81, 0.4); border-radius: 0.55rem; background: #101010; box-shadow: 0 1rem 2.5rem #000; }
 .tag-picker-options [role='listbox'] { display: grid; }
 .tag-picker-options [role='option'] { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem; border: 0; border-radius: 0.38rem; color: #aaa39a; background: transparent; text-align: left; cursor: pointer; }
 .tag-picker-options [role='option']:hover:not(:disabled), .tag-picker-options [role='option'].active { background: rgba(255, 180, 81, 0.08); }
@@ -275,6 +275,9 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 }
 .rich-editor-shell .mdxeditor-root-contenteditable { background: var(--bg); }
 .rich-editor-shell .mdxeditor-toolbar { border-bottom: 1px solid var(--line); }
+/* MDXEditor colours unavailable buttons and the block-type placeholder with --baseBorderHover, a border colour (red here): show them in the text colour instead, unavailable buttons dimmed. */
+.rich-editor-shell .mdxeditor-toolbar [data-disabled] svg { color: var(--text); opacity: 0.45; }
+.rich-editor-shell .mdxeditor-toolbar [data-placeholder] > span:first-child { color: var(--text); }
 .rich-editor-content { overflow-x: auto; min-height: 25rem; padding: 1rem 1.2rem; color: var(--text); caret-color: #fff; font-family: Inter, sans-serif; line-height: 1.65; }
 .rich-editor-content h1, .rich-editor-content h2, .rich-editor-content h3 { color: var(--agt-orange); font-family: 'NMS Futura', sans-serif; }
 .confirm-dialog h2 { margin-bottom: 0.6rem; }

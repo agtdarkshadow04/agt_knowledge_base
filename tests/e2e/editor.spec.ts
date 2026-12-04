@@ -94,6 +94,20 @@ test.describe('as an editor', () => {
     await expect(page.getByRole('heading', { name: 'Preview' })).toBeVisible();
   });
 
+  test('shows the visual toolbar\'s unavailable buttons and the block-type placeholder in white, not red', async ({ page }) => {
+    await page.goto('/?view=new');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    const toolbar = page.locator('.mdxeditor-toolbar');
+    await expect(toolbar).toBeVisible();
+    const white = 'rgb(247, 243, 238)'; // --text
+    const disabled = toolbar.locator('[data-disabled]');
+    await expect(disabled.first()).toBeVisible();
+    for (const color of await disabled.locator('svg').evaluateAll((icons) => icons.map((icon) => getComputedStyle(icon).color))) expect(color).toBe(white);
+    const placeholder = toolbar.locator('[data-placeholder] > span').first();
+    await expect(placeholder).toHaveText('Block type');
+    await expect(placeholder).toHaveCSS('color', white);
+  });
+
   test('labels and compares the latest and previous revisions, without a restore action', async ({ browser, page }) => {
     const moderatorContext = await browser.newContext({ storageState: auth.moderator });
     const article = await createArticle(moderatorContext.request, { title: 'History Guide', content: '# History Guide\n\nEarlier instructions.', visibility: 'Public' });
@@ -344,6 +358,44 @@ test.describe('as a moderator', () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.locator('.rich-editor-content img')).toHaveCount(0);
+  });
+
+  test('shows the whole tag list above the pinned editor bar (#80)', async ({ page }) => {
+    // Enough tags that the open list reaches down past the top of the editing pane.
+    const stamp = Date.now();
+    const tags = [];
+    for (let i = 0; i < 8; i += 1) tags.push(await createTag(page.request, `Overlap ${i} ${stamp}`));
+    try {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/?view=new');
+      const bar = page.locator('.editor-toolbar');
+      await expect(page.locator('.editor-page')).toHaveAttribute('data-pinned', 'true');
+      for (const mode of ['Plain Markdown', 'Visual Markdown']) {
+        await page.getByRole('button', { name: mode }).click();
+        await page.getByPlaceholder('Search the tags').click();
+        const list = page.locator('.tag-picker-options');
+        await expect(list.getByRole('option', { name: new RegExp(`Overlap 7 ${stamp}`) })).toBeAttached();
+        const listBox = (await list.boundingBox())!;
+        const barBox = (await bar.boundingBox())!;
+        expect(listBox.y + listBox.height, 'the list reaches the bar').toBeGreaterThan(barBox.y);
+        const covered = await list.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const points: string[] = [];
+          for (let y = box.top + 4; y < box.bottom - 4; y += 12) {
+            for (const x of [box.left + 8, box.left + box.width / 2, box.right - 8]) {
+              const top = document.elementFromPoint(x, y);
+              if (!top || !element.contains(top)) points.push(`${Math.round(x)},${Math.round(y)}: ${top?.className}`);
+            }
+          }
+          return points;
+        });
+        expect(covered, `nothing covers the open tag list (${mode})`).toEqual([]);
+        await page.keyboard.press('Escape');
+        await expect(list).toBeHidden();
+      }
+    } finally {
+      for (const tag of tags) await page.request.delete(`/api/tags/${tag.id}`, { headers: csrf });
+    }
   });
 });
 

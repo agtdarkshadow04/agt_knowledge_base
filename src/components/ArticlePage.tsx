@@ -27,6 +27,68 @@ function downloadFilename(title: string, extension: 'md' | 'pdf') {
   return `${basename}.${extension}`;
 }
 
+/** The class of the word spans `keepLinesWhole()` adds; html2pdf never breaks a page inside one. */
+const PDF_WORD = 'pdf-word';
+
+/**
+ * html2pdf draws the article as one tall image and cuts it into pages, which
+ * would cut through a line of text wherever a page ends. Each word becomes a
+ * span that html2pdf may not break inside (its `pagebreak.avoid`), so where a
+ * line would cross a page, it pushes that line to the top of the next page.
+ */
+function keepLinesWhole(root: HTMLElement) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  for (const text of texts) {
+    if (!text.data.trim()) continue;
+    const words = document.createDocumentFragment();
+    for (const part of text.data.split(/(\s+)/)) {
+      if (!part) continue;
+      if (!part.trim()) {
+        words.append(part);
+        continue;
+      }
+      const word = document.createElement('span');
+      word.className = PDF_WORD;
+      word.textContent = part;
+      words.append(word);
+    }
+    text.replaceWith(words);
+  }
+}
+
+/** The PDF's A4 page and margin, in millimetres, and the scale html2canvas draws it at. */
+const PDF_PAGE = { width: 210, height: 297, margin: 12, scale: 2 };
+
+/**
+ * The page size html2pdf works with. It cuts the drawn article into pages
+ * `floor(canvas width × inner height / inner width)` canvas pixels tall, the
+ * canvas being `ceil(inner width in CSS px) × scale` wide (html2canvas), but
+ * its `pagebreak` rules assume pages `floor(inner height in CSS px)` tall:
+ * 1031 instead of 1031.5 px for A4, so from page to page the lines it moves
+ * clear of a break drift above the real one, until one is cut (#115). Giving
+ * it the height it cuts at keeps the two in step.
+ */
+function pdfPageSize() {
+  const cssPxPerMm = 96 / 25.4;
+  const inner = { width: PDF_PAGE.width - 2 * PDF_PAGE.margin, height: PDF_PAGE.height - 2 * PDF_PAGE.margin };
+  const ratio = inner.height / inner.width;
+  const canvasWidth = Math.floor(Math.ceil(inner.width * cssPxPerMm) * PDF_PAGE.scale);
+  return {
+    width: PDF_PAGE.width,
+    height: PDF_PAGE.height,
+    unit: 'mm',
+    k: 72 / 25.4,
+    orientation: 'p',
+    inner: {
+      ...inner,
+      ratio,
+      px: { width: Math.floor(inner.width * cssPxPerMm), height: Math.floor(canvasWidth * ratio) / PDF_PAGE.scale },
+    },
+  };
+}
+
 export function ArticlePage({ id }: { id: string }) {
   const { navigate } = useNavigation();
   const { user } = useAuth();
@@ -93,17 +155,20 @@ export function ArticlePage({ id }: { id: string }) {
     const articleBody = articleBodyRef.current.cloneNode(true) as HTMLElement;
     articleBody.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
     pdfSource.append(title, articleBody);
+    keepLinesWhole(pdfSource);
+    // html2pdf.js supports `pagebreak` (its src/plugin/pagebreaks.js) and `pageSize`, but its type.d.ts leaves them out.
+    const pageBreaks: object = { pagebreak: { mode: ['css', 'legacy'], avoid: `.${PDF_WORD}` }, pageSize: pdfPageSize() };
 
     try {
       const { default: html2pdf } = await import('html2pdf.js');
       await html2pdf()
         .set({
-          margin: [12, 12],
+          margin: [PDF_PAGE.margin, PDF_PAGE.margin],
           filename: downloadFilename(article.title, 'pdf'),
           image: { type: 'jpeg', quality: 0.98 },
           html2canvas: {
             backgroundColor: '#ffffff',
-            scale: 2,
+            scale: PDF_PAGE.scale,
             useCORS: true,
             onclone: (clonedDocument: Document) => {
               // The PDF always uses the default text size, whatever the reader's font scale (A11Y-6).
@@ -112,6 +177,7 @@ export function ArticlePage({ id }: { id: string }) {
           },
           jsPDF: { format: 'a4', orientation: 'portrait', unit: 'mm' },
         })
+        .set(pageBreaks)
         .from(pdfSource)
         .save();
     } catch (cause) {
