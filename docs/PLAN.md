@@ -42,8 +42,8 @@ MEM-8, UI-8, DOC-1 and TEST-4/TEST-6. The KB already checks uploads by magic byt
 | Rule | KB today | Change |
 | --- | --- | --- |
 | UPL-1 | `article_images` has `uploaded_by` (NOT NULL) and `article_id` | Add `uploader_type` and `unused_since`; `uploaded_by` becomes nullable and is emptied when the member is deleted |
-| UPL-2 | Uses are found at read time by matching image URLs in article and revision Markdown (`findVisible()`, `references()`) | A uses table (`upload_uses`: upload, target type, target ID) for articles and every kept revision, found by the server and written in the save's transaction; the migration fills it from stored content. `findVisible()` and `checkReferences()` read it |
-| UPL-3 | Pending uploads expire after 24 hours; a save deletes the article's images nothing references | One rule: an hourly data-write job deletes uploads unused for more than 24 hours, with the condition in the `DELETE` itself (BAK-12), files after the commit, one `uploads` server log entry per run |
+| UPL-2 | Uses are found at read time by matching image URLs in article and revision Markdown (`findVisible()`, `references()`) | A uses table (`upload_uses`: upload, target type, target ID) for articles and every kept revision, found by the server and written in the save's transaction; the migration fills it from stored content. `findVisible()` and `checkReferences()` read it. SEC-9's read rule changes too: an upload's uploader, if a member, may always read it, not only while it is unattached (today an Editor gets `404` for their own image once a Moderator raises its article above their level); My images (UPL-5) relies on it |
+| UPL-3 | Pending uploads expire after 24 hours; a save deletes the article's images nothing references | One rule: a data-write job, run at startup and then hourly (as LOG-15), deletes uploads unused for more than 24 hours, with the condition in the `DELETE` itself (BAK-12), files after the commit, one `uploads` server log entry per run |
 | UPL-4 | No admin view of uploads | Admin **Images** tab (after the content tabs, before Members, UI-8) and `GET /api/admin/images`, `…/summary`, `…/{id}/file`, `DELETE …/{id}`, `POST …/cleanup` |
 | UPL-5 | No member view | **My images** page (`?page=images`), linked from the account menu (MEM-8); `GET`/`DELETE /api/member/images`; the dashboard setting `uploads.membersManage` (default `true`, a new `settings` `CHECK` entry); `409 image_in_use`, `403 member_images_closed` |
 | SEC-9 | A save may only show the member's own pending uploads or the article's own images; otherwise field code `image_unavailable` | The stricter rule stays (the spec allows it). The field code must become `not_allowed`: see *Open questions* |
@@ -56,8 +56,9 @@ PRs, in order:
 1. **Move the pinned copy to `v8.0.0`** (SPEC-3), alone. Add one `AGENTS.md` deviation row per unmet rule above,
    marked *To fix (3.1.0)*; each following PR deletes or narrows its rows.
 2. **Data model and expiry:** the migration (UPL-1, UPL-2, UPL-8; `upload_uses` into `EXPECTED_TABLES`, BAK-3),
-   reads through the uses table, the UPL-3 job, `viewer` mode, the missing-image fallback. Regression tests for
-   visibility and references (`SECURITY.md`): each security level, revisions, a raised visibility, a deleted
+   reads through the uses table, the uploader's own reads (SEC-9), the UPL-3 job, `viewer` mode, the missing-image
+   fallback. Regression tests for visibility and references (`SECURITY.md`): each security level, revisions, a
+   raised visibility (the uploader still reads their image, other readers below the new level get `404`), a deleted
    article, two concurrent writes (real PostgreSQL), a restore of a 3.0.0 backup.
 3. **Admin Images tab** (UPL-4, UPL-6).
 4. **My images** and `uploads.membersManage` (UPL-5, MEM-8, CFG-10).
@@ -66,7 +67,9 @@ PRs, in order:
 
 - **Data:** `articles.thumbnail_image_id` and the same column on `article_revisions`, so history, restores and
   the revision diff cover it. A thumbnail is a use (UPL-2) of its article and of each revision that names it.
-  Deleting the image empties the column in the same transaction and changes the article's `version` (UPL-4).
+  Deleting the image empties the column on the article and on every revision that names it, in the same
+  transaction (the revision columns `ON DELETE SET NULL`), and changes the article's `version` (UPL-4). Restoring such
+  a revision gives the article no thumbnail.
 - **Rules:** the same reference check as images in content (SEC-9; the KB's stricter rule). Readable by whoever may
   read the article, through the existing image route.
 - **API:** `thumbnail` (image URL or `null`) in member and public article responses, `thumbnailImageId` in the
@@ -115,7 +118,7 @@ top, and the editor's pinned toolbar (#80) pins to the top of the screen.
 move into a native `<details>` whose summary reads **Filters (n)** with the number of active filters; it opens by
 itself when one is set, and **Clear filters** sits next to it (as `LogSearch.tsx` in the HTF Operations Log).
 
-**Site header.** Browse, New article, Tags, Feedback and Settings show their labels on wide screens (the breakpoint
+**Site header.** Browse, New article, Tags and Settings show their labels on wide screens (the breakpoint
 is chosen so the header never wraps at 2× text) and stay icon buttons with `aria-label`s on narrow ones. The
 separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
 
@@ -124,12 +127,15 @@ separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
 - **Question:** "Was this helpful?" at the end of the article, next to **Back to top**: **Yes** and **No** buttons
   with `aria-pressed`. Members only (no anonymous writes, §11); a member's answer can be changed or taken back.
 - **Data and routes:** `article_votes` (article, member, value, `created_at`, `updated_at`; one row per member and
-  article; in `EXPECTED_TABLES`), `PUT`/`DELETE /api/articles/{id}/vote` (`auth: 'member'`, `writesData`, CSRF), a
-  `rateLimits` bucket. A member answers only for articles they can read.
-- **Feedback page** (`?page=feedback`), Moderators only (the API answers `403` to others), opened from a header
-  button next to Tags: articles the Moderator can read with their Yes and No counts, most No first, paged (API-8),
+  article; in `EXPECTED_TABLES`), `PUT`/`DELETE /api/member/articles/{id}/vote` (`auth: 'member'`, `writesData`,
+  CSRF; under `/api/member/` as MEM-6 requires), a `rateLimits` bucket. A member answers only for articles they can read.
+- **Feedback page** (`?page=feedback`) and `GET /api/member/feedback` (paged, API-8), Moderators only (the API
+  answers `403` to others), opened from a header button next to Tags, which this step adds (labelled on wide screens
+  like the others): articles the Moderator can read with their Yes and No counts, most No first, paged (API-8),
   each linking to its article. Counts appear nowhere else, and voters are never shown.
-- **Audit:** the summary names the article only (LOG-14). Deleting an article deletes its votes.
+- **Audit:** the summary names the article only (LOG-14).
+- **Deletion:** deleting an article deletes its votes, and deleting a member deletes theirs (`ON DELETE CASCADE`), so
+  the member delete never fails on them and counts never include votes from no one. Both have tests.
 - Strings in all 10 locales. Details in #88.
 
 ### Step 5: release
@@ -158,6 +164,11 @@ Only the removals that 3.1.0 lists as deprecated, closing the last *To fix* row 
    *Deprecated*, keeping it in `params.reason` so the UI can still say why; 4.0.0 drops the reason. Alternative:
    switch at once, since only the KB's own UI reads it.
 2. **Header breakpoint for labels:** settled during step 3 by measuring at 2× text.
+3. **Older member routes outside `/api/member/`** (MEM-6). The new routes follow MEM-6, but existing member-only
+   routes do not: `POST /api/articles`, `PUT`/`DELETE /api/articles/{id}`, `…/revisions/{version}/restore`, the
+   `POST` flag routes and `POST /api/images`. 3.1.0 is the only minor release before 4.0.0, so moving them now
+   (new paths, old ones deprecated, VER-10) is the only way 4.0.0 can remove the old paths; otherwise they wait for
+   5.0.0. Either way they need a deviation row from the spec move on.
 
 ## Tests (every step)
 
