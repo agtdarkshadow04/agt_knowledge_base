@@ -1,0 +1,169 @@
+# Plan: AGT Knowledge Base 3.1.0 and 4.0.0
+
+Status: **proposed**, for review before the tracking issues are opened. Planned 2026-12-07 with the maintainer.
+
+The 3.x line is for **improvements and loose ends**, not large features: less visual clutter, the uploaded-file
+management of spec 8.0.0, and the removals that 3.0.0 deprecated. Each item below is a PR of its own (WF-3) that
+cites its rule IDs (WF-2) and, when it ships changes, adds entries under `## [3.1.0] - Unreleased` (or `[4.0.0]`) in
+`CHANGELOG.md` (VER-8, VER-9). Rule IDs refer to the spec version the KB is on when the PR lands: v7.1.0 until
+step 1 of 3.1.0, v8.0.0 after it.
+
+## Release shape
+
+| Release | Content | Why |
+| --- | --- | --- |
+| **3.1.0** (minor) | Spec 8.0.0, thumbnails, the UX items, article feedback (#88) | All additive (VER-4). Its *Deprecated* section also lists, again, everything 3.0.0 deprecated |
+| **4.0.0** (major) | Only the removals | VER-10 lets a major remove an item only after an earlier **minor** release listed it as deprecated. 3.0.0 is a major, so it does not count: 4.0.0 must come after 3.1.0 |
+| 3.2.0 or later | Comments on articles (#89) | A large feature with nine open design points; it also builds on 3.1.0's upload uses (UPL-2) if comments may hold images |
+
+## Decisions (2026-12-07)
+
+| Decision | What follows |
+| --- | --- |
+| **UX work in 3.1.0, removals alone in 4.0.0** | 4.0.0 stays small and is easy to review and upgrade to |
+| **Move to spec 8.0.0 in 3.1.0, before thumbnails** | Thumbnails become one more upload use (UPL-2) instead of being built on the current Markdown-matching check and rebuilt later |
+| **Article actions stay visible, labelled buttons** | No overflow menus and no actions hidden behind links. Clutter is reduced by grouping and shorter labels, not by hiding |
+| **No actions below the article** | Every action stays in the article header, on every screen size |
+| **Tag filter stays visible** | Members browse by tag; only the rarer filters collapse |
+| **Thumbnails on cards only** | Not on the article page. Chosen explicitly by the editor; no first-image fallback |
+| **#88: "Was this helpful? Yes / No"** (option b) | It finds articles that need work. The question ends the article; the counts are on a Moderators-only **Feedback** page, built like Tags |
+| **#89 moves to 3.2.0** | Its open points are settled on the issue first |
+| **Header buttons get visible labels on wide screens** | Icon-only, with their `aria-label`, on narrow screens as now |
+| **The site header stops sticking on short screens** | `max-height: 500px`, i.e. phones in landscape |
+
+## 3.1.0
+
+### Step 1: spec 8.0.0 (uploaded files, §7.4)
+
+Spec 8.0.0 adds §7.4 *Uploaded files* (UPL-1..UPL-8) and changes SEC-9, MEM-5, API-6, API-11, CFG-5, CFG-6, CFG-10,
+MEM-8, UI-8, DOC-1 and TEST-4/TEST-6. The KB already checks uploads by magic bytes, expires pending uploads after
+24 hours and limits reads to the readers of an article version that shows them (#74); what it lacks:
+
+| Rule | KB today | Change |
+| --- | --- | --- |
+| UPL-1 | `article_images` has `uploaded_by` (NOT NULL) and `article_id` | Add `uploader_type` and `unused_since`; `uploaded_by` becomes nullable and is emptied when the member is deleted |
+| UPL-2 | Uses are found at read time by matching image URLs in article and revision Markdown (`findVisible()`, `references()`) | A uses table (`upload_uses`: upload, target type, target ID) for articles and every kept revision, found by the server and written in the save's transaction; the migration fills it from stored content. `findVisible()` and `checkReferences()` read it |
+| UPL-3 | Pending uploads expire after 24 hours; a save deletes the article's images nothing references | One rule: an hourly data-write job deletes uploads unused for more than 24 hours, with the condition in the `DELETE` itself (BAK-12), files after the commit, one `uploads` server log entry per run |
+| UPL-4 | No admin view of uploads | Admin **Images** tab (after the content tabs, before Members, UI-8) and `GET /api/admin/images`, `…/summary`, `…/{id}/file`, `DELETE …/{id}`, `POST …/cleanup` |
+| UPL-5 | No member view | **My images** page (`?page=images`), linked from the account menu (MEM-8); `GET`/`DELETE /api/member/images`; the dashboard setting `uploads.membersManage` (default `true`, a new `settings` `CHECK` entry); `409 image_in_use`, `403 member_images_closed` |
+| SEC-9 | A save may only show the member's own pending uploads or the article's own images; otherwise field code `image_unavailable` | The stricter rule stays (the spec allows it). The field code must become `not_allowed`: see *Open questions* |
+| MEM-5, API-11 | The image route is `auth: 'memberOptional'` | Renamed `auth: 'viewer'`, with `security: [{}, { memberSessionCookie: [] }]` |
+| UPL-4 | Deleting an image would leave broken images | `Markdown.tsx` shows a missing image as its alt text, not a broken-image icon. Stored Markdown is never rewritten |
+| UPL-6..UPL-8, DOC-1 | n/a | Audit details (ID, type, size, use count); README's content-safety section (deleted images stay in older backups; what a take-down needs); upgrade notes (unused uploads are deleted 24 hours after the upgrade) |
+
+PRs, in order:
+
+1. **Move the pinned copy to `v8.0.0`** (SPEC-3), alone. Add one `AGENTS.md` deviation row per unmet rule above,
+   marked *To fix (3.1.0)*; each following PR deletes or narrows its rows.
+2. **Data model and expiry:** the migration (UPL-1, UPL-2, UPL-8; `upload_uses` into `EXPECTED_TABLES`, BAK-3),
+   reads through the uses table, the UPL-3 job, `viewer` mode, the missing-image fallback. Regression tests for
+   visibility and references (`SECURITY.md`): each security level, revisions, a raised visibility, a deleted
+   article, two concurrent writes (real PostgreSQL), a restore of a 3.0.0 backup.
+3. **Admin Images tab** (UPL-4, UPL-6).
+4. **My images** and `uploads.membersManage` (UPL-5, MEM-8, CFG-10).
+
+### Step 2: article thumbnails
+
+- **Data:** `articles.thumbnail_image_id` and the same column on `article_revisions`, so history, restores and
+  the revision diff cover it. A thumbnail is a use (UPL-2) of its article and of each revision that names it.
+  Deleting the image empties the column in the same transaction and changes the article's `version` (UPL-4).
+- **Rules:** the same reference check as images in content (SEC-9; the KB's stricter rule). Readable by whoever may
+  read the article, through the existing image route.
+- **API:** `thumbnail` (image URL or `null`) in member and public article responses, `thumbnailImageId` in the
+  create and update bodies (additive, VER-4).
+- **Editor:** a **Thumbnail** field next to tags: **Choose from this article's images**, **Upload**, **Remove**.
+  The browser crops and scales the image to a fixed size (e.g. 640×360 WebP) with `<canvas>` before uploading; the
+  server checks it like any image (SEC-9) and makes no thumbnails itself (STACK-1).
+- **Cards:** decorative (`alt=""`; the title link names the article), `loading="lazy"`, fixed `width`/`height` so
+  nothing shifts. Beside the title on wide screens, above it on phones. No placeholder for articles without one.
+
+### Step 3: user experience (in parallel with steps 1 and 2)
+
+**Article page: action buttons.** Today one row holds up to nine buttons of equal weight: Share, Download Markdown
+source, Download PDF, Revision history, Edit, Pin/Unpin, Verify/Unverify, Protect/Unprotect, Delete.
+
+- Two labelled groups (`role="group"`, `aria-labelledby` a small eyebrow heading), every button still visible:
+  - **Article:** Share, History, Markdown, PDF, then **Edit article** (primary). In a group headed by
+    *Download*, the download buttons say only **Markdown** and **PDF**.
+  - **Moderation** (Moderators only): **Pinned**, **Verified**, **Protected** as toggle buttons with a fixed label
+    and `aria-pressed` (the pressed style does not rely on colour alone), then **Delete** (danger, on its own at the
+    end, with its confirmation dialog).
+- At ≤520 px each group is an equal-width two-column grid of full-size buttons (≥2.75rem targets), not a ragged wrap.
+- The status chips (Public, Verified, Pinned, Protected) stay: readers need them.
+
+**Article page: header.**
+
+- The four audit fields (created by, created, last edited by, last modified) become one muted line, keeping the
+  `<time>` elements. Today they take a row of four columns, or four rows on a phone.
+- The status chips and the tags share one row under the title.
+
+**Article page: Contents box.** One **Contents** toggle button (`aria-expanded`, `aria-controls`) in the box's
+heading, in every layout:
+
+| Layout | Expanded | Collapsed | Default |
+| --- | --- | --- | --- |
+| Stacked (≤760 px, portrait phones) | The list above the article, as now | Only the button | Collapsed |
+| Sidebar (wider, landscape phones included) | The sticky sidebar | A narrow strip with the button; the article takes the full width | Expanded, but collapsed on short screens (`max-height: 500px`) |
+
+The sidebar choice is remembered in `src/lib/preferences.ts` (FE-3). Focus stays on the toggle. The PDF is unaffected.
+
+**Short screens.** At `max-height: 500px` the site header scrolls away instead of sticking. In the same media query:
+`scroll-margin-top` of the title and headings (#78, #85) drops to a small margin, the Contents sidebar sticks at the
+top, and the editor's pinned toolbar (#80) pins to the top of the screen.
+
+**Front page filters.** Search, **Tag** and **Sort** stay visible. Visibility, pinned, protection and verification
+move into a native `<details>` whose summary reads **Filters (n)** with the number of active filters; it opens by
+itself when one is set, and **Clear filters** sits next to it (as `LogSearch.tsx` in the HTF Operations Log).
+
+**Site header.** Browse, New article, Tags, Feedback and Settings show their labels on wide screens (the breakpoint
+is chosen so the header never wraps at 2× text) and stay icon buttons with `aria-label`s on narrow ones. The
+separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
+
+### Step 4: article feedback (#88, option b)
+
+- **Question:** "Was this helpful?" at the end of the article, next to **Back to top**: **Yes** and **No** buttons
+  with `aria-pressed`. Members only (no anonymous writes, §11); a member's answer can be changed or taken back.
+- **Data and routes:** `article_votes` (article, member, value, `created_at`, `updated_at`; one row per member and
+  article; in `EXPECTED_TABLES`), `PUT`/`DELETE /api/articles/{id}/vote` (`auth: 'member'`, `writesData`, CSRF), a
+  `rateLimits` bucket. A member answers only for articles they can read.
+- **Feedback page** (`?page=feedback`), Moderators only (the API answers `403` to others), opened from a header
+  button next to Tags: articles the Moderator can read with their Yes and No counts, most No first, paged (API-8),
+  each linking to its article. Counts appear nowhere else, and voters are never shown.
+- **Audit:** the summary names the article only (LOG-14). Deleting an article deletes its votes.
+- Strings in all 10 locales. Details in #88.
+
+### Step 5: release
+
+- *Deprecated* in `CHANGELOG.md` lists again, with replacements and "removed in 4.0.0": the 2.x
+  `/api/admin/users` routes, `sub`, the `PATCH …/protection`, `/pinning`, `/verification` routes,
+  `GET /api/articles/{id}/revisions`, and `createdBy`/`modifiedBy` in public article responses (VER-10).
+- `docs/RELEASING.md`: TEST-6 to TEST-9, upgrading from 3.0.0 with uploaded images (used and unused) in the sample
+  data; upgrade notes (UPL-8: unused uploads deleted 24 hours after the upgrade, back up first to keep them).
+
+## 4.0.0
+
+Only the removals that 3.1.0 lists as deprecated, closing the last *To fix* row of `AGENTS.md`:
+
+- the 2.x `/api/admin/users` routes (their MEM-7 replacements are `/api/admin/members`) and `sub` beside `id`;
+- `PATCH /api/articles/{id}/protection`, `/pinning`, `/verification` (replaced by `POST`, API-2);
+- `GET /api/articles/{id}/revisions` (replaced by the paged `GET /api/member/articles/{id}/revisions`, API-8);
+- `createdBy`/`modifiedBy` in public article responses (API-3);
+- their `replacedBy` route entries, `legacyCode`s that end with them, tests, OpenAPI entries and `docs/API.md`
+  sections; upgrade notes with every removal and its replacement.
+
+## Open questions
+
+1. **SEC-9 field code.** Spec 8.0.0 refuses a reference to an unreadable upload with field code `not_allowed`; the
+   KB sends `image_unavailable`. Proposed: 3.1.0 sends `not_allowed` and lists `image_unavailable` under
+   *Deprecated*, keeping it in `params.reason` so the UI can still say why; 4.0.0 drops the reason. Alternative:
+   switch at once, since only the KB's own UI reads it.
+2. **Header breakpoint for labels:** settled during step 3 by measuring at 2× text.
+
+## Tests (every step)
+
+- Server: `node:test` for every new route (authorization, CSRF, validation, paging, audit), the migrations
+  (`db.test.ts`), the BAK-3 allowlist, and the visibility rules (`visibility-levels.test.ts` style).
+- Browser (`tests/e2e/`): every changed page at the UI-12 widths, at 2× text and at a landscape phone size (e.g.
+  844×390); axe WCAG 2.2 AA on the Images tab, My images, the Feedback page and the new dialogs; keyboard use of
+  the toggles, the Contents button and the Filters box.
+- `npm run check` and `npm run test:e2e` before each PR.
