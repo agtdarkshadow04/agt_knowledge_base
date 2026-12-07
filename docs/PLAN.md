@@ -12,7 +12,7 @@ step 1 of 3.1.0, v8.0.0 after it.
 
 | Release | Content | Why |
 | --- | --- | --- |
-| **3.1.0** (minor) | Spec 8.0.0, thumbnails, the UX items, article feedback (#88) | All additive (VER-4). Its *Deprecated* section also lists, again, everything 3.0.0 deprecated |
+| **3.1.0** (minor) | Spec 8.0.0, thumbnails, the UX items, article feedback (#88), member routes under `/api/member/` | All additive (VER-4). Its *Deprecated* section also lists, again, everything 3.0.0 deprecated |
 | **4.0.0** (major) | Only the removals | VER-10 lets a major remove an item only after an earlier **minor** release listed it as deprecated. 3.0.0 is a major, so it does not count: 4.0.0 must come after 3.1.0 |
 | 3.2.0 or later | Comments on articles (#89) | A large feature with nine open design points; it also builds on 3.1.0's upload uses (UPL-2) if comments may hold images |
 
@@ -30,6 +30,7 @@ step 1 of 3.1.0, v8.0.0 after it.
 | **#89 moves to 3.2.0** | Its open points are settled on the issue first |
 | **Header buttons get visible labels on wide screens** | Icon-only, with their `aria-label`, on narrow screens as now |
 | **The site header stops sticking on short screens** | `max-height: 500px`, i.e. phones in landscape |
+| **Member-only routes move under `/api/member/` in 3.1.0** (MEM-6) | 3.1.0 is the only minor release before 4.0.0, so it is the only chance to deprecate the old paths for 4.0.0 to remove (VER-10). Otherwise they would stay until 5.0.0 |
 
 ## 3.1.0
 
@@ -138,11 +139,37 @@ separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
   the member delete never fails on them and counts never include votes from no one. Both have tests.
 - Strings in all 10 locales. Details in #88.
 
-### Step 5: release
+### Step 5: member routes under `/api/member/` (MEM-6)
+
+Spec MEM-6: "Member routes live under `/api/member/`". These member-only routes are outside it today; each gets a new
+path under `/api/member/` that behaves exactly the same, and the old path stays as a `replacedBy` entry, marked
+`deprecated: true` in OpenAPI and listed under *Deprecated* (VER-10), until 4.0.0:
+
+| Old path | New path |
+| --- | --- |
+| `POST /api/articles` | `POST /api/member/articles` |
+| `PUT`, `DELETE /api/articles/{id}` | `PUT`, `DELETE /api/member/articles/{id}` |
+| `POST /api/articles/{id}/revisions/{version}/restore` | `POST /api/member/articles/{id}/revisions/{version}/restore` |
+| `POST /api/articles/{id}/protection`, `/pinning`, `/verification` | `POST /api/member/articles/{id}/protection`, `/pinning`, `/verification` |
+| `DELETE /api/articles/{id}/orphan-tags/{tagId}` | `DELETE /api/member/articles/{id}/orphan-tags/{tagId}` |
+| `POST /api/images` | `POST /api/member/images` (next to UPL-5's `GET`) |
+| `POST /api/tags`, `GET /api/tags/orphans`, `PUT`, `DELETE /api/tags/{tagId}` | `POST /api/member/tags`, `GET /api/member/tags/orphans`, `PUT`, `DELETE /api/member/tags/{tagId}` |
+
+- The already deprecated `PATCH` flag routes and `GET /api/articles/{id}/revisions` name the new paths in their
+  `replacedBy`; they go in 4.0.0 as planned.
+- Public reads (`GET /api/articles`, `GET /api/articles/{id}`, `GET /api/tags`, `GET /api/images/{id}` with
+  `auth: 'viewer'`) stay where they are: they are not member routes.
+- The member UI (`src/lib/memberApi.ts`) switches to the new paths in the same PR. `routes.test.ts` checks that every
+  `auth: 'member'` route outside `/api/member/` has a `replacedBy`, so a new one cannot slip in.
+- One PR, after step 1's spec move (which adds a deviation row for MEM-6 that this PR narrows to *To fix (4.0.0)*).
+  Steps 1, 2 and 4 add their new routes under `/api/member/` from the start.
+
+### Step 6: release
 
 - *Deprecated* in `CHANGELOG.md` lists again, with replacements and "removed in 4.0.0": the 2.x
   `/api/admin/users` routes, `sub`, the `PATCH …/protection`, `/pinning`, `/verification` routes,
-  `GET /api/articles/{id}/revisions`, and `createdBy`/`modifiedBy` in public article responses (VER-10).
+  `GET /api/articles/{id}/revisions`, `createdBy`/`modifiedBy` in public article responses, and the old paths of
+  step 5 (VER-10).
 - `docs/RELEASING.md`: TEST-6 to TEST-9, upgrading from 3.0.0 with uploaded images (used and unused) in the sample
   data; upgrade notes (UPL-8: unused uploads deleted 24 hours after the upgrade, back up first to keep them).
 
@@ -154,6 +181,7 @@ Only the removals that 3.1.0 lists as deprecated, closing the last *To fix* row 
 - `PATCH /api/articles/{id}/protection`, `/pinning`, `/verification` (replaced by `POST`, API-2);
 - `GET /api/articles/{id}/revisions` (replaced by the paged `GET /api/member/articles/{id}/revisions`, API-8);
 - `createdBy`/`modifiedBy` in public article responses (API-3);
+- the member-only routes outside `/api/member/` that step 5 replaced (MEM-6);
 - their `replacedBy` route entries, `legacyCode`s that end with them, tests, OpenAPI entries and `docs/API.md`
   sections; upgrade notes with every removal and its replacement.
 
@@ -164,11 +192,6 @@ Only the removals that 3.1.0 lists as deprecated, closing the last *To fix* row 
    *Deprecated*, keeping it in `params.reason` so the UI can still say why; 4.0.0 drops the reason. Alternative:
    switch at once, since only the KB's own UI reads it.
 2. **Header breakpoint for labels:** settled during step 3 by measuring at 2× text.
-3. **Older member routes outside `/api/member/`** (MEM-6). The new routes follow MEM-6, but existing member-only
-   routes do not: `POST /api/articles`, `PUT`/`DELETE /api/articles/{id}`, `…/revisions/{version}/restore`, the
-   `POST` flag routes and `POST /api/images`. 3.1.0 is the only minor release before 4.0.0, so moving them now
-   (new paths, old ones deprecated, VER-10) is the only way 4.0.0 can remove the old paths; otherwise they wait for
-   5.0.0. Either way they need a deviation row from the spec move on.
 
 ## Tests (every step)
 
