@@ -283,21 +283,22 @@ Members put images in articles (#74). An image is a file of its own, shown in Ma
   named `image`. Only PNG, JPEG, WebP and GIF, recognised by the file's contents; a declared type or a file
   extension that names another type is refused, and so is SVG (`415 image_rejected`, SEC-9). At most
   `uploads.maxImageBytes` (`413 file_too_large`). The answer is `201` with `{ id, url, mimeType, size }`.
-- **Unattached uploads:** a new image is visible only to the member who uploaded it. Saving an article whose
-  `content` shows it (create, update) attaches it to that article. Uploads no article uses are deleted after
-  24 hours.
-- **Reading:** `GET /api/images/{id}` answers whoever may read an article version that shows the image: the article
-  itself, or one of its kept revisions, each at most at the reader's security level. Visitors read at level 0,
+- **Unused uploads:** a new image is unused until a save of an article whose `content` shows it (create, update)
+  records that the article uses it. An image stays used while the article's content or any kept revision shows
+  it, which, since every revision is kept, is until the article is deleted. Uploads unused for more than 24 hours
+  are deleted by an hourly job (spec UPL-3); deleting an article makes its images unused.
+- **Reading:** `GET /api/images/{id}` answers the member who uploaded the image, always, and whoever may read an
+  article version that shows it: the article itself, or one of its kept revisions, each at most at the reader's
+  security level (spec SEC-9). Visitors read at level 0,
   and only while `access.allowPublicBrowsing` is on; members send their session cookie. Anything else, a
   malformed ID included, answers `404 not_found`. The file comes with the type its contents were detected as and
   `Content-Disposition: inline`, and like every API response it is not cached.
-- **Saving:** an article's `content` may show its own images and the saving member's unattached uploads. An image
-  of another article, or another member's upload, answers `400 validation_failed` with the field error
+- **Saving:** an article's `content` may show its own images and the saving member's unused uploads. An image
+  of another article, another member's upload, or an image that does not exist (for example one that expired in
+  the meantime) answers `400 validation_failed` with the field error
   `{ field: "content", code: "image_unavailable" }`: upload the image again instead of copying its address, so an
-  image never becomes readable at a lower level than the article it came from. Paths to unknown images are left
-  alone.
-- **Removal:** an image is deleted when neither its article nor any kept revision shows it any more, and with
-  its article.
+  image never becomes readable at a lower level than the article it came from. A path that an earlier version of
+  the same article already showed is kept as it is, even if its image no longer exists.
 - **Backups** include every image file (`uploads/<id>.<ext>`), and a restore puts them back with the database.
 
 ## Limits and caching

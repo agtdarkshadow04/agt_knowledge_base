@@ -360,6 +360,8 @@ export class MemberRepository {
     try {
       await client.query('BEGIN');
       await lockedUser(client, id);
+      // UPL-1: the member's uploads stay, with `uploader_type` 'member' and no uploader.
+      await client.query('UPDATE article_images SET uploaded_by = NULL, updated_at = now() WHERE uploaded_by = $1::text', [id]);
       await client.query('DELETE FROM local_users WHERE id = $1', [id]);
       await client.query('COMMIT');
     } catch (error) {

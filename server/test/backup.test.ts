@@ -176,7 +176,7 @@ function fakes(options: {
     if (sql.startsWith('SHOW server_version_num')) return [{ server_version_num: String((options.serverVersion ?? 16) * 10_000 + 4) }];
     if (sql.startsWith('SELECT pg_try_advisory_lock')) return [{ locked: !options.previewLocked }];
     if (sql.includes('information_schema.tables')) {
-      return (options.tables ?? ['app_users', 'local_users', 'tags', 'articles', 'article_revisions', 'settings', 'admin', 'sessions', 'member_sessions', 'article_images'])
+      return (options.tables ?? ['app_users', 'local_users', 'tags', 'articles', 'article_revisions', 'settings', 'admin', 'sessions', 'member_sessions', 'article_images', 'upload_uses'])
         .concat('schema_migrations').map((table_name) => ({ table_name }));
     }
     if (sql.startsWith('SELECT version FROM schema_migrations')) {
@@ -342,6 +342,13 @@ describe('BackupService.preview (BAK-3, BAK-5, BAK-7)', () => {
     assert.equal(olderPreview.counts.article_images, 0);
     assert.deepEqual(olderPreview.schemaVersion, { backup: 21, current: latest });
     assert.ok(!older.previewStatements.some((sql) => sql.includes('article_images')));
+    // A 3.0.0 backup (schema 23), from before upload uses (spec §7.4, schema 24), has no upload_uses table: it still restores.
+    const tables30 = [...tables2x, 'article_images'];
+    const v30 = fakes({ schemaVersion: 23, tables: tables30 });
+    const v30Preview = await v30.service.preview(await archive('3.0.zip', manifestFor(goodFiles, { schemaVersion: 23 }), goodFiles));
+    assert.equal(v30Preview.counts.upload_uses, 0);
+    assert.ok(!v30.previewStatements.some((sql) => sql.includes('upload_uses')));
+    await rejectsMatching(fakes({ tables: tables30 }).service.preview(await archive('no-uses-table.zip', manifestFor(goodFiles), goodFiles)), { statusCode: 422, params: { reason: 'missing_tables' } });
     // A current backup without the table is refused.
     await rejectsMatching(fakes({ tables: tables2x }).service.preview(await archive('no-images-table.zip', manifestFor(goodFiles), goodFiles)), { statusCode: 422, params: { reason: 'missing_tables' } });
     const mismatch = fakes({ schemaVersion: latest - 1 });

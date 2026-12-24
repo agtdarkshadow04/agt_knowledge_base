@@ -4,15 +4,19 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import yauzl from 'yauzl';
 import { withDataWrite } from '../dataWrite.js';
-import { detectImageType, ImageService, imageReferences, pendingImageHours, startImageExpiry, validateImage } from '../images.js';
-import { closeTestServers, createTestServer, type TestServer } from './postgres.js';
+import pg from 'pg';
+import { connectionParameters, MIGRATIONS } from '../db.js';
+import { detectImageType, ImageService, imageReferences, startImageExpiry, unusedImageHours, validateImage } from '../images.js';
+import { closeTestServers, createTestDatabase, createTestServer, testDatabaseUrl, type TestServer } from './postgres.js';
 
 /**
- * Images in articles (#74): the SEC-9 checks of an upload, who may read an
- * image (visibility regressions, SECURITY.md), attaching on save and refusing
- * another article's or member's image, removal with the last reference and
- * with the article, the expiry of unused uploads, and backups that carry the
- * files (BAK-2, BAK-3, BAK-4, BAK-10), on a real PostgreSQL database.
+ * Images in articles (#74) and their management (spec §7.4): the SEC-9 checks
+ * of an upload, who may read an image (visibility regressions, SECURITY.md),
+ * recording uses on save and refusing another article's or member's image
+ * (UPL-2), unused images when their article goes, the expiry of unused
+ * uploads (UPL-3) and its race with a save, deleted members (UPL-1), the
+ * migration of 3.0.0 data (UPL-8), and backups that carry the files (BAK-2,
+ * BAK-3, BAK-4, BAK-10), on a real PostgreSQL database.
  */
 
 const csrf = { 'x-agt-request': '1', 'content-type': 'application/json' };
@@ -73,17 +77,19 @@ async function server(config = '') {
   assert.equal(setup.statusCode, 201, setup.body);
   const admin = cookieFrom(setup, 'agt_knowledge_base_session');
   const members: Record<string, string> = {};
-  for (const [username, role, securityLevel] of [['scribe', 'Moderator', 5], ['reader', 'Editor', 0], ['other', 'Editor', 5]] as const) {
+  const ids: Record<string, string> = {};
+  for (const [username, role, securityLevel] of [['scribe', 'Moderator', 5], ['reader', 'Editor', 0], ['other', 'Editor', 5], ['guest', 'Editor', 0]] as const) {
     const created_ = await created.app.inject({
       method: 'POST', url: '/api/admin/members', headers: { ...csrf, cookie: admin },
       payload: { username, displayName: username, role, securityLevel, password: memberPassword },
     });
     assert.equal(created_.statusCode, 201, created_.body);
+    ids[username] = (JSON.parse(created_.body) as { member: { id: string } }).member.id;
     const login = await created.app.inject({ method: 'POST', url: '/api/member/login', headers: csrf, payload: { username, password: memberPassword } });
     assert.equal(login.statusCode, 200, login.body);
     members[username] = cookieFrom(login, 'agt_knowledge_base_member_session');
   }
-  return { target: created, admin, scribe: members.scribe, reader: members.reader, other: members.other };
+  return { target: created, admin, scribe: members.scribe, reader: members.reader, other: members.other, guest: members.guest, ids };
 }
 
 function cookieFrom(reply: { headers: Record<string, unknown> }, name: string) {
@@ -138,6 +144,14 @@ function uploadsDir(target: TestServer) {
 
 function storedFiles(target: TestServer) {
   return existsSync(uploadsDir(target)) ? readdirSync(uploadsDir(target)).sort() : [];
+}
+
+/** Whether the upload is unused (UPL-1) and which articles use it (UPL-2). */
+async function imageState(target: TestServer, id: string) {
+  const pool = await target.context.db.pool();
+  const row = await pool.query<{ unused: boolean }>('SELECT unused_since IS NOT NULL AS unused FROM article_images WHERE id = $1', [id]);
+  const uses = await pool.query<{ target_id: string }>(`SELECT target_id::text FROM upload_uses WHERE upload_id = $1 AND target_type = 'article' ORDER BY target_id`, [id]);
+  return { unused: row.rows[0]?.unused, uses: uses.rows.map((use) => use.target_id) };
 }
 
 describe('uploading and reading images (#74)', () => {
@@ -223,8 +237,27 @@ describe('uploading and reading images (#74)', () => {
     // The refused write changed nothing: the upload is still pending and only its uploader's.
     assert.equal((await readImage(target, pending.id, other)).statusCode, 404);
     assert.equal((await readImage(target, pending.id, scribe)).statusCode, 200);
-    // Unknown image IDs are left alone.
-    assert.equal((await writeArticle(target, other, showing('/api/images/0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71'))).statusCode, 201);
+    // An image that does not exist (or expired in the meantime, UPL-2) cannot be added either.
+    const unknown = await writeArticle(target, other, showing('/api/images/0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71'));
+    assert.equal(unknown.statusCode, 400, unknown.body);
+    assert.deepEqual(JSON.parse(unknown.body).fields.map((field: { code: string }) => field.code), ['image_unavailable']);
+  });
+
+  it('lets an article keep showing an image that no longer exists, but not add one (UPL-2, UPL-4)', async () => {
+    const { target, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    const created = await writeArticle(target, scribe, showing(image.url));
+    assert.equal(created.statusCode, 201, created.body);
+    let article = JSON.parse(created.body) as { id: string; version: number };
+    // The image goes (as an Admin's delete will make it go) while the article still shows it.
+    const pool = await target.context.db.pool();
+    await pool.query('DELETE FROM article_images WHERE id = $1', [image.id]);
+    const kept = await writeArticle(target, scribe, `${showing(image.url)}\nA line added below the missing image.`, 'Public', article.id, article.version);
+    assert.equal(kept.statusCode, 200, kept.body);
+    article = JSON.parse(kept.body);
+    const gone = '/api/images/6f9d1c2a-5b3e-4d7f-8a91-2c4e6b8d0f13';
+    const added = await writeArticle(target, scribe, `${showing(image.url)}\n${showing(gone)}`, 'Public', article.id, article.version);
+    assert.equal(added.statusCode, 400, added.body);
   });
 
   it('keeps an image while any revision shows it, which with the complete history (#86) is until its article is deleted', async () => {
@@ -240,39 +273,126 @@ describe('uploading and reading images (#74)', () => {
       assert.deepEqual(storedFiles(target), [`${image.id}.png`]);
       assert.equal((await readImage(target, image.id)).statusCode, 200, 'an old revision still shows it');
     }
+    assert.deepEqual(await imageState(target, image.id), { unused: false, uses: [article.id] });
     const removed = await target.app.inject({ method: 'DELETE', url: `/api/articles/${article.id}?version=${article.version}`, headers: { 'x-agt-request': '1', cookie: scribe } });
     assert.equal(removed.statusCode, 204, removed.body);
-    assert.equal((await readImage(target, image.id, scribe)).statusCode, 404);
-
-    const kept = await uploaded(target, scribe);
-    const second = JSON.parse((await writeArticle(target, scribe, showing(kept.url))).body) as { id: string; version: number };
-    assert.deepEqual(storedFiles(target), [`${kept.id}.png`]);
-    const deleted = await target.app.inject({ method: 'DELETE', url: `/api/articles/${second.id}?version=${second.version}`, headers: { 'x-agt-request': '1', cookie: scribe } });
-    assert.equal(deleted.statusCode, 204, deleted.body);
-    assert.deepEqual(storedFiles(target), []);
+    // UPL-2: deleting the article makes its image unused, in the same write. Only its uploader still reads it
+    // (SEC-9), and its file stays until the expiry job (UPL-3).
+    assert.deepEqual(await imageState(target, image.id), { unused: true, uses: [] });
+    assert.equal((await readImage(target, image.id, scribe)).statusCode, 200);
+    assert.equal((await readImage(target, image.id)).statusCode, 404);
+    assert.deepEqual(storedFiles(target), [`${image.id}.png`]);
+    // Its uploader may use it again in another article.
+    const again = await writeArticle(target, scribe, showing(image.url), 5);
+    assert.equal(again.statusCode, 201, again.body);
+    assert.deepEqual(await imageState(target, image.id), { unused: false, uses: [JSON.parse(again.body).id] });
   });
 
-  it('expires uploads no article used within 24 hours, as a data write', async () => {
+  it('records each use in the save\'s write, and an upload is unused until then (UPL-1, UPL-2)', async () => {
+    const { target, scribe, ids } = await server();
+    const image = await uploaded(target, scribe);
+    const pool = await target.context.db.pool();
+    const row = await pool.query('SELECT uploader_type, uploaded_by, unused_since IS NOT NULL AS unused FROM article_images WHERE id = $1', [image.id]);
+    assert.deepEqual(row.rows[0], { uploader_type: 'member', uploaded_by: ids.scribe, unused: true });
+    // A refused write records nothing.
+    const refused = await writeArticle(target, scribe, `${showing(image.url)}\n${showing('/api/images/6f9d1c2a-5b3e-4d7f-8a91-2c4e6b8d0f13')}`);
+    assert.equal(refused.statusCode, 400);
+    assert.deepEqual(await imageState(target, image.id), { unused: true, uses: [] });
+    const created = await writeArticle(target, scribe, showing(image.url));
+    assert.deepEqual(await imageState(target, image.id), { unused: false, uses: [JSON.parse(created.body).id] });
+  });
+
+  it('lets an uploader always read their own image, even above their level (SEC-9)', async () => {
+    const { target, scribe, reader, guest } = await server();
+    // A level-0 Editor writes a Public article with their image; a Moderator raises it to level 3.
+    const image = await uploaded(target, reader);
+    const created = await writeArticle(target, reader, showing(image.url));
+    assert.equal(created.statusCode, 201, created.body);
+    const article = JSON.parse(created.body) as { id: string; version: number; content: string };
+    const raised = await writeArticle(target, scribe, article.content, 3, article.id, article.version);
+    assert.equal(raised.statusCode, 200, raised.body);
+    // Every version of the article is now above the uploader's level 0 (the first revision raised too, as an
+    // older 2.x article's history can be).
+    const pool = await target.context.db.pool();
+    await pool.query(`UPDATE article_revisions SET visibility = '3' WHERE article_id = $1`, [article.id]);
+    for (const cookie of [null, guest]) assert.equal((await readImage(target, image.id, cookie)).statusCode, 404);
+    // Its uploader still reads it (SEC-9), and members at level 3 read it like the article.
+    assert.equal((await readImage(target, image.id, reader)).statusCode, 200);
+    assert.equal((await readImage(target, image.id, scribe)).statusCode, 200);
+  });
+
+  it('keeps a deleted member\'s uploads as a deleted member\'s (UPL-1)', async () => {
+    const { target, admin, other, guest, ids } = await server();
+    const used = await uploaded(target, other);
+    assert.equal((await writeArticle(target, other, showing(used.url))).statusCode, 201);
+    const unused = await uploaded(target, other);
+    const removed = await target.app.inject({ method: 'DELETE', url: `/api/admin/members/${ids.other}`, headers: { 'x-agt-request': '1', cookie: admin } });
+    assert.equal(removed.statusCode, 204, removed.body);
+    const pool = await target.context.db.pool();
+    const rows = await pool.query('SELECT id::text, uploader_type, uploaded_by FROM article_images ORDER BY id');
+    assert.deepEqual(rows.rows.map((row) => [row.uploader_type, row.uploaded_by]), [['member', null], ['member', null]]);
+    // The article's readers still read its image; nobody can take the unused one into an article.
+    assert.equal((await readImage(target, used.id, guest)).statusCode, 200);
+    assert.equal((await writeArticle(target, guest, showing(unused.url))).statusCode, 400);
+  });
+
+  it('expires uploads unused for more than 24 hours, as a data write (UPL-3)', async () => {
     const { target, scribe } = await server();
     const unused = await uploaded(target, scribe);
     const used = await uploaded(target, scribe);
-    assert.equal((await writeArticle(target, scribe, showing(used.url))).statusCode, 201);
+    const article = JSON.parse((await writeArticle(target, scribe, showing(used.url))).body) as { id: string; version: number };
     const images = new ImageService(target.context);
-    assert.equal(await withDataWrite(target.context.db, () => images.expirePending(new Date())), 0);
-    assert.equal(await withDataWrite(target.context.db, () => images.expirePending(new Date(Date.now() + (pendingImageHours + 1) * 3_600_000))), 1);
+    const later = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+    assert.deepEqual(await withDataWrite(target.context.db, () => images.expireUnused(new Date())), { deleted: 0, bytes: 0 });
+    assert.deepEqual(await withDataWrite(target.context.db, () => images.expireUnused(later(unusedImageHours + 1))), { deleted: 1, bytes: png.length });
     assert.deepEqual(storedFiles(target), [`${used.id}.png`]);
     assert.equal((await readImage(target, unused.id, scribe)).statusCode, 404);
+    // A used image never expires; once its article is deleted, it does 24 hours later.
+    assert.equal((await withDataWrite(target.context.db, () => images.expireUnused(later(1000)))).deleted, 0);
+    const removed = await target.app.inject({ method: 'DELETE', url: `/api/articles/${article.id}?version=${article.version}`, headers: { 'x-agt-request': '1', cookie: scribe } });
+    assert.equal(removed.statusCode, 204, removed.body);
+    assert.equal((await withDataWrite(target.context.db, () => images.expireUnused(later(unusedImageHours - 1)))).deleted, 0);
+    assert.equal((await withDataWrite(target.context.db, () => images.expireUnused(later(unusedImageHours + 1)))).deleted, 1);
+    assert.deepEqual(storedFiles(target), []);
 
     // The job skips a run it is not admitted to (during a restore) and logs what it deleted.
     const messages: string[] = [];
     const log = { info: (_details: object, message: string) => messages.push(message), error: (_details: object, message: string) => messages.push(message) };
-    const skipped = startImageExpiry({ expirePending: async () => { throw new Error('ran'); } }, (work) => work(), async () => null, log);
+    const skipped = startImageExpiry({ expireUnused: async () => { throw new Error('ran'); } }, (work) => work(), async () => null, log);
     await skipped.first;
     skipped.stop();
-    const ran = startImageExpiry({ expirePending: async () => 2 }, (work) => work(), async () => ({ release: () => undefined }), log);
+    const ran = startImageExpiry({ expireUnused: async () => ({ deleted: 2, bytes: 140 }) }, (work) => work(), async () => ({ release: () => undefined }), log);
     await ran.first;
     ran.stop();
-    assert.deepEqual(messages, [`Deleted 2 image uploads no article used within ${pendingImageHours} hours.`]);
+    assert.deepEqual(messages, [`Deleted 2 image uploads (140 bytes) unused for more than ${unusedImageHours} hours.`]);
+  });
+
+  it('never deletes an upload that a save is starting to use, however the two interleave (UPL-2, BAK-12)', async () => {
+    const { target, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    const pool = await target.context.db.pool();
+    await pool.query(`UPDATE article_images SET unused_since = now() - interval '2 days' WHERE id = $1`, [image.id]);
+    // A save holds the upload row and is clearing unused_since when the expiry job runs: the job waits for it,
+    // then finds the upload used.
+    const save = await pool.connect();
+    try {
+      await save.query('BEGIN');
+      await save.query('SELECT id FROM article_images WHERE id = $1 FOR UPDATE', [image.id]);
+      await save.query('UPDATE article_images SET unused_since = NULL WHERE id = $1', [image.id]);
+      const expiry = withDataWrite(target.context.db, () => new ImageService(target.context).expireUnused(new Date()));
+      // Until the job's DELETE waits for the save's row lock.
+      for (let tries = 0; ; tries += 1) {
+        const waiting = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE 'DELETE FROM article_images%'`);
+        if (waiting.rows[0].n > 0) break;
+        assert.ok(tries < 500, 'the expiry job never waited for the save');
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      await save.query('COMMIT');
+      assert.deepEqual(await expiry, { deleted: 0, bytes: 0 });
+    } finally {
+      save.release();
+    }
+    assert.deepEqual(storedFiles(target), [`${image.id}.png`]);
   });
 });
 
@@ -336,8 +456,11 @@ describe('backups with images (BAK-2, BAK-3, BAK-4, BAK-10)', () => {
     const manifest = JSON.parse(files.get('manifest.json')!.toString()) as { files: Array<{ path: string }> };
     assert.ok(manifest.files.some((file) => file.path === `uploads/${image.id}.png`));
 
-    // Change the live data: delete the article (and so its image), upload another.
+    // Change the live data: delete the article, expire its image (UPL-3), upload another.
     assert.equal((await target.app.inject({ method: 'DELETE', url: `/api/articles/${article.id}?version=${article.version}`, headers: { 'x-agt-request': '1', cookie: scribe } })).statusCode, 204);
+    const pool = await target.context.db.pool();
+    await pool.query(`UPDATE article_images SET unused_since = now() - interval '2 days' WHERE id = $1`, [image.id]);
+    assert.equal((await withDataWrite(target.context.db, () => new ImageService(target.context).expireUnused(new Date()))).deleted, 1);
     const later = await uploaded(target, scribe, jpeg);
     assert.deepEqual(storedFiles(target), [`${pending.id}.gif`, `${later.id}.jpg`].sort());
 
@@ -432,5 +555,47 @@ describe('backups with images (BAK-2, BAK-3, BAK-4, BAK-10)', () => {
     const again = await signInAgain(created, 'scribe', memberPassword, '/api/member/login', 'agt_knowledge_base_member_session');
     assert.equal((await readImage(created, live.id, again)).statusCode, 200);
     assert.equal(created.operations.state, 'idle');
+  });
+});
+
+describe('the 3.1.0 migration of 3.0.0 images (UPL-8)', () => {
+  it('records the uses, the uploader type and the unused uploads, and forgets deleted uploaders', async () => {
+    const database = await createTestDatabase();
+    const client = new pg.Client({ ...connectionParameters({ connectionString: testDatabaseUrl(), ssl: false }), database: database.name });
+    await client.connect();
+    try {
+      const at = MIGRATIONS.findIndex((migration) => migration.name === 'upload_uses');
+      for (const migration of MIGRATIONS.slice(0, at)) await client.query(migration.sql);
+      // 3.0.0 data: an image attached to an article, a pending one, and a pending one of a deleted member.
+      const member = '6f9d1c2a-5b3e-4d7f-8a91-2c4e6b8d0f13';
+      const gone = '0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71';
+      const [article, attached, pending, orphan] = ['3c1a7e52-9d84-4b6f-a0c3-5e2f8d7b1a96', '1d2e3f40-5a6b-4c7d-8e9f-a0b1c2d3e4f5', '2e3f4051-6b7c-4d8e-9fa0-b1c2d3e4f5a6', '3f405162-7c8d-4e9f-a0b1-c2d3e4f5a6b7'];
+      await client.query(`INSERT INTO app_users (user_id, display_name) VALUES ($1, 'scribe'), ($2, 'gone')`, [member, gone]);
+      await client.query(`INSERT INTO local_users (id, username, password_hash, display_name, role, security_level) VALUES ($1, 'scribe', 'x', 'scribe', 'Editor', 0)`, [member]);
+      await client.query(`INSERT INTO articles (id, title, content, tag_ids, visibility, created_by, modified_by) VALUES ($1, 'Portal glyphs', $2, '{}', '"Public"', $3, $3)`, [article, showing(`/api/images/${attached}`), member]);
+      for (const [id, articleId, uploader] of [[attached, article, member], [pending, null, member], [orphan, null, gone]]) {
+        await client.query(
+          `INSERT INTO article_images (id, article_id, uploaded_by, mime_type, size_bytes, sha256, created_at) VALUES ($1, $2, $3, 'image/png', 70, $4, now() - interval '3 days')`,
+          [id, articleId, uploader, 'a'.repeat(64)],
+        );
+      }
+      const before = new Date((await client.query<{ now: Date }>('SELECT now()')).rows[0].now);
+      await client.query(MIGRATIONS[at].sql);
+      const rows = await client.query<{ id: string; uploader_type: string; uploaded_by: string | null; unused_since: Date | null }>(
+        'SELECT id::text, uploader_type, uploaded_by, unused_since FROM article_images ORDER BY id',
+      );
+      assert.deepEqual(rows.rows.map((row) => [row.id, row.uploader_type, row.uploaded_by, row.unused_since !== null]), [
+        [attached, 'member', member, false],
+        [pending, 'member', member, true],
+        [orphan, 'member', null, true],
+      ]);
+      // Unused uploads expire 24 hours after the upgrade, not 24 hours after they were uploaded.
+      for (const row of rows.rows.filter((row) => row.unused_since)) assert.ok(row.unused_since!.getTime() >= before.getTime());
+      const uses = await client.query('SELECT upload_id::text, target_type, target_id::text FROM upload_uses');
+      assert.deepEqual(uses.rows, [{ upload_id: attached, target_type: 'article', target_id: article }]);
+    } finally {
+      await client.end();
+      await database.drop();
+    }
   });
 });

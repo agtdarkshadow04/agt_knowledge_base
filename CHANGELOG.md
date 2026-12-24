@@ -15,6 +15,19 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   used, and who may read an upload, SEC-9); the app does not meet it yet and lists it as a deviation that the rest of
   3.1.0 fixes ([#118](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/118)). 8.1.0 adds optional Discord
   webhooks, fetched lists and embeds, which the app does not offer.
+- **Images (spec §7.4, UPL-1, UPL-2, UPL-3, SEC-9):** the server records which article uses each uploaded image
+  (migration `0024`, the new `upload_uses` table) instead of matching image addresses in every article when an
+  image is read. Each upload records who uploaded it and since when it is unused.
+  - The member who uploaded an image may now always read it, also once an article uses it.
+  - Deleting an article no longer deletes its images at once: they become unused and, like any upload unused for
+    more than 24 hours, are deleted by the hourly job, which also runs at startup. Its server log entry gives the
+    bytes freed.
+  - Saving an article that shows an image that does not exist is refused (`image_unavailable`), unless an earlier
+    version of the article already showed it.
+  - Deleting a member keeps their uploads, without an uploader.
+  - The upgrade marks every unattached upload unused from the moment of the upgrade, so none is deleted sooner than
+    24 hours after it (UPL-8). 3.0.0 backups still restore.
+  - OpenAPI: the image route's mode is the spec's `viewer` (MEM-5), with the same `security` as before.
 
 ## [3.0.0] - 2026-12-04
 

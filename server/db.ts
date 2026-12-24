@@ -24,6 +24,7 @@ import m0020 from './migrations/0020_agt_iam_members.sql';
 import m0021 from './migrations/0021_member_security_level.sql';
 import m0022 from './migrations/0022_article_images.sql';
 import m0023 from './migrations/0023_remember_me.sql';
+import m0024 from './migrations/0024_upload_uses.sql';
 
 import c0001 from './migrations/control/0001_operation.sql';
 import l0001 from './migrations/logs/0001_initial.sql';
@@ -209,6 +210,7 @@ export const MIGRATIONS: readonly Migration[] = [
   [m0021, 'member_security_level'],
   [m0022, 'article_images'],
   [m0023, 'remember_me'],
+  [m0024, 'upload_uses'],
 ].map(([sql, name], index) => ({ version: index + 1, name, sql }));
 
 /** A migration's id with its zero-padded version (`001_initial`). */

@@ -50,10 +50,10 @@ export interface ApiResponse {
  * - `none`: no credentials are checked (public reads, member sign-in, Admin setup and sign-in).
  * - `member`: the member session cookie is required; the Admin cookie is ignored.
  * - `admin`: the Admin session cookie is required; the member cookie is ignored.
- * - `memberOptional`: a valid member session cookie makes the request a member's, anything else a visitor's;
- *   the Admin cookie is ignored (images, #74, which are read like their articles).
+ * - `viewer` (spec MEM-5): a valid member session cookie makes the request a member's, anything else a
+ *   visitor's; the Admin cookie is never read (images, #74, which are read like their articles, SEC-9).
  */
-export type RouteAuth = 'none' | 'member' | 'admin' | 'memberOptional';
+export type RouteAuth = 'none' | 'member' | 'admin' | 'viewer';
 /** Rate-limit buckets, each counted separately; `rateLimitRule()` in app.ts maps them to `rateLimits.*`. */
 export type RateLimitName = 'login' | 'iamLogin' | 'memberPassword' | 'adminLogin' | 'setup' | 'adminPassword' | 'adminUploads' | 'imageUploads';
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -125,8 +125,8 @@ const routes: RouteDefinition[] = [
   { method: 'PATCH', path: '/api/articles/{id}/verification', writesData: true, auth: 'member', replacedBy: 'POST /api/articles/{id}/verification', operationId: 'setArticleVerificationDeprecated', tag: 'articles', summary: 'Deprecated: use POST /api/articles/{id}/verification. Removed in 4.0.0.', description: moderatorOnly, params: S.IdParams, body: S.VerificationBody, response: { 200: S.Article } },
   { method: 'DELETE', path: '/api/articles/{id}/orphan-tags/{tagId}', writesData: true, auth: 'member', operationId: 'removeOrphanTag', tag: 'articles', summary: 'Remove a tag ID that no longer exists from an article.', description: moderatorOnly, params: S.ArticleTagParams, querystring: S.VersionQuery, response: { 200: S.Article } },
 
-  { method: 'POST', path: '/api/images', writesData: true, auth: 'member', rateLimit: 'imageUploads', maxBodyBytes: 'image', multipart: 'image', operationId: 'uploadImage', tag: 'images', summary: 'Upload an image to show in an article.', description: 'A `multipart/form-data` body with the `image` file: PNG, JPEG, WebP or GIF, at most `uploads.maxImageBytes` (SEC-9). The image stays visible only to the member who uploaded it until they save an article that shows it; unused uploads are deleted after 24 hours.', body: S.ImageUpload, response: { 201: S.UploadedImage } },
-  { method: 'GET', path: '/api/images/{id}', writesData: false, auth: 'memberOptional', operationId: 'getImage', tag: 'images', summary: 'Return an image shown in an article the reader may read.', description: 'Readable by whoever may read an article version that shows it: visitors at level 0 while public browsing is on, members up to their security level. An unattached upload is readable only by the member who uploaded it. Anything else answers 404. Sent with the type its contents were detected as and `Content-Disposition: inline`; like every API response, never cached (SEC-3).', params: S.IdParams, response: { 200: S.ImageFile } },
+  { method: 'POST', path: '/api/images', writesData: true, auth: 'member', rateLimit: 'imageUploads', maxBodyBytes: 'image', multipart: 'image', operationId: 'uploadImage', tag: 'images', summary: 'Upload an image to show in an article.', description: 'A `multipart/form-data` body with the `image` file: PNG, JPEG, WebP or GIF, at most `uploads.maxImageBytes` (SEC-9). The member who uploaded it may always read it; others only once an article shows it. Uploads no article uses are deleted 24 hours after they became unused (UPL-3).', body: S.ImageUpload, response: { 201: S.UploadedImage } },
+  { method: 'GET', path: '/api/images/{id}', writesData: false, auth: 'viewer', operationId: 'getImage', tag: 'images', summary: 'Return an image shown in an article the reader may read.', description: 'Readable by the member who uploaded it, and by whoever may read an article version that shows it: visitors at level 0 while public browsing is on, members up to their security level (SEC-9). Anything else answers 404. Sent with the type its contents were detected as and `Content-Disposition: inline`; like every API response, never cached (SEC-3).', params: S.IdParams, response: { 200: S.ImageFile } },
 
   { method: 'GET', path: '/api/tags', writesData: false, auth: 'none', operationId: 'listPublicTags', tag: 'tags', summary: 'List or search the tag catalog.', querystring: S.TagListQuery, response: { 200: Type.Array(S.Tag) } },
   { method: 'POST', path: '/api/tags', writesData: true, auth: 'member', operationId: 'createTag', tag: 'tags', summary: 'Create a tag.', description: moderatorOnly, body: S.TagWriteBody, response: { 201: S.Tag } },

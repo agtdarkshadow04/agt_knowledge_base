@@ -204,7 +204,7 @@ describe('route table', () => {
     const served = handledRoutes('server/app.ts');
     assert.deepEqual(served.sort(), [...serverRoutes, ...publicRoutes].sort());
     // Public reads need no session; an image also answers a signed-in member what they may read (#74).
-    assert.equal(publicRoutes.every((key) => ['none', 'memberOptional'].includes(apiRoutes.find((entry) => entry.routeKey === key)!.auth)), true);
+    assert.equal(publicRoutes.every((key) => ['none', 'viewer'].includes(apiRoutes.find((entry) => entry.routeKey === key)!.auth)), true);
     // A deprecated path is served by the handler of its replacement, unless its response differs (ownHandler).
     for (const entry of apiRoutes.filter((candidate) => candidate.replacedBy)) {
       assert.equal(entry.handlerKey, entry.ownHandler ? entry.routeKey : entry.replacedBy, entry.routeKey);
