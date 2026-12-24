@@ -4,7 +4,9 @@ import { ArticleService } from './article-service.js';
 import { requireAdminSession } from './auth.js';
 import { BackupService, type BackupServiceOptions } from './backup.js';
 import { auditColumns, decodeLogCursor, encodeLogCursor, exportFileName, exportStream, serverColumns } from './logs.js';
+import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import { AdminImageService } from './images.js';
 import { adminSessionExpiry } from './repository/sessions.js';
 import { HttpError, invalidField } from './http.js';
 import { PostgresArticleRepository } from './repository/articles.js';
@@ -14,6 +16,7 @@ import { SettingsService, type SettingsWrite } from './settings-service.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { adminSessionCookie, clearedCookie, hashSessionToken, memberSessionCookie, sessionCookie, type AdminAuthService, type MemberAuthService } from './session.js';
 import {
+  parseAdminImageListQuery,
   parseAdminPasswordWrite,
   parseAdminUserCreate,
   parseAdminIamUserUpdate,
@@ -141,6 +144,7 @@ export function createAdminRequestHandler(
   const members = new MemberRepository(context);
   const settingsService = new SettingsService(context);
   const backupService = new BackupService(context, settingsService, { ...options.backup, log: options.backupLog });
+  const images = new AdminImageService(context);
 
   return async function handleAdminRequest(request: ApiRequest): Promise<ApiResponse> {
     requireAdminSession(request);
@@ -197,6 +201,29 @@ export function createAdminRequestHandler(
       case 'DELETE /api/admin/users/{userId}':
         await members.deleteUser(userId(request));
         return noContent();
+      // The Images tab (spec UPL-4). UPL-6: the hook audits the DELETE and POST routes only.
+      case 'GET /api/admin/images':
+        return json(200, await images.list(parseAdminImageListQuery(request.query)));
+      case 'GET /api/admin/images/summary':
+        return json(200, await images.summary());
+      case 'GET /api/admin/images/{id}/file': {
+        const { image, path } = await images.file(request.pathParameters.id ?? '');
+        return {
+          statusCode: 200,
+          // SEC-9, as GET /api/images/{id}: the detected type, inline, never cached (SEC-3).
+          headers: { 'content-type': image.mimeType, 'content-disposition': 'inline', 'content-length': String(image.sizeBytes) },
+          body: createReadStream(path),
+        };
+      }
+      case 'DELETE /api/admin/images/{id}': {
+        const image = await images.delete(request.pathParameters.id ?? '');
+        // LOG-14: the upload's ID, type, size and use count, never its contents.
+        return { ...noContent(), audit: { targetType: 'image', targetId: image.id, details: { mimeType: image.mimeType, sizeBytes: image.sizeBytes, useCount: image.useCount } } };
+      }
+      case 'POST /api/admin/images/cleanup': {
+        const result = await images.cleanUp();
+        return { ...json(200, result), audit: { targetType: 'image', details: result } };
+      }
       case 'GET /api/admin/stats':
         return json(200, await members.getStats());
       case 'GET /api/admin/articles':

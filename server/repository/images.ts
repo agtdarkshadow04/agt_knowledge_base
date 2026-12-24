@@ -2,6 +2,7 @@ import type { Actor } from '../domain.js';
 import type { Database } from '../db.js';
 import { assertDataWrite } from '../dataWrite.js';
 import type { Sql } from './control.js';
+import { HttpError } from '../http.js';
 import { upsertActor, visibilityLevelSql } from './articles.js';
 
 /**
@@ -211,6 +212,153 @@ export class ImageRepository {
        RETURNING ${returning}`,
       [before],
     );
+    return result.rows.map(toImage);
+  }
+}
+
+/** An upload as the Images tab lists it (spec UPL-4). */
+export interface AdminImageRow extends ImageRow {
+  createdAt: Date;
+  uploaderUsername: string | null;
+  useCount: number;
+  uses: Array<{ targetType: 'article'; targetId: string; title: string }>;
+}
+
+/** API-8: the opaque cursor of the newest-first image list, the position after its last item. */
+function encodeImageCursor(createdAt: string, id: string) {
+  return Buffer.from(JSON.stringify([createdAt, id]), 'utf8').toString('base64url');
+}
+
+function decodeImageCursor(cursor: string): { createdAt: string; id: string } | null {
+  if (!cursor) return null;
+  try {
+    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown;
+    if (Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && typeof value[1] === 'string'
+      && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)?$/.test(value[0])
+      && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value[1])) {
+      return { createdAt: value[0], id: value[1] };
+    }
+  } catch {
+    // Not base64url JSON: refused below.
+  }
+  throw new HttpError(400, 'invalid_request', 'The cursor is not valid for this list. Start again from the first page.');
+}
+
+/** How many uses the Images tab lists per upload (UPL-4). */
+const listedUses = 20;
+
+/**
+ * The Admin's view of uploads (spec UPL-4): every upload and every use,
+ * whatever its visibility (SEC-9). Writes call `assertDataWrite()` (BAK-8).
+ */
+export class AdminImageRepository {
+  constructor(private readonly db: Pick<Database, 'pool'>) {}
+
+  /** Newest first, `limit` at a time (API-8), optionally only unused ones or one member's. */
+  async list(query: { unused: boolean; uploader: string; limit: number; cursor: string }) {
+    const after = decodeImageCursor(query.cursor);
+    const pool = await this.db.pool();
+    // The cursor keeps created_at as PostgreSQL's own text, microseconds included, so no row is skipped.
+    const result = await pool.query<Row & { created_at: Date; cursor_at: string; username: string | null; use_count: number }>(
+      `SELECT ${columns}, i.created_at, i.created_at::text AS cursor_at,
+              coalesce(m.username, m.iam_traveller_name) AS username,
+              (SELECT count(*)::int FROM upload_uses u WHERE u.upload_id = i.id) AS use_count
+       FROM article_images i
+       LEFT JOIN local_users m ON m.id::text = i.uploaded_by
+       WHERE (NOT $1::boolean OR i.unused_since IS NOT NULL)
+         AND ($2 = '' OR i.uploaded_by = $2)
+         AND ($3::text IS NULL OR (i.created_at, i.id) < ($3::timestamptz, $4::uuid))
+       ORDER BY i.created_at DESC, i.id DESC
+       LIMIT $5`,
+      [query.unused, query.uploader, after?.createdAt ?? null, after?.id ?? null, query.limit + 1],
+    );
+    const rows = result.rows.slice(0, query.limit);
+    const uses = await this.uses(rows.map((row) => row.id));
+    const last = rows.at(-1);
+    return {
+      items: rows.map((row): AdminImageRow => ({
+        ...toImage(row),
+        createdAt: row.created_at,
+        uploaderUsername: row.username,
+        useCount: row.use_count,
+        uses: uses.get(row.id) ?? [],
+      })),
+      nextCursor: result.rows.length > query.limit && last ? encodeImageCursor(last.cursor_at, last.id) : null,
+    };
+  }
+
+  /** At most `listedUses` uses of each upload, with the articles' current titles. */
+  private async uses(ids: readonly string[]) {
+    const byUpload = new Map<string, AdminImageRow['uses']>();
+    if (!ids.length) return byUpload;
+    const pool = await this.db.pool();
+    const result = await pool.query<{ upload_id: string; target_id: string; title: string }>(
+      `SELECT upload_id, target_id, title FROM (
+         SELECT u.upload_id, u.target_id, a.title,
+                row_number() OVER (PARTITION BY u.upload_id ORDER BY a.title, u.target_id) AS n
+         FROM upload_uses u
+         JOIN articles a ON u.target_type = 'article' AND a.id = u.target_id
+         WHERE u.upload_id = ANY($1::uuid[])
+       ) listed
+       WHERE n <= $2
+       ORDER BY upload_id, n`,
+      [ids, listedUses],
+    );
+    for (const row of result.rows) {
+      const list = byUpload.get(row.upload_id) ?? [];
+      list.push({ targetType: 'article', targetId: row.target_id, title: row.title });
+      byUpload.set(row.upload_id, list);
+    }
+    return byUpload;
+  }
+
+  async summary() {
+    const pool = await this.db.pool();
+    const result = await pool.query<{ count: number; total_bytes: string; unused_count: number; unused_bytes: string }>(
+      `SELECT count(*)::int AS count,
+              coalesce(sum(size_bytes), 0)::text AS total_bytes,
+              (count(*) FILTER (WHERE unused_since IS NOT NULL))::int AS unused_count,
+              coalesce(sum(size_bytes) FILTER (WHERE unused_since IS NOT NULL), 0)::text AS unused_bytes
+       FROM article_images`,
+    );
+    const row = result.rows[0];
+    return { count: row.count, totalBytes: Number(row.total_bytes), unusedCount: row.unused_count, unusedBytes: Number(row.unused_bytes) };
+  }
+
+  /** Any upload, for the Admin's previews. */
+  async find(id: string) {
+    const pool = await this.db.pool();
+    const result = await pool.query<Row>(`SELECT ${columns} FROM article_images i WHERE i.id = $1`, [id]);
+    return result.rows[0] ? toImage(result.rows[0]) : null;
+  }
+
+  /**
+   * UPL-4: deletes the upload and, by the foreign key, its uses, whatever
+   * uses it. Article Markdown keeps its text (SEC-12). Returns the row with
+   * its use count, or null when there is no such upload.
+   */
+  async delete(id: string) {
+    assertDataWrite();
+    const pool = await this.db.pool();
+    const result = await pool.query<Row & { use_count: number }>(
+      `WITH counted AS (SELECT count(*)::int AS use_count FROM upload_uses WHERE upload_id = $1)
+       DELETE FROM article_images
+       WHERE id = $1
+       RETURNING ${returning}, (SELECT use_count FROM counted) AS use_count`,
+      [id],
+    );
+    return result.rows[0] ? { ...toImage(result.rows[0]), useCount: result.rows[0].use_count } : null;
+  }
+
+  /**
+   * UPL-4's clean-up: deletes every upload unused now, however recently. The
+   * condition is in the `DELETE` itself (UPL-2), so an upload a save is
+   * starting to use stays.
+   */
+  async deleteUnused() {
+    assertDataWrite();
+    const pool = await this.db.pool();
+    const result = await pool.query<Row>(`DELETE FROM article_images WHERE unused_since IS NOT NULL RETURNING ${returning}`);
     return result.rows.map(toImage);
   }
 }

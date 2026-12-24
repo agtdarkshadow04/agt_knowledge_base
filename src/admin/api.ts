@@ -8,6 +8,8 @@ import type {
   ServerLogEntry,
   ServerLogSummary,
   AdminSession,
+  AdminImageList,
+  AdminImageSummary,
   AdminSettingsView,
   AdminStats,
   LocalUser,
@@ -120,6 +122,29 @@ export function signOutMember(id: string) {
 
 export function deleteMember(id: string) {
   return adminRequest<void>(`/members/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** The Images tab (spec UPL-4): every upload, newest first, one page at a time (API-8). */
+export function listImages(params: { unused?: boolean; limit?: number; cursor?: string }, signal?: AbortSignal) {
+  return adminRequest<AdminImageList>(`/images?${query({ ...params, unused: params.unused ? 'true' : undefined })}`, { signal });
+}
+
+export function getImageSummary(signal?: AbortSignal) {
+  return adminRequest<AdminImageSummary>('/images/summary', { signal });
+}
+
+/** The file of any upload, for the Admin's previews (the member route never reads the Admin cookie). */
+export function adminImageFileUrl(id: string) {
+  return `${adminApiBase}/images/${encodeURIComponent(id)}/file`;
+}
+
+export function deleteImage(id: string) {
+  return adminRequest<void>(`/images/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Deletes every upload unused now, however recently it was uploaded. */
+export function cleanUpImages() {
+  return adminRequest<{ deleted: number; bytes: number }>('/images/cleanup', { method: 'POST' });
 }
 
 export function getStats(signal?: AbortSignal) {

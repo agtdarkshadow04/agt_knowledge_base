@@ -425,6 +425,48 @@ export const UploadedImage = object({
   size: Type.Integer({ description: 'Bytes.' }),
 });
 
+/** One use of an upload in the Images tab (spec UPL-4): the content that shows it. */
+export const ImageUse = object({
+  targetType: Type.Literal('article', { description: 'The kind of content: `article` (an article, its content or a kept revision).' }),
+  targetId: Id,
+  title: Type.String({ description: 'The article\'s current title.' }),
+  url: Type.String({ description: 'The article\'s page in the member UI: `/?article={id}`.' }),
+});
+
+/** An upload as the Admin sees it (spec UPL-4), whatever its visibility. */
+export const AdminImage = object({
+  id: Id,
+  mimeType: Type.Union(['image/png', 'image/jpeg', 'image/webp', 'image/gif'].map((type) => Type.Literal(type))),
+  sizeBytes: Type.Integer({ description: 'Bytes.' }),
+  sha256: Type.String({ description: 'The SHA-256 of the file, lowercase hex.' }),
+  createdAt: Timestamp,
+  unusedSince: Type.Union([Timestamp, Type.Null()], { description: 'Since when the upload is unused, or null while it is used. An unused upload is deleted 24 hours after this time (UPL-3).' }),
+  uploader: object({
+    type: Type.Union(['admin', 'member', 'anonymous', 'deleted_member'].map((type) => Type.Literal(type))),
+    id: Type.Optional(Type.String({ description: 'The member\'s ID, for `member`.' })),
+    username: Type.Optional(Type.String({ description: 'The member\'s username, or the Traveller Name of an AGT member, for `member`.' })),
+  }),
+  useCount: Type.Integer({ description: 'The number of uses.' }),
+  uses: Type.Array(ImageUse, { description: 'At most 20 uses.' }),
+});
+
+export const AdminImageList = object({
+  items: Type.Array(AdminImage),
+  nextCursor: Type.Union([Type.String(), Type.Null()], { description: 'The cursor of the next page, or null on the last page (API-8).' }),
+});
+
+export const AdminImageSummary = object({
+  count: Type.Integer(),
+  totalBytes: Type.Integer(),
+  unusedCount: Type.Integer(),
+  unusedBytes: Type.Integer(),
+});
+
+export const ImageCleanupResult = object({
+  deleted: Type.Integer({ description: 'How many uploads were deleted.' }),
+  bytes: Type.Integer({ description: 'Their total size.' }),
+});
+
 // --- Requests -------------------------------------------------------------
 
 const text = (description?: string) => Type.String(description ? { description } : {});
@@ -520,6 +562,12 @@ export const MemberListQuery = object({
   q: Type.Optional(text('Searches usernames, Traveller Names, display names and email addresses.')),
   role: Type.Optional(text('`all`, `Editor` or `Moderator`.')),
   active: Type.Optional(text('`all`, `active` or `inactive`.')),
+  limit: Type.Optional(text('1–200, default 50 (API-8).')),
+  cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
+});
+export const AdminImageListQuery = object({
+  unused: Type.Optional(text('`true` lists only unused uploads.')),
+  uploader: Type.Optional(text('A member ID: lists only that member\'s uploads.')),
   limit: Type.Optional(text('1–200, default 50 (API-8).')),
   cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
 });

@@ -165,3 +165,31 @@ export interface ServerLogSummary {
 
 /** Filters of either log; empty strings are left out of the request. */
 export type LogFilters = Record<string, string>;
+
+/** An upload as the Images tab shows it (spec UPL-4). */
+export interface AdminImage {
+  id: string;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  sizeBytes: number;
+  sha256: string;
+  createdAt: string;
+  /** Since when it is unused, or null while an article uses it; it is deleted 24 hours later (UPL-3). */
+  unusedSince: string | null;
+  uploader: { type: 'admin' | 'member' | 'anonymous' | 'deleted_member'; id?: string; username?: string };
+  useCount: number;
+  /** At most 20 uses. */
+  uses: Array<{ targetType: 'article'; targetId: string; title: string; url: string }>;
+}
+
+export interface AdminImageList {
+  items: AdminImage[];
+  nextCursor: string | null;
+}
+
+export interface AdminImageSummary {
+  count: number;
+  totalBytes: number;
+  unusedCount: number;
+  unusedBytes: number;
+}
+

@@ -7,6 +7,7 @@ import { withDataWrite } from '../dataWrite.js';
 import pg from 'pg';
 import { connectionParameters, MIGRATIONS } from '../db.js';
 import { detectImageType, ImageService, imageReferences, startImageExpiry, unusedImageHours, validateImage } from '../images.js';
+import { assertMatches } from './helpers.js';
 import { closeTestServers, createTestDatabase, createTestServer, testDatabaseUrl, type TestServer } from './postgres.js';
 
 /**
@@ -592,6 +593,151 @@ describe('backups with images (BAK-2, BAK-3, BAK-4, BAK-10)', () => {
     const again = await signInAgain(created, 'scribe', memberPassword, '/api/member/login', 'agt_knowledge_base_member_session');
     assert.equal((await readImage(created, live.id, again)).statusCode, 200);
     assert.equal(created.operations.state, 'idle');
+  });
+});
+
+function adminGet(target: TestServer, admin: string | null, url: string) {
+  return target.app.inject({ method: 'GET', url, headers: admin ? { cookie: admin } : {} });
+}
+
+function adminDelete(target: TestServer, admin: string, id: string) {
+  return target.app.inject({ method: 'DELETE', url: `/api/admin/images/${id}`, headers: { 'x-agt-request': '1', cookie: admin } });
+}
+
+function cleanUp(target: TestServer, admin: string) {
+  return target.app.inject({ method: 'POST', url: '/api/admin/images/cleanup', headers: { 'x-agt-request': '1', cookie: admin } });
+}
+
+async function auditEntries(target: TestServer, action: string) {
+  await target.logs.flush();
+  const pool = await target.context.db.pool();
+  const result = await pool.query<{ target_type: string | null; target_id: string | null; outcome: string; details: Record<string, unknown> }>(
+    'SELECT target_type, target_id, outcome, details FROM logs.audit_log WHERE action = $1 ORDER BY at', [action],
+  );
+  return result.rows;
+}
+
+interface AdminImageItem {
+  id: string; mimeType: string; sizeBytes: number; sha256: string; createdAt: string; unusedSince: string | null;
+  uploader: { type: string; id?: string; username?: string }; useCount: number;
+  uses: Array<{ targetType: string; targetId: string; title: string; url: string }>;
+}
+
+describe('the Images tab (UPL-4, UPL-6)', () => {
+  it('lets only the Admin in, with the CSRF header on its writes', async () => {
+    const { target, admin, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    for (const url of ['/api/admin/images', '/api/admin/images/summary', `/api/admin/images/${image.id}/file`]) {
+      assert.equal((await adminGet(target, null, url)).statusCode, 401, url);
+      // A member cookie is never accepted on an admin route.
+      assert.equal((await adminGet(target, scribe, url)).statusCode, 401, url);
+      assert.equal((await adminGet(target, admin, url)).statusCode, 200, url);
+    }
+    for (const [method, url] of [['DELETE', `/api/admin/images/${image.id}`], ['POST', '/api/admin/images/cleanup']] as const) {
+      assert.equal((await target.app.inject({ method, url, headers: { cookie: admin } })).statusCode, 403, url);
+      assert.equal((await target.app.inject({ method, url, headers: { 'x-agt-request': '1', cookie: scribe } })).statusCode, 401, url);
+    }
+    // Nothing was deleted by the refused requests.
+    assert.deepEqual(storedFiles(target), [`${image.id}.png`]);
+  });
+
+  it('lists every upload newest first with its uploader and uses, whatever their level, and pages with a cursor', async () => {
+    const { target, admin, scribe, other, ids } = await server();
+    const secret = await uploaded(target, scribe);
+    const article = JSON.parse((await writeArticle(target, scribe, showing(secret.url), 5)).body) as { id: string };
+    const pending = await uploaded(target, other, gif);
+    const reply = await adminGet(target, admin, '/api/admin/images');
+    assert.equal(reply.statusCode, 200, reply.body);
+    const list = JSON.parse(reply.body) as { items: AdminImageItem[]; nextCursor: string | null };
+    assert.deepEqual(list.items.map((item) => item.id), [pending.id, secret.id]);
+    assert.equal(list.nextCursor, null);
+    const [newest, used] = list.items;
+    assertMatches(newest, { mimeType: 'image/gif', sizeBytes: gif.length, useCount: 0, uses: [], uploader: { type: 'member', id: ids.other, username: 'other' } });
+    assert.ok(newest.unusedSince);
+    assert.match(newest.sha256, /^[0-9a-f]{64}$/);
+    assertMatches(used, {
+      mimeType: 'image/png', sizeBytes: png.length, unusedSince: null, useCount: 1,
+      uses: [{ targetType: 'article', targetId: article.id, title: 'Portal glyphs', url: `/?article=${article.id}` }],
+      uploader: { type: 'member', id: ids.scribe, username: 'scribe' },
+    });
+
+    // Filters, and one page at a time (API-8).
+    const unused = JSON.parse((await adminGet(target, admin, '/api/admin/images?unused=true')).body) as { items: AdminImageItem[] };
+    assert.deepEqual(unused.items.map((item) => item.id), [pending.id]);
+    const own = JSON.parse((await adminGet(target, admin, `/api/admin/images?uploader=${ids.scribe.toUpperCase()}`)).body) as { items: AdminImageItem[] };
+    assert.deepEqual(own.items.map((item) => item.id), [secret.id]);
+    const first = JSON.parse((await adminGet(target, admin, '/api/admin/images?limit=1')).body) as { items: AdminImageItem[]; nextCursor: string };
+    assert.deepEqual(first.items.map((item) => item.id), [pending.id]);
+    const second = JSON.parse((await adminGet(target, admin, `/api/admin/images?limit=1&cursor=${first.nextCursor}`)).body) as { items: AdminImageItem[]; nextCursor: string | null };
+    assert.deepEqual([second.items.map((item) => item.id), second.nextCursor], [[secret.id], null]);
+    for (const bad of ['cursor=nope', 'uploader=not-a-member', 'unused=yes', 'limit=0']) {
+      assert.equal((await adminGet(target, admin, `/api/admin/images?${bad}`)).statusCode, 400, bad);
+    }
+
+    // A deleted member's upload.
+    assert.equal((await target.app.inject({ method: 'DELETE', url: `/api/admin/members/${ids.other}`, headers: { 'x-agt-request': '1', cookie: admin } })).statusCode, 204);
+    const after = JSON.parse((await adminGet(target, admin, '/api/admin/images')).body) as { items: AdminImageItem[] };
+    assert.deepEqual(after.items[0].uploader, { type: 'deleted_member' });
+    // The list and the previews are not audited (UPL-6).
+    assert.deepEqual(await auditEntries(target, 'listAdminImages'), []);
+  });
+
+  it('counts the uploads and their bytes, and serves any upload\'s file to the Admin only', async () => {
+    const { target, admin, scribe } = await server();
+    const secret = await uploaded(target, scribe);
+    assert.equal((await writeArticle(target, scribe, showing(secret.url), 5)).statusCode, 201);
+    const pending = await uploaded(target, scribe, jpeg);
+    const summary = JSON.parse((await adminGet(target, admin, '/api/admin/images/summary')).body);
+    assert.deepEqual(summary, { count: 2, totalBytes: png.length + jpeg.length, unusedCount: 1, unusedBytes: jpeg.length });
+    for (const [image, file, type] of [[secret, png, 'image/png'], [pending, jpeg, 'image/jpeg']] as const) {
+      const reply = await adminGet(target, admin, `/api/admin/images/${image.id}/file`);
+      assert.equal(reply.statusCode, 200);
+      assert.deepEqual(reply.rawPayload, file);
+      assert.equal(reply.headers['content-type'], type);
+      assert.equal(reply.headers['content-disposition'], 'inline');
+      assert.match(String(reply.headers['cache-control']), /no-store/);
+    }
+    for (const id of ['not-an-id', '0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71']) assert.equal((await adminGet(target, admin, `/api/admin/images/${id}/file`)).statusCode, 404);
+    assert.deepEqual(await auditEntries(target, 'getAdminImageFile'), []);
+  });
+
+  it('deletes an image whatever uses it, keeping the article\'s text and version, and audits it without contents', async () => {
+    const { target, admin, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    const created = JSON.parse((await writeArticle(target, scribe, showing(image.url))).body) as { id: string; version: number; content: string };
+    const removed = await adminDelete(target, admin, image.id);
+    assert.equal(removed.statusCode, 204, removed.body);
+    assert.deepEqual(storedFiles(target), []);
+    assert.equal((await readImage(target, image.id, scribe)).statusCode, 404);
+    const pool = await target.context.db.pool();
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM upload_uses')).rows[0].n, 0);
+    // SEC-12: the Markdown is unchanged, and so is the version; the article can still be saved with the address.
+    const article = await target.app.inject({ method: 'GET', url: `/api/articles/${created.id}`, headers: { cookie: scribe } });
+    assertMatches(JSON.parse(article.body), { content: created.content, version: created.version });
+    assert.equal((await writeArticle(target, scribe, `${created.content}\nA line below the missing image.`, 'Public', created.id, created.version)).statusCode, 200);
+    // UPL-6: the ID, type, size and use count.
+    assert.deepEqual(await auditEntries(target, 'deleteAdminImage'), [
+      { target_type: 'image', target_id: image.id, outcome: 'success', details: { mimeType: 'image/png', sizeBytes: png.length, useCount: 1 } },
+    ]);
+    for (const id of [image.id, 'not-an-id']) assert.equal((await adminDelete(target, admin, id)).statusCode, 404);
+  });
+
+  it('removes every unused upload, however recent, and keeps used ones', async () => {
+    const { target, admin, scribe } = await server();
+    const used = await uploaded(target, scribe);
+    assert.equal((await writeArticle(target, scribe, showing(used.url))).statusCode, 201);
+    const fresh = await uploaded(target, scribe, gif);
+    const older = await uploaded(target, scribe, jpeg);
+    const reply = await cleanUp(target, admin);
+    assert.equal(reply.statusCode, 200, reply.body);
+    assert.deepEqual(JSON.parse(reply.body), { deleted: 2, bytes: gif.length + jpeg.length });
+    assert.deepEqual(storedFiles(target), [`${used.id}.png`]);
+    for (const id of [fresh.id, older.id]) assert.equal((await readImage(target, id, scribe)).statusCode, 404);
+    assert.deepEqual(JSON.parse((await cleanUp(target, admin)).body), { deleted: 0, bytes: 0 });
+    assert.deepEqual((await auditEntries(target, 'cleanUpAdminImages')).map((entry) => entry.details), [
+      { deleted: 2, bytes: gif.length + jpeg.length },
+      { deleted: 0, bytes: 0 },
+    ]);
   });
 });
 
