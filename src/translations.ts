@@ -94,7 +94,7 @@ const en = {
     mismatch: '{{field}} does not match.',
     same_as_setup_password: '{{field}} must differ from the setup password.',
     email_not_allowed: 'Enter your Traveller Name, not an email address.',
-    image_unavailable: '{{field}} shows an image from another article or member. Upload the image again.',
+    image_unavailable: '{{field}} shows an image from another article or member, or one that no longer exists. Upload the image again.',
   },
   fields: {
     username: 'Username',
@@ -582,7 +582,7 @@ const fr: Translations = {
     mismatch: '{{field}} ne correspond pas.',
     same_as_setup_password: '{{field}} doit être différent du mot de passe d\'installation.',
     email_not_allowed: 'Saisissez votre nom de voyageur, pas une adresse e-mail.',
-    image_unavailable: '{{field}} affiche une image d’un autre article ou d’un autre membre. Téléversez de nouveau l’image.',
+    image_unavailable: '{{field}} affiche une image d’un autre article ou d’un autre membre, ou une image qui n’existe plus. Téléversez de nouveau l’image.',
   },
   fields: {
     username: 'Nom d\'utilisateur',
@@ -1068,7 +1068,7 @@ const de: Translations = {
     mismatch: '{{field}} stimmt nicht überein.',
     same_as_setup_password: '{{field}} muss sich vom Einrichtungspasswort unterscheiden.',
     email_not_allowed: 'Geben Sie Ihren Reisendennamen ein, keine E-Mail-Adresse.',
-    image_unavailable: '{{field}} zeigt ein Bild aus einem anderen Artikel oder von einem anderen Mitglied. Laden Sie das Bild erneut hoch.',
+    image_unavailable: '{{field}} zeigt ein Bild aus einem anderen Artikel oder von einem anderen Mitglied oder ein Bild, das nicht mehr existiert. Laden Sie das Bild erneut hoch.',
   },
   fields: {
     username: 'Benutzername',
@@ -1554,7 +1554,7 @@ const es: Translations = {
     mismatch: '{{field}} no coincide.',
     same_as_setup_password: '{{field}} debe ser distinto de la contraseña de configuración.',
     email_not_allowed: 'Introduce tu nombre de viajero, no una dirección de correo electrónico.',
-    image_unavailable: '{{field}} muestra una imagen de otro artículo o de otro miembro. Vuelve a subir la imagen.',
+    image_unavailable: '{{field}} muestra una imagen de otro artículo o de otro miembro, o una imagen que ya no existe. Vuelve a subir la imagen.',
   },
   fields: {
     username: 'Nombre de usuario',
@@ -2040,7 +2040,7 @@ const pt: Translations = {
     mismatch: '{{field}} não confere.',
     same_as_setup_password: '{{field}} deve ser diferente da senha de configuração.',
     email_not_allowed: 'Digite seu nome de viajante, não um endereço de e-mail.',
-    image_unavailable: '{{field}} mostra uma imagem de outro artigo ou de outro membro. Envie a imagem novamente.',
+    image_unavailable: '{{field}} mostra uma imagem de outro artigo ou de outro membro, ou uma imagem que já não existe. Envie a imagem novamente.',
   },
   fields: {
     username: 'Nome de usuário',
@@ -2526,7 +2526,7 @@ const it: Translations = {
     mismatch: '{{field}} non corrisponde.',
     same_as_setup_password: '{{field}} deve essere diverso dalla password di configurazione.',
     email_not_allowed: 'Inserisci il tuo nome viaggiatore, non un indirizzo email.',
-    image_unavailable: '{{field}} mostra un’immagine di un altro articolo o di un altro membro. Carica di nuovo l’immagine.',
+    image_unavailable: '{{field}} mostra un’immagine di un altro articolo o di un altro membro, oppure un’immagine che non esiste più. Carica di nuovo l’immagine.',
   },
   fields: {
     username: 'Nome utente',
@@ -3012,7 +3012,7 @@ const th: Translations = {
     mismatch: '{{field}} ไม่ตรงกัน',
     same_as_setup_password: '{{field}} ต้องไม่เหมือนกับรหัสผ่านสำหรับการตั้งค่า',
     email_not_allowed: 'กรอกชื่อนักเดินทางของคุณ ไม่ใช่ที่อยู่อีเมล',
-    image_unavailable: '{{field}} แสดงรูปภาพจากบทความอื่นหรือสมาชิกคนอื่น อัปโหลดรูปภาพอีกครั้ง',
+    image_unavailable: '{{field}} แสดงรูปภาพจากบทความอื่นหรือสมาชิกคนอื่น หรือรูปภาพที่ไม่มีอยู่แล้ว อัปโหลดรูปภาพอีกครั้ง',
   },
   fields: {
     username: 'ชื่อผู้ใช้',
@@ -3498,7 +3498,7 @@ const zh: Translations = {
     mismatch: '{{field}}不一致。',
     same_as_setup_password: '{{field}}不能与设置密码相同。',
     email_not_allowed: '请输入您的旅行者名称，而不是电子邮件地址。',
-    image_unavailable: '{{field}} 显示了另一篇文章或另一位成员的图片。请重新上传该图片。',
+    image_unavailable: '{{field}} 显示了另一篇文章或另一位成员的图片，或一张已不存在的图片。请重新上传该图片。',
   },
   fields: {
     username: '用户名',
@@ -3984,7 +3984,7 @@ const hi: Translations = {
     mismatch: '{{field}} मेल नहीं खाता।',
     same_as_setup_password: '{{field}} सेटअप पासवर्ड से अलग होना चाहिए।',
     email_not_allowed: 'अपना यात्री नाम दर्ज करें, ईमेल पता नहीं।',
-    image_unavailable: '{{field}} किसी दूसरे लेख या सदस्य की छवि दिखाता है। छवि फिर से अपलोड करें।',
+    image_unavailable: '{{field}} किसी दूसरे लेख या सदस्य की छवि, या ऐसी छवि दिखाता है जो अब मौजूद नहीं है। छवि फिर से अपलोड करें।',
   },
   fields: {
     username: 'उपयोगकर्ता नाम',
@@ -4470,7 +4470,7 @@ const ja: Translations = {
     mismatch: '{{field}}が一致しません。',
     same_as_setup_password: '{{field}}はセットアップ用パスワードと異なる必要があります。',
     email_not_allowed: 'メールアドレスではなく、トラベラー名を入力してください。',
-    image_unavailable: '{{field}} に別の記事または別のメンバーの画像が含まれています。画像をもう一度アップロードしてください。',
+    image_unavailable: '{{field}} に別の記事または別のメンバーの画像、またはすでに存在しない画像が含まれています。画像をもう一度アップロードしてください。',
   },
   fields: {
     username: 'ユーザー名',

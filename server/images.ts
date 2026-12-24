@@ -259,11 +259,14 @@ export class ImageService {
   }
 
   /**
-   * Before an article is deleted: its uses go, and its images become unused
-   * (UPL-2). Their uploaders still read them, and the expiry job deletes them
-   * 24 hours later (UPL-3).
+   * After an article is deleted, in the same data write: its uses go, and its
+   * images become unused (UPL-2). Their uploaders still read them, and the
+   * expiry job deletes them 24 hours later (UPL-3). It runs after the delete,
+   * so a delete locks the article row before the image rows, in the same
+   * order as a save (`checkReferences()`), and the two never deadlock.
+   * `upload_uses.target_id` has no foreign key, so the uses are still there.
    */
-  async beforeDelete(articleId: string) {
+  async afterDelete(articleId: string) {
     assertDataWrite();
     await this.repository.releaseArticle(articleId);
   }

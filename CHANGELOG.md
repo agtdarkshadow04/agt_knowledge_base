@@ -29,6 +29,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
     24 hours after it (UPL-8). 3.0.0 backups still restore.
   - OpenAPI: the image route's mode is the spec's `viewer` (MEM-5), with the same `security` as before.
 
+### Fixed
+
+- **Images:** an image whose address is written with uppercase letters is now read like any other, instead of only
+  by its uploader.
+
 ## [3.0.0] - 2026-12-04
 
 2.2.0 was never released: its changes ship in 3.0.0, and 3.0.0 upgrades from 2.1.0, the last 2.x release

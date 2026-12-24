@@ -251,7 +251,7 @@ healthy (TEST-8), on pull requests and pushes to `main`. Releases follow `docs/R
   article write that shows another article's image or another member's upload is refused (`checkReferences()`):
   never relax either, or an image becomes readable below its article's level. Every article write calls
   `saveImages()` in `memberRoutes.ts`, which records the uses in `upload_uses` in the same write (UPL-2), and a
-  delete `beforeDelete()`, which makes the article's images unused; only the UPL-3 job deletes uploads.
+  delete `afterDelete()` (after the article's delete, so both lock the article row first), which makes the article's images unused; only the UPL-3 job deletes uploads.
 - **Frontend (§14–§16):** call the API only through `apiRequest()`/`apiFetch()` in `src/lib/client.ts`; no router
   (a new page is a `Route` in `src/lib/routes.ts` and a case in `src/App.tsx`, linked with `Link` from
   `components/Navigation.tsx`); icons only from `components/Icons.tsx`; every dialog through `Dialog`/`ConfirmDialog`

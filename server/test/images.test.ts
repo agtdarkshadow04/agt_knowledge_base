@@ -288,6 +288,43 @@ describe('uploading and reading images (#74)', () => {
     assert.deepEqual(await imageState(target, image.id), { unused: false, uses: [JSON.parse(again.body).id] });
   });
 
+  it('finds an address written in uppercase, for reading and for keeping a missing image (SEC-9, UPL-2)', async () => {
+    const { target, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    const upper = `/api/images/${image.id.toUpperCase()}`;
+    const created = await writeArticle(target, scribe, showing(upper));
+    assert.equal(created.statusCode, 201, created.body);
+    const article = JSON.parse(created.body) as { id: string; version: number };
+    // Readers of the article read the image the uppercase address shows.
+    assert.equal((await readImage(target, image.id)).statusCode, 200);
+    // Once the image is gone, the article can still be changed while it keeps showing the address.
+    const pool = await target.context.db.pool();
+    await pool.query('DELETE FROM article_images WHERE id = $1', [image.id]);
+    const pinned = await target.app.inject({
+      method: 'POST', url: `/api/articles/${article.id}/pinning`, headers: { ...csrf, cookie: scribe },
+      payload: { isPinned: true, version: article.version },
+    });
+    assert.equal(pinned.statusCode, 200, pinned.body);
+  });
+
+  it('never deadlocks a save against a delete of the same article (UPL-2)', async () => {
+    const { target, scribe } = await server();
+    for (let round = 0; round < 15; round += 1) {
+      const image = await uploaded(target, scribe);
+      const created = await writeArticle(target, scribe, showing(image.url));
+      assert.equal(created.statusCode, 201, created.body);
+      const article = JSON.parse(created.body) as { id: string; version: number; content: string };
+      const [saved, deleted] = await Promise.all([
+        writeArticle(target, scribe, `${article.content}\nOne more line, round ${round}.`, 'Public', article.id, article.version),
+        target.app.inject({ method: 'DELETE', url: `/api/articles/${article.id}?version=${article.version}`, headers: { 'x-agt-request': '1', cookie: scribe } }),
+      ]);
+      // One wins; the other answers 409 or 404, never 500.
+      assert.ok([200, 409, 404].includes(saved.statusCode), `round ${round}: save ${saved.statusCode} ${saved.body}`);
+      assert.ok([204, 409, 404].includes(deleted.statusCode), `round ${round}: delete ${deleted.statusCode} ${deleted.body}`);
+      assert.ok(saved.statusCode === 200 || deleted.statusCode === 204, `round ${round}: neither won`);
+    }
+  });
+
   it('records each use in the save\'s write, and an upload is unused until then (UPL-1, UPL-2)', async () => {
     const { target, scribe, ids } = await server();
     const image = await uploaded(target, scribe);

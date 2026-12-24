@@ -51,7 +51,8 @@ const toImage = (row: Row): ImageRow => ({
 });
 
 /** Whether `text` (an article's or a revision's content, in SQL) contains the image's URL path. */
-const references = (text: string) => `position('/api/images/' || i.id::text IN ${text}) > 0`;
+/** `imageReferences()` matches IDs in either case, so the content is compared in lowercase too. */
+const references = (text: string) => `position('/api/images/' || i.id::text IN lower(${text})) > 0`;
 
 export class ImageRepository {
   constructor(private readonly db: Pick<Database, 'pool'>) {}
@@ -148,7 +149,7 @@ export class ImageRepository {
        WHERE EXISTS (
          SELECT 1 FROM article_revisions r
          WHERE r.article_id = $1 AND r.version < $2
-           AND position('/api/images/' || x.id::text IN r.content) > 0
+           AND position('/api/images/' || x.id::text IN lower(r.content)) > 0
        )`,
       [articleId, version, ids],
     );

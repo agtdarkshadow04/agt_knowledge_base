@@ -142,9 +142,10 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
         const version = Number(request.query.version);
         if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.');
         const id = articleId(request);
-        // UPL-2: the article's images become unused; the expiry job deletes them 24 hours later (UPL-3).
-        await images.beforeDelete(id);
         await service.delete(id, version, requireActor(request));
+        // UPL-2: the article's images become unused; the expiry job deletes them 24 hours later (UPL-3).
+        // After the delete, so the article row is locked before the image rows, as in a save.
+        await images.afterDelete(id);
         return noContent();
       }
       default:
