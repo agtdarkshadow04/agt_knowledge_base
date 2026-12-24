@@ -43,7 +43,7 @@ MEM-8, UI-8, DOC-1 and TEST-4/TEST-6. The KB already checks uploads by magic byt
 | Rule | KB today | Change |
 | --- | --- | --- |
 | UPL-1 | `article_images` has `uploaded_by` (NOT NULL) and `article_id` | Add `uploader_type` and `unused_since`; `uploaded_by` becomes nullable and is emptied when the member is deleted |
-| UPL-2 | Uses are found at read time by matching image URLs in article and revision Markdown (`findVisible()`, `references()`) | A uses table (`upload_uses`: upload, target type, target ID) for articles and every kept revision, found by the server and written in the save's transaction; the migration fills it from stored content. `findVisible()` and `checkReferences()` read it. SEC-9's read rule changes too: an upload's uploader, if a member, may always read it, not only while it is unattached (today an Editor gets `404` for their own image once a Moderator raises its article above their level); My images (UPL-5) relies on it |
+| UPL-2 | Uses are found at read time by matching image URLs in article and revision Markdown (`findVisible()`, `references()`) | A uses table (`upload_uses`: upload, target type, target ID) for articles and every kept revision, found by the server and written in the save's transaction; the migration fills it from stored content. `findVisible()` and `checkReferences()` read it. SEC-9's read rule changes too: an upload's uploader, if a member, may always read it, not only while it is unattached (today an Editor gets `404` for their own image once a Moderator raises its article above their level); My images (UPL-5) relies on it. A save that shows an upload that does not exist (one deleted in the meantime, for example by the expiry job) must be refused too; today `checkReferences()` leaves unknown IDs alone and the save succeeds with a broken image. An address an earlier version of the same article already showed stays allowed, since deleting an image keeps the text that shows it (UPL-4) |
 | UPL-3 | Pending uploads expire after 24 hours; a save deletes the article's images nothing references | One rule: a data-write job, run at startup and then hourly (as LOG-15), deletes uploads unused for more than 24 hours, with the condition in the `DELETE` itself (BAK-12), files after the commit, one `uploads` server log entry per run |
 | UPL-4 | No admin view of uploads | Admin **Images** tab (after the content tabs, before Members, UI-8) and `GET /api/admin/images`, `…/summary`, `…/{id}/file`, `DELETE …/{id}`, `POST …/cleanup` |
 | UPL-5 | No member view | **My images** page (`?page=images`), linked from the account menu (MEM-8); `GET`/`DELETE /api/member/images`; the dashboard setting `uploads.membersManage` (default `true`, a new `settings` `CHECK` entry); `409 image_in_use`, `403 member_images_closed` |
@@ -54,7 +54,8 @@ MEM-8, UI-8, DOC-1 and TEST-4/TEST-6. The KB already checks uploads by magic byt
 
 PRs, in order:
 
-1. **Move the pinned copy to `v8.0.0`** (SPEC-3), alone. Add one `AGENTS.md` deviation row per unmet rule above,
+1. **Move the pinned copy to `v8.1.0`** (SPEC-3), alone. (8.1.0, released 2026-12-08, only adds optional features
+   the KB does not offer, so one move covers both.) Add one `AGENTS.md` deviation row per unmet rule above,
    marked *To fix (3.1.0)*; each following PR deletes or narrows its rows.
 2. **Data model and expiry:** the migration (UPL-1, UPL-2, UPL-8; `upload_uses` into `EXPECTED_TABLES`, BAK-3),
    reads through the uses table, the uploader's own reads (SEC-9), the UPL-3 job, `viewer` mode, the missing-image

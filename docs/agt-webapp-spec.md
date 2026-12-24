@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| **Spec version** | 7.1.0 |
+| **Spec version** | 8.1.0 |
 | **Status** | Normative. 6.0.0 is the first production-ready version; earlier versions were development releases, and apps that follow one should move to 6.0.0 (SPEC-3) |
 | **Audience** | AI coding agents that design, build, review or maintain AGT web applications |
 | **Source** | [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification), released as tags `vX.Y.Z` (SPEC-1) |
 | **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `AGENTS.md` |
 | **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), the first version that follows this spec, member accounts (§9.4) and AGT sign-in (§9.5) included |
-| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.1.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
+| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v8.1.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
 | **Owner** | Alliance of Galactic Travellers; maintained by [`agtdarkshadow04`](https://github.com/agtdarkshadow04) |
 | **Release date and approval** | The date of this version's section in `CHANGELOG.md`. A version is approved when the owner merges its release PR and creates the annotated tag `vX.Y.Z` (SPEC-1); the tag's GitHub Release is the record |
 | **Security contact** | Report vulnerabilities in the spec or in an AGT app privately through the repository's **Security** tab → **Report a vulnerability** (GitHub private vulnerability reporting), never in a public issue |
@@ -74,8 +74,9 @@ change an existing one.
 ## 1. Principles
 
 1. **Self-hosted and self-contained.** An AGT app runs entirely on the operator's machine. No cloud services,
-   no third-party CDNs, no telemetry, no outbound requests from the server. The one exception is the optional AGT
-   sign-in ([§9.5](#95-agt-sign-in)), which is off by default.
+   no third-party CDNs, no telemetry, no outbound requests from the server. The exceptions are optional features,
+   each off by default and limited to what its section allows: AGT sign-in ([§9.5](#95-agt-sign-in)), Discord
+   webhooks ([§10.9](#109-discord-webhooks)) and fetching a public list ([§10.10](#1010-fetching-a-public-list)).
 2. **One operator, one admin.** Each instance has exactly one admin account, created on first run. An app MAY
    also have member accounts ([§9.4](#94-member-accounts)), which never administer the instance.
 3. **Secure by default.** Safe defaults that need no tuning; dangerous options do not exist.
@@ -121,6 +122,7 @@ Add a row (next free port) when you create an app.
 | `knowledge-base` | AGT Knowledge Base | `agtdarkshadow04/agt_knowledge_base` | 8081 | PostgreSQL |
 | `trivia` | AGT Galactic Trivia | `agtdarkshadow04/agt_trivia` | 8082 | SQLite |
 | `htf-operations-log` | HTF Operations Log | `agtdarkshadow04/agt_htf_operations_log` | 8083 | SQLite |
+| `dispatch` | AGT Dispatch | `agtdarkshadow04/agt_dispatch` | 8084 | SQLite |
 
 ## 3. Technology stack
 
@@ -208,6 +210,7 @@ agt_<app_snake>/
 │   └── postgres-init/10-app-role.sh  # Postgres apps: creates the non-superuser role and databases (DEP-3)
 ├── index.html                # public SPA entry
 ├── admin.html                # admin dashboard entry (noindex)
+├── embed.html                # (if an embed) the embed page entry (EMB-1)
 ├── package.json  package-lock.json
 ├── tsconfig.json tsconfig.app.json tsconfig.node.json tsconfig.server.json
 ├── vite.config.ts
@@ -219,7 +222,9 @@ agt_<app_snake>/
 │   ├── app.ts                # buildApp(context, options): plugins, headers, errors, public routes, static
 │   ├── adminRoutes.ts        # /api/admin/* (session + CSRF)
 │   ├── memberRoutes.ts       # (if members) /api/member/* and /api/admin/members (§9.4)
-│   ├── iam.ts                # (if AGT sign-in) IamClient, the only outbound request (§9.5)
+│   ├── iam.ts                # (if AGT sign-in) IamClient (§9.5)
+│   ├── discord.ts            # (if Discord webhooks) DiscordClient and the outbox sender (§10.9)
+│   ├── listFetch.ts          # (if a fetched list) ListFetcher (§10.10)
 │   ├── openapi.ts            # @fastify/swagger registration and shared schemas
 │   ├── config.ts             # TypeBox config schema, defaults, EDITABLE_SETTINGS
 │   ├── context.ts            # AppContext, settings precedence helpers
@@ -245,8 +250,9 @@ agt_<app_snake>/
     ├── translations.ts       # public UI strings, all locales
     ├── components/           # public components; useDialog.ts; Icons.tsx
     ├── lib/                  # framework-free logic + *.test.ts (validation.ts, api.ts, client.ts, settings.ts …)
-    └── admin/                # admin dashboard: main.tsx AdminApp.tsx *Panel.tsx admin.css i18n.ts context.ts
-                              # incl. ServerLogPanel.tsx, AuditLogPanel.tsx (§13.6)
+    ├── admin/                # admin dashboard: main.tsx AdminApp.tsx *Panel.tsx admin.css i18n.ts context.ts
+    │                         # incl. ServerLogPanel.tsx, AuditLogPanel.tsx (§13.6)
+    └── embed/                # (if an embed) main.tsx and the embed page (EMB-1)
 ```
 
 - **REPO-2** `.gitignore` and `.dockerignore` MUST exclude `.env`, `.env.*` (except `.env.example`),
@@ -277,7 +283,8 @@ agt_<app_snake>/
 - **SRV-8** Refuse to start (exit 1, one clear log line) on an invalid config file, a database schema newer
   than the app supports, a missing required secret, or an invalid setup password (AUTH-5).
 - **SRV-9** Static files: register `@fastify/static` on `dist/` with `index: false`. Serve `GET /` →
-  `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`. Hashed files under `/assets/` get
+  `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`, and in apps with an embed
+  `GET /embed` → `embed.html` (EMB-1). Hashed files under `/assets/` get
   `Cache-Control: public, max-age=31536000, immutable`; everything else gets `no-store`.
 - **SRV-10** Unknown routes return `404` with the error body, not an HTML page.
 - **SRV-11** `GET /api/health` MUST run a trivial database query and return `200 { "status": "ok" }`, or
@@ -368,11 +375,15 @@ agt_<app_snake>/
   | 400 | `unknown_setting`, `invalid_setting` | Settings update with a key not in `EDITABLE_SETTINGS`, or an invalid value (CFG-8) |
   | 401 | `unauthorized`, `invalid_credentials`, `invalid_setup_password` | No/invalid session or wrong password |
   | 403 | `csrf`, `<feature>_closed` | Missing CSRF header; feature disabled by the admin |
+  | 403 | `member_images_closed` | Members' own images are switched off (UPL-5) |
   | 403 | `forbidden` | A member's role is too low (MEM-1) |
   | 403 | `iam_disabled`, `app_access_denied` | AGT sign-in is off; AGT IAM does not authorize the traveller for this app (IAM-5) |
   | 404 | `not_found` | Unknown route, unknown or invisible resource |
   | 409 | `defined_in_config`, `conflict` | Setting locked by `config.yaml`; state conflict |
+  | 409 | `image_in_use` | A member deletes their own upload that content they cannot change still uses (UPL-5) |
   | 409 | `managed_by_iam` | A change AGT IAM owns, to an AGT member (IAM-8) |
+  | 409 | `discord_unavailable` | A test message to a Discord webhook that is off or not configured (DSC-5) |
+  | 409 | `fetch_unavailable`, `fetch_running` | A list fetch without a source URL, or while another fetch of it runs (FET-5) |
   | 410 | `setup_complete` | First-run setup after the admin exists |
   | 413 | `file_too_large`, `field_too_large` | Upload limit exceeded |
   | 415 | `multipart_required`, `image_rejected` | Wrong content type or rejected file |
@@ -444,6 +455,7 @@ agt_<app_snake>/
     | `POST /api/member/login`, `POST /api/member/iam/login` (§9.4) | CSRF header, no session | `[{ csrfHeader: [] }]` |
     | Other member reads (`GET`) | Member session | `[{ memberSessionCookie: [] }]` |
     | Other member writes (including `POST /api/member/logout`) | Member session and CSRF header | `[{ memberSessionCookie: [], csrfHeader: [] }]` |
+    | `auth: 'viewer'` reads (MEM-5, e.g. an app's image route, SEC-9) | Nothing; a member session if present | `[{}, { memberSessionCookie: [] }]` |
 
     Define these values once (e.g. a `SECURITY` object in `server/openapi.ts`) and use them in every route.
 
@@ -531,10 +543,131 @@ agt_<app_snake>/
 - **DATA-8** Every table has `created_at` and `updated_at`, except pure join or log tables.
 - **DATA-9** Uploaded files are stored on disk under `storage.dataDir/<uploadsDir>` with server-generated
   names `<uuid>.<ext>`, never in the database and never under the client-supplied name. The database stores
-  the ID, detected MIME type, size and SHA-256.
+  the ID, detected MIME type, size and SHA-256, plus the uploader and whether the upload is in use (UPL-1).
 - **DATA-10** All persistent state (database, log store, uploads, automatic backups) lives under one data directory:
   `/app/data` in Docker (one named volume), `/var/lib/agt-<app>` for local installs. Postgres data lives in
   its own volume or cluster.
+
+### 7.4 Uploaded files
+
+An app that stores uploads (DATA-9) MUST follow all of this section; an app without uploads skips it. It lets the
+Admin, and members who upload, see what is stored and take it down, and it keeps unused files from piling up in the
+data directory and in every backup.
+
+- **UPL-1** **What the app records.** Besides the ID, detected MIME type, size and SHA-256 (DATA-9), each upload row
+  stores:
+  - `created_at` and `updated_at` (DATA-8);
+  - who uploaded it: `uploader_type` (`admin`, `member` or `anonymous`, e.g. a moderated submission, §11) and, for a
+    member, `uploaded_by`, the member's ID. When the member is deleted (MEM-7), `uploaded_by` becomes null and
+    `uploader_type` stays `member`: that pair is a deleted member;
+  - `unused_since`: null while the upload is used (UPL-2), otherwise when it last became unused (for an upload that
+    was never used, its upload time).
+- **UPL-2** **Uses.** An upload is **used** while any content the app stores references it. Every version the app
+  keeps and can show or bring back counts: revisions, drafts, content waiting for review, and deleted content that
+  can still be restored.
+  - **Recording:** the app records each use in the database, for example in a join table
+    `upload_uses (upload_id, target_type, target_id)`, or as a foreign key for a single cover image.
+  - **Same transaction:** the app updates the uses, and sets or clears `unused_since`, in the transaction of the content
+    write that changes them.
+  - **Found by the server:** uses found in content (e.g. image URLs in Markdown) are found by the server when it
+    saves, never taken from the client.
+  - **Concurrent writes** (Postgres apps run writes in parallel, BAK-12): the uses reference the upload row by a
+    foreign key, and a content write that adds a use updates that upload row (clearing `unused_since`), which locks
+    it. Every delete of unused uploads (UPL-3, UPL-4's clean-up, UPL-5) checks the condition in the `DELETE`
+    statement itself (e.g. `DELETE … WHERE id = $1 AND unused_since IS NOT NULL … RETURNING`) and removes only the
+    files its `RETURNING` names, never selecting first and deleting after. A member's delete of an upload that is
+    still in use (UPL-5) first locks the upload row (`SELECT … FOR UPDATE`), then checks the uses and deletes in the
+    same transaction, so a content write that adds a use meanwhile waits for it. A content write that references an
+    upload deleted in the meantime gets `400 validation_failed` with field code `not_allowed` (SEC-9), never a `500`.
+  - **Content types:** the app chooses its content types (`target_type`, e.g. `event`, `article`) and names them in
+    the Images tab (UPL-4).
+- **UPL-3** **Unused uploads expire.** A background job runs at startup and then every hour (as LOG-15).
+  - **What it deletes:** every upload whose `unused_since` is more than **24 hours** ago. The 24 hours are fixed,
+    not a setting: they give a member time to finish the content an upload is for.
+  - **Order:** the row first, the file after the commit (BAK-8; Postgres: the BAK-12 write procedure, step 3).
+  - **Lock:** the job is a data write, declared when it is registered (BAK-8), so it waits during a backup and
+    pauses during a restore.
+  - **Log:** each run that deletes anything writes one `info` server log entry (source `uploads`, LOG-7) with the
+    count and the total bytes.
+  - **Stray files:** a crash between a commit and a file delete leaves a file that no row names. The job MAY also
+    delete files in `uploadsDir` that no row names and that are older than 24 hours (so a write in progress, which
+    writes its file before its row, BAK-12, is never touched).
+- **UPL-4** **The Images tab.** The admin dashboard has an **Images** tab (UI-8), backed by:
+
+  | Route | Purpose |
+  | --- | --- |
+  | `GET /api/admin/images` | Uploads, newest first, paginated (API-8: `limit`, `cursor`; filters `unused=true` and `uploader=<member ID>`) |
+  | `GET /api/admin/images/summary` | `{ count, totalBytes, unusedCount, unusedBytes }` |
+  | `GET /api/admin/images/{id}/file` | The stored file, served as SEC-9 says, for the Admin's previews (the app's image route is `auth: 'viewer'` and never reads the Admin cookie, MEM-5) |
+  | `DELETE /api/admin/images/{id}` | Deletes the upload, its uses and its file, whatever uses it; `204` |
+  | `POST /api/admin/images/cleanup` | Deletes every upload that is unused at that moment, however recently; `200 { deleted, bytes }` |
+
+  **Response fields.** An image in an admin response has these fields:
+
+  | Field | Content |
+  | --- | --- |
+  | `id`, `mimeType`, `sizeBytes`, `sha256`, `createdAt`, `unusedSince` | From UPL-1 |
+  | `uploader` | `{ type, id?, username? }`; `type` is `admin`, `member`, `anonymous` or `deleted_member` |
+  | `useCount` | The number of uses |
+  | `uses` | At most 20 uses, each `{ targetType, targetId, title, status?, url? }`; `url` is the content's page in the public UI, if it has one |
+
+  The Admin sees every upload and every use, whatever its visibility (SEC-9).
+  - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation
+    queue, or a tab that reviews unpublished content), it maps each upload's URL to `GET /api/admin/images/{id}/file`
+    before rendering. The mapping runs on top of the SEC-12 `urlTransform`, never instead of it: e.g. the admin
+    wraps `markdownUrlTransform`, mapping upload URLs to `…/file` and passing every other URL through it unchanged.
+    The stored content is never changed.
+  - **The list:** the tab shows the summary above a list with an **Unused only** filter. Each entry shows:
+    - the image, scaled by the browser from `…/file` with `loading="lazy"` and a translated text alternative that
+      gives its type, size and time (A11Y-3); the server makes no thumbnails (STACK-1);
+    - its type, size, upload time (I18N-5) and uploader;
+    - its uses as links, or **Unused** with the time it expires (UPL-3).
+  - **Delete** asks first (A11Y-2). The confirmation says how many uses the image has and that the content will
+    show a missing image.
+  - **Remove unused images** asks first. The confirmation gives the count and the bytes, and warns that images
+    uploaded in the last 24 hours for unfinished content are removed too.
+  - **Content keeps its text.** Deleting an upload never rewrites stored Markdown (SEC-12): the image fails to load
+    and shows the fallback. A structured reference (e.g. a cover image ID) is emptied in the same transaction. If
+    that changes a content row, the row's `version` changes as with any other change. The README says what a delete
+    does to each content type (DOC-1).
+  - **Optional routes:** an app MAY add `POST /api/admin/images`, an upload by the Admin.
+    It MAY also add `PUT /api/admin/images/{id}`, which replaces the file and keeps the ID and the uses:
+    - the new file passes SEC-9 and gets a new type, size and SHA-256;
+    - a different extension renames the stored file;
+    - the confirmation says that published content changes at once, without a new version of it.
+- **UPL-5** **Members' own images** (apps where members upload). While the dashboard setting
+  `uploads.membersManage` (default `true`, CFG-6) is on, members manage their own uploads:
+
+  | Route | Purpose |
+  | --- | --- |
+  | `GET /api/member/images` | The member's own uploads, newest first, paginated (API-8: `limit`, `cursor`; filter `unused=true`) |
+  | `DELETE /api/member/images/{id}` | Deletes one of the member's own uploads, as UPL-4 deletes; `204` |
+
+  - **Fields:** an item is `{ id, mimeType, sizeBytes, createdAt, unusedSince, inUse, uses }`. `uses` lists only the
+    uses the member may read (SEC-9), so `inUse` can be true while `uses` is empty.
+  - **When a member may delete:** while the upload is unused, or while every use (UPL-2, revisions and restorable
+    deleted content included) is in content the member **created**. What a member's role lets them edit in other
+    members' content does not count. So a member can take their image out of their own articles, including the
+    article's older revisions, which then show the fallback (UPL-4). Otherwise the answer is `409 image_in_use`, and
+    only the Admin can delete the image. An unknown ID, someone else's upload or the Admin's answers `404 not_found`.
+  - **Off:** while the setting is off, both routes answer `403 member_images_closed`. Uploading is unaffected.
+  - **Public setting:** `GET /api/settings/public` returns `uploads: { membersManage }` (CFG-10).
+  - **UI:** while the setting is on, the account menu (MEM-8) links to a **My images** page (e.g. `?page=images`,
+    FE-4). The page has the list, the **Unused only** filter and **Delete** with a confirmation, as in the Images tab.
+- **UPL-6** **Audit.** Of the routes above, the hook audits the `DELETE` and `POST` routes (LOG-11). The `GET`
+  routes, the lists and `…/file` included, are not audited, apart from their 401, 403 and 429 answers, so previews
+  never fill the audit log. `details` name the upload ID, its detected type, its size and its use count, never file
+  contents (LOG-14); a clean-up's give the count and the bytes.
+- **UPL-7** **Backups and take-down.** Deleting an upload never changes existing backup archives, and restoring a
+  backup made before the delete brings the upload back. The README says so (DOC-1). It also says that removing a file
+  for good (e.g. illegal content) means deleting the archives that contain it: downloaded backups and the pre-restore
+  backups under `backupsDir` (BAK-4). A restore keeps each upload's `unused_since` as the backup has it, so uploads
+  that were unused for more than 24 hours by then are deleted at the job's next run (UPL-3).
+- **UPL-8** **Upgrading.** The migration that adds the UPL-1 columns fills `uploader_type` from what the app knows
+  (an upload whose uploader is unknown becomes `admin`), and sets `unused_since` to the migration time for every
+  upload that is unused then, so nothing expires sooner than 24 hours after the upgrade. The app's upgrade notes (VER-9) say
+  that unused uploads are deleted 24 hours after the upgrade, and that an operator who wants to keep them backs up
+  first.
 
 ## 8. Configuration
 
@@ -568,8 +701,9 @@ agt_<app_snake>/
   | `NODE_ENV` | Dockerfile / systemd unit | `production` |
 
   **App-specific secrets.** An app MAY add environment variables only for secrets the operator supplies (SEC-8;
-  rare, because the only outbound request is AGT sign-in). The one standard app secret is
-  `AGT_<APP>_IAM_API_KEY`, the AGT IAM API key of apps with AGT sign-in (IAM-1). Name them `AGT_<APP>_<NAME>`, put them in `.env`, and list each
+  rare, because outbound requests are limited to the optional features of Principle 1). The standard app secrets are
+  `AGT_<APP>_IAM_API_KEY`, the AGT IAM API key of apps with AGT sign-in (IAM-1), and the Discord webhook URLs of
+  apps with Discord webhooks (DSC-1). Name them `AGT_<APP>_<NAME>`, put them in `.env`, and list each
   one in `.env.example` (DEP-4) and in the README's configuration reference, with what it is for.
 - **CFG-3** `config.yaml` is validated at startup against a TypeBox schema in `server/config.ts`. Every key is
   optional and has a default. Unknown keys and invalid values MUST stop the server with a message naming the
@@ -618,13 +752,27 @@ agt_<app_snake>/
   #   timeoutSeconds: 10         # 1-30
   #   defaultRole: <least powerful role>   # role of a tier roleMap does not list
   #   roleMap: {}                # AGT IAM tier -> role, e.g. { WRITE: Editor, SUBADMIN1: Moderator } (IAM-7)
+  # discord:                     # apps with Discord webhooks (§10.9); URLs are AGT_<APP>_DISCORD_*_WEBHOOK_URL in .env
+  #   timeoutSeconds: 10         # 1-30 (DSC-2)
+  #   <webhook>:
+  #     enabled: false           # also editable in the dashboard (DSC-1); discord.enabled with one webhook
+  # <list>:                      # apps that fetch a public list (§10.10)
+  #   sourceUrl:                 # https://…; http:// only to a loopback host (FET-1)
+  #   timeoutSeconds: 10         # 1-30
+  #   maxBytes: 1048576          # 1024-10485760
+  #   syncIntervalHours: 0       # 0 = only when the Admin asks; also editable in the dashboard (FET-1)
+  # embed:                       # apps with an embed page (§10.11)
+  #   allowedOrigins: []         # origins that may frame /embed, e.g. [https://*.example.org]; * = any (EMB-2)
   #
-  # Keys that can also be set in the dashboard (and iam.enabled and session.rememberMe* above)
+  # Keys that can also be set in the dashboard (and iam.enabled, session.rememberMe*, discord.*.enabled and
+  # <list>.syncIntervalHours above)
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
+  #   publicUrl:                 # config file only (CFG-5): apps that need absolute links (DSC-3, feeds)
   # uploads:
   #   maxImageBytes: 10485760    # capped at 10 MB
+  #   membersManage: true        # apps where members upload: members manage their own images (UPL-5)
   # backup:
   #   maxZipBytes: 209715200
   #   maxUncompressedBytes: 1073741824
@@ -635,6 +783,11 @@ agt_<app_snake>/
   #   auditRetentionDays: 365    # at least 30
   #   auditMaxEntries: 1000000
   ```
+
+  **`site.publicUrl`** (apps that build links outside a request: Discord messages (DSC-3), feeds, upload links) is
+  set only in `config.yaml`, because it describes the deployment, like `server.trustProxy`, and stored links and
+  feed IDs depend on it: an absolute `http:` or `https:` URL without credentials, query or fragment, stored without
+  a trailing slash. Unset by default; an invalid value refuses startup (CFG-3).
 
 ### 8.2 Dashboard settings and precedence
 
@@ -650,11 +803,14 @@ agt_<app_snake>/
   | `site.supportUrl` | `https://www.nms-agt.com/support` | An absolute `http:` or `https:` URL |
   | `<feature>.enabled` | `true` | Boolean (ALT-5) |
   | `iam.enabled` | `false` | Boolean; apps with AGT sign-in (IAM-1) |
+  | `discord.<webhook>.enabled`, or `discord.enabled` with one webhook | `false` | Boolean; apps with Discord webhooks (DSC-1) |
+  | `<list>.syncIntervalHours` | `0` | Integer 0–168; apps that fetch a public list (FET-1) |
   | `session.rememberMe` | `false` | Boolean; apps with Remember me (MEM-11) |
   | `session.rememberMeDays` | `30` | Integer 1–90; apps with Remember me (MEM-11) |
   | `<feature>.rateLimit.max` | `5` | Integer 1–10000 (anonymous writes, SEC-7) |
   | `<feature>.rateLimit.windowMinutes` | `60` | Integer 1–1440 |
   | `uploads.maxImageBytes` | `10485760` | Integer 1024–10485760 (10 MB, SEC-9) |
+  | `uploads.membersManage` | `true` | Boolean; apps where members upload (UPL-5) |
   | `backup.maxZipBytes` | `209715200` | Integer 1024–2147483648 (2 GiB) |
   | `backup.maxUncompressedBytes` | `1073741824` | Integer 1024–8589934592 (8 GiB) |
   | `backup.maxEntries` | `10000` | Integer 1–100000 |
@@ -673,7 +829,8 @@ agt_<app_snake>/
 - **CFG-10** Settings the public UI needs are exposed through `GET /api/settings/public`, which returns only
   non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
   `iam: { signIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include
-  `rememberMe: { enabled, days }` (MEM-11).
+  `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5).
+  Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
 
 ## 9. Authentication and first run
 
@@ -802,9 +959,13 @@ never a member, and a member is never the Admin.
   token, the member's ID, the expiry (`session.ttlHours`; for AGT members also IAM-7) and, in apps with Remember
   me, whether the session is remembered (`remembered`, MEM-11). A deactivated member's sessions are refused.
 - **MEM-5** **Separation.** The one `onRequest` hook of AUTH-9 also authenticates members. Each route in the route
-  table declares `auth: 'none' | 'admin' | 'member'`:
+  table declares `auth: 'none' | 'admin' | 'member' | 'viewer'`:
   - `auth: 'admin'` routes read only the Admin cookie, and `auth: 'member'` routes only the member cookie. One never
     grants the other, and a request carrying both is judged by the route's mode alone.
+  - `auth: 'viewer'` is for reads that anyone may make but that show a signed-in member more, such as the route
+    that serves uploads (SEC-9). It reads the member cookie if one is sent and sets `request.member`; without a
+    valid member session it answers as to a visitor, never `401`. It never reads the Admin cookie. Only `GET`
+    routes use it.
   - A member route without a valid member session answers `401 unauthorized`. No bearer token is accepted anywhere.
   - Handlers read `request.admin` or `request.member` and never inspect cookies.
 - **MEM-6** **Member routes.** Member routes live under `/api/member/` (API-1):
@@ -839,8 +1000,8 @@ never a member, and a member is never the Admin.
   member out without deactivating them (MEM-11).
 - **MEM-8** **Member UI.** The public UI has a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
   member is signed in, an account button in the header (UI-7) that shows the username and role and offers **Sign
-  out**, **Sign out on all devices** in apps with Remember me (MEM-11), and, for local members, **Change
-  password**. Every member string is translated (I18N-3), and every member
+  out**, **Sign out on all devices** in apps with Remember me (MEM-11), **My images** in apps where members upload
+  (UPL-5), and, for local members, **Change password**. Every member string is translated (I18N-3), and every member
   error code has a string (I18N-6).
 - **MEM-9** **Backups.** The member table is data: it is backed up and restored with the database, password hashes
   included (the README warns about this, BAK-2). Member sessions are handled exactly like `sessions`: never in a
@@ -959,9 +1120,8 @@ recorded here first.
     otherwise. It is the address of a public service, not a secret.
   - The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
     the names above.
-- **IAM-2** **The IAM client.** `server/iam.ts` exports `IamClient`. It is the only code in the app that makes an
-  outbound request (the SEC-14 exception), built from the `AppContext` so tests can point it at a fake AGT IAM
-  (IAM-11).
+- **IAM-2** **The IAM client.** `server/iam.ts` exports `IamClient`, the only code besides the other clients of SEC-14
+  that makes an outbound request, built from the `AppContext` so tests can point it at a fake AGT IAM (IAM-11).
   - It uses Node's built-in `fetch`, so there is no new dependency (STACK-1).
   - `iam.baseUrl` MUST be `https://`. `http://` is accepted only for a loopback host (`localhost`, `127.0.0.0/8`,
     `::1`), for tests. A URL with credentials, a query or a fragment is refused at startup (CFG-3).
@@ -1156,7 +1316,8 @@ recorded here first.
 
 ### 10.1 Response headers
 
-- **SEC-1** Every response carries this exact Content-Security-Policy. Apps MAY narrow it (e.g. drop
+- **SEC-1** Every response carries this exact Content-Security-Policy (an embed page's HTML document changes only
+  `frame-ancestors`, EMB-2). Apps MAY narrow it (e.g. drop
   `http:`/`https:` from `img-src` when they do not render external images) but MUST NOT widen it, and MUST
   NOT add `'unsafe-inline'`, `'unsafe-eval'` or any external host to `script-src`/`style-src`/`connect-src`.
 
@@ -1166,8 +1327,9 @@ recorded here first.
   base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   ```
 
-- **SEC-2** Also on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-  `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`.
+- **SEC-2** Also on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (left out only on
+  an embed page's HTML document while it may be framed, EMB-2), `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Cross-Origin-Opener-Policy: same-origin`.
 - **SEC-3** API and HTML responses: `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`,
   `Pragma: no-cache`, `Expires: 0` (hashed `/assets/` excepted, SRV-9).
 
@@ -1207,7 +1369,7 @@ recorded here first.
 
   | Location | Holds | In backups |
   | --- | --- | --- |
-  | `.env` | Operator-supplied secrets: `AGT_<APP>_SETUP_PASSWORD`, `AGT_<APP>_DB_PASSWORD`, `AGT_<APP>_IAM_API_KEY` (IAM-1), other `AGT_<APP>_<NAME>` secrets (CFG-2) | No (BAK-2) |
+  | `.env` | Operator-supplied secrets: `AGT_<APP>_SETUP_PASSWORD`, `AGT_<APP>_DB_PASSWORD`, `AGT_<APP>_IAM_API_KEY` (IAM-1), the Discord webhook URLs (DSC-1), other `AGT_<APP>_<NAME>` secrets (CFG-2) | No (BAK-2) |
   | `app_secrets` table (main database) | Generated secrets that belong to the data, e.g. the ALTCHA HMAC key (ALT-2), created at startup, never by a request (BAK-8) | Yes, as part of the database |
   | `log_meta` table (log store) | The IP-hash key only (LOG-12) | No (LOG-17) |
 
@@ -1222,8 +1384,19 @@ recorded here first.
   `Content-Type` or extension that does not match the detected type. **Never accept SVG** (or HTML, PDF,
   etc. unless the app's purpose requires it and this spec is extended). Maximum 10 MB per image, enforced
   while streaming (`@fastify/multipart` limits). Serve stored files with the detected `Content-Type`,
-  `Content-Disposition: inline` and `nosniff`. Images attached to unpublished content are visible only to the
-  admin.
+  `Content-Disposition: inline` and `nosniff`.
+  - **Who may read an upload:**
+    - anyone who may read some stored content that uses it (UPL-2), under the app's own visibility rules: an image
+      on a published page is public, and an image on a draft is visible to whoever may see that draft;
+    - its uploader, if a member;
+    - the Admin, through admin routes only: UPL-4's `…/file`, which the Images tab and every other admin preview
+      use (UPL-4). The app's own image route is `auth: 'viewer'` (MEM-5) and never reads the Admin cookie.
+
+    Anyone else gets `404 not_found`, never `403`, so the upload's existence is not revealed.
+  - **Referencing:** a content write may add a use (UPL-2) only of an upload its writer can read at that moment.
+    Otherwise it is refused with `400 validation_failed`, field code `not_allowed` on the content field. Without
+    this check, a member could make a hidden image public by putting its ID in published content. An app MAY be
+    stricter, e.g. refuse another member's upload.
 - **SEC-10** **Archives.** Read ZIPs only through `server/zip.ts`, which rejects absolute paths, `..`
   segments, symbolic links, too many entries, too large a total uncompressed size, and entries outside an
   allowlist of expected paths. Stream uploads to a temp directory under `backupsDir` and always delete it.
@@ -1240,9 +1413,17 @@ recorded here first.
 ### 10.7 No outbound traffic
 
 - **SEC-14** The server MUST NOT make outbound network requests (no `fetch`, webhooks, update checks,
-  telemetry, avatar/image proxying, remote fonts). The one exception is AGT sign-in: while it is available
-  (IAM-1), `IamClient` sends one request to AGT IAM per sign-in attempt, under the rules of IAM-2 and IAM-3, and
-  nothing else. The client loads only same-origin files, except external
+  telemetry, avatar/image proxying, remote fonts). The exceptions are three optional features, each off by
+  default, and nothing else:
+  - **AGT sign-in:** while it is available (IAM-1), `IamClient` sends one request to AGT IAM per sign-in attempt,
+    under the rules of IAM-2 and IAM-3;
+  - **Discord webhooks:** while a webhook is available (DSC-1), `DiscordClient` posts the app's messages to it,
+    under the rules of [§10.9](#109-discord-webhooks);
+  - **a fetched public list:** `ListFetcher` downloads a list from the operator's `https://` URL when the Admin
+    asks or on the schedule the Admin turns on, under the rules of [§10.10](#1010-fetching-a-public-list).
+
+  A default install, with these features off, makes no outbound request. The client loads only same-origin files,
+  except external
   images that authors put in Markdown where the app allows it (README must say that visitors' browsers load
   those directly).
 
@@ -1251,6 +1432,176 @@ recorded here first.
 - **SEC-15** The container runs as the non-root `node` user with `read_only: true`, `tmpfs: /tmp`,
   `security_opt: no-new-privileges:true`, and only the data volume writable. The systemd unit uses the
   hardening in [§18.2](#182-local-installation-ubuntu--debian).
+
+### 10.9 Discord webhooks
+
+Discord webhooks let an app post messages to Discord channels, for example a new article to a community channel or
+"an item is waiting for review" to a staff channel. They are optional and **off by default**. An app with Discord
+webhooks MUST follow all of this section. Discord is the only chat service apps post to; another one needs a spec
+change first.
+
+- **DSC-1** **Configuration.** Each webhook has a short lowercase name (`announcements`, `staff`), which the app
+  documents.
+  - The webhook URL is the secret `AGT_<APP>_DISCORD_<NAME>_WEBHOOK_URL` in `.env` (CFG-2, SEC-8), with `<NAME>` the
+    name in UPPER_SNAKE_CASE. An app with a single webhook MAY name it `AGT_<APP>_DISCORD_WEBHOOK_URL`.
+  - Each webhook is switched by the dashboard setting `discord.<name>.enabled` (CFG-6), default `false`; an app
+    with a single webhook MAY use `discord.enabled`. `discord.timeoutSeconds` (1–30, default 10) is set only in
+    `config.yaml` (CFG-5).
+  - The URL MUST be `https://discord.com/api/webhooks/<id>/<token>` or the same on `discordapp.com`, with `<id>`
+    digits and `<token>` letters, digits, `-` and `_`, and no query or fragment. `http://` is accepted only for a
+    loopback host (`localhost`, `127.0.0.0/8`, `::1`), for tests. Any other value refuses startup with one line
+    naming the variable, never its value (SRV-8). The `canary.discord.com` and `ptb.discord.com` forms some
+    Discord clients copy are refused on purpose: the same webhook works on `discord.com`.
+  - A webhook is **available** while its switch is on and its URL and `site.publicUrl` (CFG-5) are set. While it
+    is on but something is missing, the server logs one `warn` at startup (source `config`) naming each missing
+    item, never a value.
+  - The webhook URLs never appear in `config.yaml`, the database, backups, logs, API responses, error messages or
+    the client bundle (SEC-8, LOG-9). A Discord webhook's token is its password: anyone who has the URL can post as
+    the webhook.
+- **DSC-2** **The client.** `server/discord.ts` exports `DiscordClient`, the only code besides the other clients
+  of SEC-14 that makes an outbound request, built from the `AppContext` so tests can point it at a fake Discord
+  (DSC-7).
+  - It uses Node's built-in `fetch` (no new dependency, STACK-1) to `POST` JSON to the webhook URL.
+  - Every request uses `redirect: 'error'` and `AbortSignal.timeout(discord.timeoutSeconds * 1000)` and reads at
+    most 64 KiB of the answer. The client never retries; the sender does (DSC-4).
+  - A result is `ok`, or a reason code: `timeout`, `network`, `rate_limited` with Discord's wait, or
+    `http_<status>`. Never the answer's body or the URL.
+- **DSC-3** **Messages.** An app sends only the messages its README lists.
+  - A message holds only what a visitor may read (API-3): public fields of public content. A staff message about
+    content visitors may not read (a submission waiting for review, a restricted article) holds at most what kind
+    of item it is, its security level, its category or similar metadata, and a link; never its title, text or
+    author.
+  - Every body sets `allowed_mentions: { parse: [] }`, so no message can mention `@everyone`, a role or a user.
+    User-supplied text is escaped for Discord Markdown and cut to Discord's limits.
+  - Links and image URLs are absolute, built on `site.publicUrl`, never on a request's `Host`.
+- **DSC-4** **The outbox.** A message is queued in an outbox table in the same data write as the event that
+  causes it (BAK-8), and sent later by a job outside any data write.
+  - The job runs at least once a minute while a webhook is available, through the app's job runner, and never
+    during a restore (BAK-8). It sends due messages one at a time and records each result in a short data write of
+    its own.
+  - Before sending, it checks again that the message may still be sent (the content still exists and is still
+    visible at the level the message needs); if not, the row is deleted without sending.
+  - A message is sent at most **5 times in all**, the first send included. Every send counts, `rate_limited`
+    included; an app MAY leave `rate_limited` answers out of the count. After a failed send the next one waits
+    `min(3600, 60 × 2^(attempts − 1))` seconds, or on `rate_limited` Discord's `retry_after` (1–3600 seconds; the
+    `Retry-After` header, else 60), and a `rate_limited` answer leaves the rest of the run for later. After the
+    fifth failed send the row is `failed` with the reason code.
+  - A failure never blocks, delays or undoes the event that queued the message. Each event sends its message at
+    most once: unpublishing, editing or publishing again sends nothing unless the app's README says so.
+  - A restore marks every `pending` row of the restored data `failed` with the reason `restored`, so restoring an
+    old backup never sends old messages.
+- **DSC-5** **The Admin's view.** `GET /api/admin/discord` (an admin read, API-11) returns, for each webhook, its
+  name, `enabled`, `available`, `missing` (`webhookUrl`, `publicUrl`) and its outbox counts by status (`pending`,
+  `sent`, `failed`). An app with a single webhook MAY return that webhook's status as the object itself, without
+  the name.
+  `POST /api/admin/discord/test` (`writesData: false`, CSRF, the `adminUploads` rate limit; body `{ webhook }` in
+  apps with more than one) sends one test message at once and returns `{ sent, error }` with the reason code;
+  `409 discord_unavailable` when the webhook is not available. The dashboard shows both on a **Discord** tab or in
+  the Settings tab, with the failed messages' reasons.
+- **DSC-6** **Logging.** The server log (source `discord`) records each message that fails for good, with its
+  reason code (`warn`). The test route is audited (LOG-11) with its result. Never the URL, the token or a message
+  body.
+- **DSC-7** **Tests** run against a fake Discord on a loopback port, never the real one: the URL check at startup,
+  availability and the startup warning, the payload (public fields only, the staff rule, no mentions, absolute
+  links), redirects refused, the timeout, the answer limit, the backoff and `retry_after`, the attempt limit, the
+  check before sending, the outbox written in the event's transaction and sent outside it, the restore rule, and
+  that no URL reaches a log, response or backup.
+
+### 10.10 Fetching a public list
+
+An app MAY keep a list (for example the AGT civilization directory) in step with a public file another AGT service
+publishes. The fetch is optional, **off by default** in the sense that nothing is fetched until the Admin asks or
+turns a schedule on, and an app that offers it MUST follow all of this section. A list is data, never code or
+markup.
+
+- **FET-1** **Configuration.** Each list has a short name `<list>` (`civilizations`).
+  - `<list>.sourceUrl` is set only in `config.yaml` (CFG-5): an `https://` URL (`http://` only to a loopback host,
+    for tests), without credentials or a fragment. A query is allowed. An invalid value refuses startup (CFG-3).
+    The app MAY default to the AGT service's own address; the README names it.
+  - An empty `sourceUrl` (`''`) turns fetching off: no route or job fetches, and the Admin's list says so. Without
+    a default address, an unset `sourceUrl` does the same.
+  - `<list>.timeoutSeconds` (1–30, default 10) and `<list>.maxBytes` (1024–10485760, default 1048576) are set only
+    in `config.yaml`.
+  - `<list>.syncIntervalHours` (CFG-6, 0–168, default `0`) is dashboard-editable; `0` means only when the Admin
+    asks.
+- **FET-2** **The client.** `server/listFetch.ts` exports `ListFetcher`, built from the `AppContext` so tests can
+  point it at a fake server (FET-7).
+  - One `GET` per fetch with Node's built-in `fetch`: no cookies, no credentials, no `Authorization` or API key, and
+    only an `accept` header for the expected type.
+  - `redirect: 'error'`, `AbortSignal.timeout(<list>.timeoutSeconds * 1000)`, and at most `<list>.maxBytes` read;
+    a larger answer fails the fetch. A status other than `200`, or a media type other than the ones the app expects
+    (e.g. `text/csv`, `text/plain`, `application/json`), fails it too. The client never retries.
+- **FET-3** **Parsing.** The answer is checked as text (valid UTF-8, no NUL bytes, a BOM ignored), parsed in memory
+  by the app's own parser in `src/lib/` (e.g. the RFC 4180 reader of `src/lib/csv.ts`), and every entry is checked
+  with the same validators as an entry the Admin types (REPO-3). A list with more entries than the app allows, or
+  any entry that fails, fails the fetch. Entries are stored and shown as plain text: never as HTML or Markdown, and
+  never followed as links unless they pass SEC-13.
+- **FET-4** **Applying.** The changes are computed outside the data write and applied in one data write (BAK-8);
+  a failed fetch or parse changes no entry. The fetch status of FET-6 is recorded either way, in a short data
+  write of its own.
+  - A fetch never changes **what users see**, so the remote service cannot publish into the app:
+    - an entry the fetch adds is not offered to users until the Admin selects it; the Admin's list marks it as new;
+    - a change to an entry already stored (any field users see) is held as a proposed change, shown on the Admin's
+      list, until the Admin accepts it. An app whose key is the entry's whole visible content (e.g. a name and
+      nothing else) has no such changes: a renamed entry arrives as a new entry, and the old one is no longer
+      listed.
+  - A fetch never deletes an entry or changes one the Admin added by hand. An entry the list no longer has is
+    marked as no longer listed, and the Admin decides what happens to it.
+  - Entries are matched by a key the app documents (e.g. the name, NFC-normalized and lowercased).
+- **FET-5** **Triggers.** A fetch runs only:
+  - when the Admin asks: `POST /api/admin/<list>/sync` (an admin route, CSRF, the `adminUploads` rate limit,
+    `writesData: true`), which answers with the fetch's result; or
+  - from a job every `<list>.syncIntervalHours` hours while that setting is above 0, through the app's job runner,
+    never during a restore (BAK-8).
+
+  Both make the request and parse the answer **before the data write and outside the write lock**, as IAM-6 does
+  for AGT IAM, so a slow source never holds other writes, a backup or a restore (BAK-8, BAK-12); only applying
+  the changes and recording the status are data writes. One fetch of a list runs at a time (`409 fetch_running`).
+  While fetching is off (FET-1) the route answers `409 fetch_unavailable` and the job does nothing.
+- **FET-6** **Status and logging.** The Admin's list shows the last attempt, the last success, what it added,
+  proposed and marked, and the reason code of the last failure (`timeout`, `network`, `http_<status>`, `too_large`,
+  `media_type`, `invalid_text`, `invalid_entries`), all stored in the main database (FET-4). The server log (source `fetch`) records each fetch: `info` with
+  the counts, or `warn` with the reason code; never the answer's body. The sync route is audited (LOG-11) with the
+  counts.
+- **FET-7** **Tests** run against a fake server on a loopback port: the URL check at startup, redirects refused,
+  the timeout, the size limit, wrong status and media type, invalid text and entries (no entry changes, the
+  status is recorded), new entries not offered until selected, changed entries held until accepted, entries never
+  deleted, hand-added entries untouched, the request made outside the write lock, one fetch at a time, an empty
+  `sourceUrl` turning fetching off, the job off by default and never during a restore.
+
+### 10.11 Embeds
+
+An app MAY offer one **embed page**: a read-only view of public content that other websites show in an `<iframe>`,
+such as a list of headlines. It is the one page another site may frame, and only on the origins the operator
+allows. An app with an embed MUST follow all of this section.
+
+- **EMB-1** **The page.** A third Vite entry, `embed.html` → `src/embed/main.tsx` (FE-1), served at exactly
+  `/embed`. The built `embed.html` is never served under its own name: `/embed.html` and `/embed/` answer
+  `404 not_found` (or a redirect to `/embed`, which keeps SEC-1 and SEC-2).
+  - It shows only what a visitor may read (API-3), through public `auth: 'none'` API reads that never read a cookie.
+    It has no sign-in, forms, settings or controls that change anything, and it never uses `localStorage`.
+  - Every link in it opens the app in a new tab (`target="_blank"`, `rel="noopener noreferrer"`).
+  - Its query options (for example `count`, `category`, `theme`) are read in the browser: an invalid value falls
+    back to its default rather than breaking the page, and the API reads it calls check their query as any route
+    does (API-10). `lang` picks a locale (I18N-1); otherwise the
+    browser's language. Its strings are translated (§17).
+  - It works from 280 px wide, meets WCAG 2.2 AA (§16) and has `<meta name="robots" content="noindex">`.
+- **EMB-2** **Framing.** `embed.allowedOrigins` is set only in `config.yaml` (CFG-5): a list of origins,
+  `https://host` or `https://host:port`, where a host MAY start with `*.` to allow its subdomains (not the domain
+  itself), or the single entry `*` for any origin. `http://` is accepted only for a loopback host. An invalid
+  entry refuses startup (CFG-3).
+  - The default is `[]`. An app MAY default to AGT's own sites (`https://nms-agt.com`,
+    `https://*.nms-agt.com`); its README then tells other operators to set their own list.
+  - While the list is not empty, the HTML document of `GET /embed` (and `HEAD`), and no other path, replaces
+    `frame-ancestors 'none'` in its CSP with
+    `frame-ancestors <origins>` (or `*`), and that document has no `X-Frame-Options`. Every other directive and
+    header of SEC-1 to SEC-3 stays. While it is empty, `/embed` keeps SEC-1 and SEC-2 unchanged and cannot be
+    framed.
+  - Every other response, the embed's own scripts, styles and API reads included, keeps SEC-1 and SEC-2 unchanged.
+- **EMB-3** **Tests:** the `/embed` headers with an empty list, a list and `*`; `/embed.html` and `/embed/` not
+  served as the embed; every other response unchanged;
+  invalid origins refusing startup; no cookie read by the embed's reads and no member-only content in it; invalid
+  query options; the browser checks of TEST-6 (axe, 280 px, links in a new tab).
 
 ## 11. Anonymous input and ALTCHA
 
@@ -1721,8 +2072,8 @@ records the outcome, the server log entry records the error. The two share the r
   of the log-store stream.
 - **LOG-7** A server log entry has: `id`, `at`, `level`, `source`, `message`, `requestId` (when the event happened
   while handling a request, e.g. a 500), and `details` (JSON). `source` is a short stable name of the subsystem:
-  `startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `http` (unexpected errors while handling a
-  request), or an app-specific one. Messages are English.
+  `startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `uploads` (UPL-3), `discord` (DSC-6),
+  `fetch` (FET-6), `http` (unexpected errors while handling a request), or an app-specific one. Messages are English.
 - **LOG-8** At minimum the server log records: startup (app version, schema versions, listen address, config file
   found or defaults used); configuration warnings (including the setup-password reminders of AUTH-6); every
   migration applied; each retention run that deleted entries (with counts); every unexpected error (5xx), with the
@@ -1846,9 +2197,10 @@ records the outcome, the server log entry records the error. The two share the r
 ## 14. Frontend architecture
 
 - **FE-1** Two Vite entries: `index.html` (public UI, `src/main.tsx`) and `admin.html` (admin dashboard,
-  `src/admin/main.tsx`, `<meta name="robots" content="noindex">`). Both set `lang`, the viewport meta,
+  `src/admin/main.tsx`, `<meta name="robots" content="noindex">`), plus `embed.html` in an app with an embed
+  (EMB-1). All set `lang`, the viewport meta,
   `<meta name="theme-color" content="#0a0a0a">` and the AGT logo favicon. The admin bundle MUST NOT be
-  imported by the public entry.
+  imported by the public or the embed entry.
 - **FE-2** All API calls go through `apiRequest()` in `src/lib/client.ts`: same-origin, `cache: 'no-store'`,
   `credentials: 'same-origin'`, JSON in/out, adds the CSRF header for non-GET requests and `x-agt-client: web` to
   every request (LOG-13), and throws
@@ -1958,7 +2310,7 @@ All AGT apps MUST look like one family.
   (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Copy brand assets from the spec
   repository's `assets/` (UI-15); never hotlink them.
 - **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, and the base stylesheet (UI-16), come from
-  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.1.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
+  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v8.1.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
   Copy them unmodified, under the same file names, and check each file against the SHA-256 in `assets/README.md`.
   The fonts' licences make the next two points conditions of redistribution, so they are requirements:
   - **Licence files.** Apps MUST ship, unmodified, `public/fonts/NMSFuturaProBook-OFL.txt` (OFL 1.1 requires the
@@ -1990,7 +2342,9 @@ All AGT apps MUST look like one family.
   out) → `admin-main` (max width 80 rem) → `admin-tabs` (a `role="tablist"` row of `.button`s;
   `aria-selected="true"` gets `--agt-red` border and a translucent red background; counts in `.admin-badge`)
   → one `admin-panel` per tab (`--surface`, `--line` border, `--radius`). Standard tabs, in order:
-  resource tabs, **Moderation queue** (if anonymous writes), **Members** (if members, MEM-7), **Settings**, **Server log**, **Audit log**
+  resource tabs (a fetched list's tab among them, FET-6), **Moderation queue** (if anonymous writes), **Images**
+  (if uploads, UPL-4), **Members** (if members, MEM-7), **Discord** (if Discord webhooks and the app gives them a
+  tab, DSC-5), **Settings**, **Server log**, **Audit log**
   ([§13.6](#136-admin-dashboard)), **Backup & restore**, **Account** (change password). Import/migration tabs, if
   any, go before Backup & restore.
 
@@ -2404,11 +2758,33 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
     are enforced on the server (403); member sign-in, the dummy-hash path and the rate limit; every MEM-7 change
     that ends access deletes the member's sessions; a backup has no member sessions and a restore empties them;
   - AGT sign-in (if any): the tests of IAM-11;
+  - Discord webhooks, a fetched list and an embed (if any): the tests of DSC-7, FET-7 and EMB-3;
   - Remember me (if any): the tests of MEM-11;
   - config: unknown key and invalid value rejected; precedence; `409 defined_in_config`;
   - OpenAPI completeness (API-13);
   - security headers and CSP present on HTML and API responses;
-  - uploads: magic-byte detection, SVG rejected, mismatched type rejected, size limit;
+  - uploads: magic-byte detection, SVG rejected, mismatched type rejected, size limit; each kind of reader of SEC-9
+    and `404` for everyone else, also for an unused upload; a content write that references an upload its writer
+    cannot read is refused (SEC-9);
+  - uploaded files (if any, §7.4):
+    - uses and `unused_since` change with the content write, and revisions, drafts and restorable deleted content
+      count as uses;
+    - the expiry job deletes the row and the file of exactly the uploads unused for more than 24 hours, and waits
+      during a backup;
+    - every Images tab route needs the Admin session, and each write the CSRF header;
+    - a delete removes the file, the row and the uses, and empties a structured reference; the clean-up removes
+      only unused uploads;
+    - in apps where members upload: a member lists and deletes only their own uploads (anyone else's is `404`),
+      `409 image_in_use`, `403 member_images_closed` while the setting is off, and the setting cannot be changed
+      through the API while `config.yaml` sets it (CFG-8);
+    - the upgrade migration starts the 24 hours at the upgrade (UPL-8);
+    - a delete of unused uploads that races a content write adding a use leaves the upload and its file in place, and
+      a content write that references a deleted upload gets `400` (UPL-2; Postgres apps with two connections);
+    - a member's delete of an image in use only in their own content, racing another member's write that adds a use,
+      either refuses with `409 image_in_use` or leaves that write with `400 not_allowed`, never content using a
+      deleted image (UPL-2, UPL-5);
+    - the image route (`auth: 'viewer'`) shows a visitor public images only, never reads the Admin cookie, and
+      never answers `401` (MEM-5);
   - ALTCHA (if present): valid, replayed, expired;
   - backup round trip; restore preview; tampered checksum rejected; newer schema refused; locked settings
     skipped; `config.yaml` never written; pre-restore backup created;
@@ -2545,7 +2921,9 @@ records the results (VER-12).
     A11Y-3, A11Y-5);
   - no horizontal page scroll (`scrollWidth <= innerWidth`) at 300, 520, 640, 760 and 1180 px wide, and at 300 px
     with the 2× font scale (UI-12, A11Y-6);
-  - status messages appear in a `role="status"` or `aria-live` region (A11Y-4).
+  - status messages appear in a `role="status"` or `aria-live` region (A11Y-4);
+  - in apps with uploads, the Images tab (UPL-4) and, where members upload, the **My images** page (UPL-5): deleting
+    an image and removing unused images, each after its confirmation.
 - **TEST-7** **Manual accessibility check.** Before every release, a person MUST check what automated tests
   miss, and tick this list in the release PR:
   - every public and admin flow works with the keyboard alone, with a visible focus indicator;
@@ -2583,8 +2961,9 @@ Backups under concurrent writes and failures during a restore are covered by ser
 - **DOC-1** `README.md` MUST start with the title, the AI disclosure line, verbatim
   (`> **AI Disclosure:** This software was created using generative AI.`), with nothing added that claims human review
   or any other verification,
-  a one-paragraph description and the self-hosting guarantees (no cloud, no CDNs, no outbound requests except AGT
-  sign-in while it is on (IAM-12), where data lives). Then these sections, in order:
+  a one-paragraph description and the self-hosting guarantees (no cloud, no CDNs, no outbound requests except the
+  optional features of SEC-14 the app has, while they are on (IAM-12, DSC-3, FET-1), where data lives). Then these
+  sections, in order:
   1. **Contents**
   2. **Installation**: *Docker Compose* (§18.1) and *Local installation (Ubuntu/Debian)* (§18.2), both checking
      out a release tag, *TLS and reverse proxies*, *Upgrading* (read the upgrade notes in `CHANGELOG.md`, back up,
@@ -2594,11 +2973,15 @@ Backups under concurrent writes and failures during a restore are covered by ser
      dashboard-editable keys (key, default, description)
   5. **Admin dashboard**: one bullet per tab
   6. App-specific sections (features, imports), and **Members** (MEM-1) and **AGT sign-in** (IAM-12) when the app
-     has them
+     has them; **Discord** (the webhooks, their variables and every message each sends, DSC-3), the fetched list
+     (its source and what a fetch changes, FET-4) and the **Embed** (the `<iframe>` code, its options and
+     `embed.allowedOrigins`, EMB-2) when it has them
   7. **Backup & restore**, including restoring `config.yaml` by hand, and that logs are not in backups
   8. **Logs**: what the server log and the audit log contain, retention settings, export, and the privacy note
      of LOG-23
-  9. **Content safety** (what is accepted and how it is rendered)
+  9. **Content safety** (what is accepted and how it is rendered; in apps with uploads, who may read an upload
+     (SEC-9), the 24-hour expiry of unused uploads, what deleting an image does to each content type, and that
+     deleted images stay in older backups (UPL-3, UPL-4, UPL-7))
   10. **Development** (commands table, project layout table, link to `AGENTS.md` and this spec)
   11. **Troubleshooting** (refuses to start, setup password missing, locked out, rate limits, proxy/HTTPS,
       "maintenance in progress", recovering from a failed restore by hand with the pre-restore backup, then
@@ -2767,15 +3150,24 @@ Use this list to review a new app or a large change. Every item must be true or 
       in backups; Remember me (if offered) per MEM-11, with **Sign out on all devices** (§9.4).
 - [ ] AGT sign-in (if any): off by default; one `IamClient`; the IAM-3 request and IAM-5 mapping; password, token
       and API key never stored or logged; tested against a fake AGT IAM (§9.5).
+- [ ] Discord webhooks (if any): off by default; URLs only in `.env`, checked at startup; one `DiscordClient`;
+      public fields only and no mentions; outbox outside the data write with bounded retries; tested against a fake
+      Discord (§10.9).
+- [ ] Fetched list (if any): `https://` source in `config.yaml`; fetched only when the Admin asks or schedules it;
+      limits; validated; failed fetches change nothing; new entries unselected (§10.10).
+- [ ] Embed (if any): read-only public page; framable only by `embed.allowedOrigins`; every other response keeps
+      SEC-1 and SEC-2 (§10.11).
 - [ ] Sessions, CSRF header, no CORS, rate limits, CSP and headers (SEC-1..7).
+- [ ] Uploads (if any): readable and referenced only as SEC-9 says; uses recorded; unused uploads expire after 24
+      hours; Images tab; members manage their own while `uploads.membersManage` is on (§7.4).
 - [ ] Uploads checked by magic bytes, no SVG; ZIPs read safely; Markdown rendered safely; no outbound requests
-      except AGT sign-in (SEC-14).
+      except the optional features of SEC-14.
 - [ ] ALTCHA + rate limit + moderation on every anonymous write (§11), or no anonymous writes.
 - [ ] Backup & restore with the BAK-2 manifest, preview re-run on restore, operation lock with draining (shared through `control.operation` for Postgres) and `503 maintenance`, consistent snapshot, pre-restore backup, atomic swap with health check and rollback, never writes `config.yaml` (§12).
 - [ ] Server log and audit log in a separate log store, shown in the admin dashboard with filters, export and the
       error badge; audit via one hook, coalesced, IP-pseudonymized, append-only; retention settings; not in
       backups (§13).
-- [ ] Two Vite entries; `apiRequest()`; no client caching of server data.
+- [ ] Two Vite entries (three with an embed); `apiRequest()`; no client caching of server data.
 - [ ] Design tokens verbatim; AGT fonts and logo bundled, with their licence files and a README Credits section (UI-15); portal codes shown in NMS Glyphs Mono with hex
       text (UI-14); reference component classes; responsive to 300 px.
 - [ ] WCAG 2.2 AA: dialogs via `useDialog`, labelled icon buttons, live regions, font scale.

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
+## [3.1.0] - Unreleased
+
+### Changed
+
+- **Spec:** the app follows AGT Web Application Specification **8.1.0** (tag `v8.1.0`). 8.0.0 standardizes uploaded
+  files (§7.4: the admin **Images** tab, members' **My images**, unused uploads expiring 24 hours after they were last
+  used, and who may read an upload, SEC-9); the app does not meet it yet and lists it as a deviation that the rest of
+  3.1.0 fixes ([#118](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/118)). 8.1.0 adds optional Discord
+  webhooks, fetched lists and embeds, which the app does not offer.
+
 ## [3.0.0] - 2026-12-04
 
 2.2.0 was never released: its changes ship in 3.0.0, and 3.0.0 upgrades from 2.1.0, the last 2.x release
