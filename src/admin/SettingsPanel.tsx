@@ -139,6 +139,12 @@ export function SettingsPanel() {
           {a.settings.publicBrowsing}
         </label>
         <SourceNote state={states['access.allowPublicBrowsing']} />
+        <label className="check-field">
+          <input type="checkbox" checked={Boolean(draft['uploads.membersManage'])} disabled={states['uploads.membersManage'].locked} onChange={(event) => update('uploads.membersManage', event.target.checked)} />
+          {a.settings.membersManage}
+        </label>
+        <SourceNote state={states['uploads.membersManage']} />
+        <p className="field-help">{a.settings.membersManageHelp}</p>
         <h3>{a.settings.rememberMe}</h3>
         <label className="check-field">
           <input type="checkbox" checked={Boolean(draft['session.rememberMe'])} disabled={states['session.rememberMe'].locked} onChange={(event) => update('session.rememberMe', event.target.checked)} />

@@ -100,14 +100,33 @@ export interface UploadedImage {
   size: number;
 }
 
+/** An upload on the member's My images page (spec UPL-5). */
+export interface MemberImage {
+  id: string;
+  mimeType: UploadedImage['mimeType'];
+  sizeBytes: number;
+  createdAt: string;
+  /** Since when no article uses it, or null; it is deleted 24 hours later (UPL-3). */
+  unusedSince: string | null;
+  /** Whether any article uses it, including ones the member may not read. */
+  inUse: boolean;
+  /** At most 20 uses, only in articles the member may read (SEC-9). */
+  uses: Array<{ targetType: 'article'; targetId: string; title: string; url: string }>;
+}
+
+export interface MemberImageList {
+  items: MemberImage[];
+  nextCursor: string | null;
+}
+
 export interface ApplicationSettings {
   site: { title: string; subtitle: string; supportUrl: string };
   articles: { defaultVisibility: ArticleVisibility };
   access: { allowPublicBrowsing: boolean };
   /** `signIn`: members can sign in with their AGT account; `url`: AGT IAM's address while `signIn` is true (IAM-10). */
   iam: { signIn: boolean; url?: string };
-  /** `maxImageBytes`: the largest image a member may upload into an article (#74). */
-  uploads: { maxImageBytes: number };
+  /** `maxImageBytes`: the largest image a member may upload into an article (#74); `membersManage`: My images is open (UPL-5). */
+  uploads: { maxImageBytes: number; membersManage: boolean };
   /** Remember me (MEM-11): whether sign-in offers Keep me signed in on this device, and for how many days. */
   rememberMe: { enabled: boolean; days: number };
 }

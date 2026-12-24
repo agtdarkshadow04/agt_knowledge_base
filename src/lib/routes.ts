@@ -11,6 +11,7 @@ export type Route =
   | { page: 'home' }
   | { page: 'login'; next: string }
   | { page: 'tags' }
+  | { page: 'images' }
   | { page: 'new' }
   | { page: 'article'; id: string }
   | { page: 'history'; id: string }
@@ -40,6 +41,7 @@ export function parseRoute(search: string): Route {
     case null: return { page: 'home' };
     case 'login': return { page: 'login', next: safeNext(params.get('next')) };
     case 'tags': return { page: 'tags' };
+    case 'images': return { page: 'images' };
     case 'new': return { page: 'new' };
     default: return { page: 'notFound' };
   }
@@ -68,6 +70,7 @@ export function routeHref(route: Route, filters?: URLSearchParams): string {
       if (route.next !== '/') params.set('next', route.next);
       break;
     case 'tags':
+    case 'images':
     case 'new':
       params.set('view', route.page);
       break;

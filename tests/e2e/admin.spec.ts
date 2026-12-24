@@ -367,6 +367,8 @@ test.describe('settings (CFG-6, CFG-7)', () => {
       state('site.supportUrl', 'https://www.nms-agt.com/support', 'default'),
       state('articles.defaultVisibility', 'Internal', 'dashboard'),
       state('access.allowPublicBrowsing', true, 'dashboard'),
+      state('uploads.maxImageBytes', 10485760, 'default'),
+      state('uploads.membersManage', false, 'config', true),
       state('backup.maxZipBytes', 104857600, 'default'),
       state('backup.maxUncompressedBytes', 268435456, 'default'),
       state('backup.maxEntries', 30, 'dashboard', 16),
@@ -398,6 +400,9 @@ test.describe('settings (CFG-6, CFG-7)', () => {
     await expect(name).toHaveValue('File Archive');
     await expect(name).toHaveAttribute('readonly', '');
     await expect(page.getByText('Set in the configuration file (site.title)')).toBeVisible();
+    // UPL-5: a My images switch config.yaml sets is read-only too.
+    await expect(page.getByLabel('Let members list and delete their own images (My images)')).toBeDisabled();
+    await expect(page.getByText('Set in the configuration file (uploads.membersManage)')).toBeVisible();
     await expect(page.getByLabel(/Subtitle or description/)).not.toHaveAttribute('readonly');
     const upload = page.getByLabel(/Largest backup upload/);
     await expect(upload).toHaveValue('');

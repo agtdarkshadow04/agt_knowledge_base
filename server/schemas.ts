@@ -22,9 +22,9 @@ export const errorCodes = [
   'invalid_request', 'validation_failed', 'unknown_setting',
   'invalid_setting', 'no_changes', 'tag_not_orphaned', 'file_required',
   'unauthorized', 'invalid_credentials', 'invalid_setup_password',
-  'csrf', 'forbidden', 'public_browsing_closed',
+  'csrf', 'forbidden', 'public_browsing_closed', 'member_images_closed',
   'not_found',
-  'conflict', 'defined_in_config', 'setup_complete',
+  'conflict', 'image_in_use', 'defined_in_config', 'setup_complete',
   'setup_password_missing',
   'file_too_large', 'body_too_large',
   'multipart_required',
@@ -142,7 +142,10 @@ export const PublicSettings = object({
     signIn: Type.Boolean({ description: 'Members can sign in with their AGT account: `iam.enabled` is on and AGT IAM is configured.' }),
     url: Type.Optional(Type.String({ description: 'AGT IAM\'s address (`iam.baseUrl`), where travellers manage their AGT password; present only while `signIn` is true (IAM-10).' })),
   }),
-  uploads: object({ maxImageBytes: Type.Integer({ description: 'The largest image, in bytes, a member may upload into an article (`uploads.maxImageBytes`).' }) }),
+  uploads: object({
+    maxImageBytes: Type.Integer({ description: 'The largest image, in bytes, a member may upload into an article (`uploads.maxImageBytes`).' }),
+    membersManage: Type.Boolean({ description: 'Members may list and delete their own images on My images (`uploads.membersManage`, UPL-5).' }),
+  }),
   rememberMe: object({
     enabled: Type.Boolean({ description: 'The sign-in page offers Keep me signed in on this device (`session.rememberMe`, MEM-11).' }),
     days: Type.Integer({ description: 'Days a remembered sign-in lasts (`session.rememberMeDays`).' }),
@@ -450,6 +453,20 @@ export const AdminImage = object({
   uses: Type.Array(ImageUse, { description: 'At most 20 uses.' }),
 });
 
+/** An upload on the member's My images page (spec UPL-5). */
+export const MemberImage = object({
+  id: Id,
+  mimeType: Type.Union(['image/png', 'image/jpeg', 'image/webp', 'image/gif'].map((type) => Type.Literal(type))),
+  sizeBytes: Type.Integer({ description: 'Bytes.' }),
+  createdAt: Timestamp,
+  unusedSince: Type.Union([Timestamp, Type.Null()], { description: 'Since when the upload is unused, or null while it is used. An unused upload is deleted 24 hours after this time (UPL-3).' }),
+  inUse: Type.Boolean({ description: 'Whether any article uses the image, including ones the member may not read.' }),
+  uses: Type.Array(ImageUse, { description: 'At most 20 uses, only in articles the member may read (SEC-9), so `inUse` can be true while this is empty.' }),
+});
+export const MemberImageList = object({
+  items: Type.Array(MemberImage),
+  nextCursor: Type.Union([Type.String(), Type.Null()], { description: 'The cursor of the next page, or null on the last page (API-8).' }),
+});
 export const AdminImageList = object({
   items: Type.Array(AdminImage),
   nextCursor: Type.Union([Type.String(), Type.Null()], { description: 'The cursor of the next page, or null on the last page (API-8).' }),
@@ -568,6 +585,11 @@ export const MemberListQuery = object({
 export const AdminImageListQuery = object({
   unused: Type.Optional(text('`true` lists only unused uploads.')),
   uploader: Type.Optional(text('A member ID: lists only that member\'s uploads.')),
+  limit: Type.Optional(text('1–200, default 50 (API-8).')),
+  cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
+});
+export const MemberImageListQuery = object({
+  unused: Type.Optional(text('`true` lists only unused uploads.')),
   limit: Type.Optional(text('1–200, default 50 (API-8).')),
   cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
 });

@@ -63,7 +63,7 @@ PRs, in order:
    raised visibility (the uploader still reads their image, other readers below the new level get `404`), a deleted
    article, two concurrent writes (real PostgreSQL), a restore of a 3.0.0 backup.
 3. **Admin Images tab** (UPL-4, UPL-6). Done.
-4. **My images** and `uploads.membersManage` (UPL-5, MEM-8, CFG-10).
+4. **My images** and `uploads.membersManage` (UPL-5, MEM-8, CFG-10). Done.
 
 ### Step 2: article thumbnails
 

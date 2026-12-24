@@ -333,6 +333,14 @@ export function parseAdminImageListQuery(query: Record<string, string | string[]
   });
 }
 
+export function parseMemberImageListQuery(query: Record<string, string | string[] | undefined>) {
+  return adminImageListSchema.omit({ uploader: true }).parse({
+    unused: first(query.unused),
+    limit: first(query.limit),
+    cursor: first(query.cursor),
+  });
+}
+
 export function parseUserListQuery(query: Record<string, string | string[] | undefined>) {
   return userListSchema.parse({
     search: first(query.search),

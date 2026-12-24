@@ -814,6 +814,135 @@ describe('the Images tab (UPL-4, UPL-6)', () => {
   });
 });
 
+interface MemberImageItem {
+  id: string; mimeType: string; sizeBytes: number; createdAt: string; unusedSince: string | null; inUse: boolean;
+  uses: Array<{ targetType: string; targetId: string; title: string; url: string }>;
+}
+
+function myImages(target: TestServer, member: string | null, query = '') {
+  return target.app.inject({ method: 'GET', url: `/api/member/images${query}`, headers: member ? { cookie: member } : {} });
+}
+
+function deleteMine(target: TestServer, member: string, id: string) {
+  return target.app.inject({ method: 'DELETE', url: `/api/member/images/${id}`, headers: { 'x-agt-request': '1', cookie: member } });
+}
+
+describe('My images (UPL-5, UPL-6)', () => {
+  it('needs a member session, never the Admin\'s, and the CSRF header on deletes', async () => {
+    const { target, admin, reader } = await server();
+    const image = await uploaded(target, reader);
+    assert.equal((await myImages(target, null)).statusCode, 401);
+    assert.equal((await myImages(target, admin)).statusCode, 401);
+    assert.equal((await target.app.inject({ method: 'DELETE', url: `/api/member/images/${image.id}`, headers: { cookie: reader } })).statusCode, 403);
+    assert.equal((await target.app.inject({ method: 'DELETE', url: `/api/member/images/${image.id}`, headers: { 'x-agt-request': '1', cookie: admin } })).statusCode, 401);
+    assert.deepEqual(storedFiles(target), [`${image.id}.png`]);
+  });
+
+  it('lists only the member\'s own uploads, newest first, with only the uses they may read', async () => {
+    const { target, scribe, reader } = await server();
+    const mine = await uploaded(target, reader);
+    const created = JSON.parse((await writeArticle(target, reader, showing(mine.url))).body) as { id: string; version: number; content: string };
+    const unused = await uploaded(target, reader, gif);
+    const theirs = await uploaded(target, scribe, jpeg);
+    const list = JSON.parse((await myImages(target, reader)).body) as { items: MemberImageItem[]; nextCursor: string | null };
+    assert.deepEqual(list.items.map((item) => item.id), [unused.id, mine.id]);
+    assert.deepEqual(Object.keys(list.items[0]).sort(), ['createdAt', 'id', 'inUse', 'mimeType', 'sizeBytes', 'unusedSince', 'uses']);
+    assertMatches(list.items[0], { mimeType: 'image/gif', sizeBytes: gif.length, inUse: false, uses: [] });
+    assert.ok(list.items[0].unusedSince);
+    assertMatches(list.items[1], { unusedSince: null, inUse: true, uses: [{ targetType: 'article', targetId: created.id, title: 'Portal glyphs', url: `/?article=${created.id}` }] });
+    const unusedOnly = JSON.parse((await myImages(target, reader, '?unused=true')).body) as { items: MemberImageItem[] };
+    assert.deepEqual(unusedOnly.items.map((item) => item.id), [unused.id]);
+    const first = JSON.parse((await myImages(target, reader, '?limit=1')).body) as { items: MemberImageItem[]; nextCursor: string };
+    const second = JSON.parse((await myImages(target, reader, `?limit=1&cursor=${first.nextCursor}`)).body) as { items: MemberImageItem[]; nextCursor: string | null };
+    assert.deepEqual([first.items[0].id, second.items[0].id, second.nextCursor], [unused.id, mine.id, null]);
+    for (const bad of ['?cursor=nope', '?unused=1', '?limit=500', `?uploader=${theirs.id}`]) assert.equal((await myImages(target, reader, bad)).statusCode, 400, bad);
+
+    // A Moderator raises the article above the reader's level: still in use, but the use is not listed (SEC-9).
+    assert.equal((await writeArticle(target, scribe, created.content, 5, created.id, created.version)).statusCode, 200);
+    const raised = JSON.parse((await myImages(target, reader)).body) as { items: MemberImageItem[] };
+    assertMatches(raised.items[1], { id: mine.id, inUse: true, uses: [] });
+    assert.ok(!(await myImages(target, reader)).body.includes(theirs.id));
+    assert.deepEqual(await auditEntries(target, 'listMemberImages'), []);
+  });
+
+  it('deletes the member\'s unused uploads and those used only in articles they created, which keep their text', async () => {
+    const { target, scribe, reader } = await server();
+    const unused = await uploaded(target, reader, gif);
+    assert.equal((await deleteMine(target, reader, unused.id)).statusCode, 204);
+    const image = await uploaded(target, reader);
+    const created = JSON.parse((await writeArticle(target, reader, showing(image.url))).body) as { id: string; version: number; content: string };
+    // A Moderator's edit of the reader's article does not make it theirs (UPL-5).
+    const edited = JSON.parse((await writeArticle(target, scribe, `${created.content}\nA Moderator's note.`, 'Public', created.id, created.version)).body) as { version: number; content: string };
+    const removed = await deleteMine(target, reader, image.id);
+    assert.equal(removed.statusCode, 204, removed.body);
+    assert.deepEqual(storedFiles(target), []);
+    const article = await target.app.inject({ method: 'GET', url: `/api/articles/${created.id}`, headers: { cookie: scribe } });
+    assertMatches(JSON.parse(article.body), { content: edited.content, version: edited.version });
+    assert.deepEqual(JSON.parse((await myImages(target, reader)).body).items, []);
+    assert.deepEqual(await auditEntries(target, 'deleteMemberImage'), [
+      { target_type: 'image', target_id: unused.id, outcome: 'success', details: { mimeType: 'image/gif', sizeBytes: gif.length, useCount: 0 } },
+      { target_type: 'image', target_id: image.id, outcome: 'success', details: { mimeType: 'image/png', sizeBytes: png.length, useCount: 1 } },
+    ]);
+  });
+
+  it('refuses an image another member\'s article uses with 409 image_in_use, and anyone else\'s with 404', async () => {
+    const { target, admin, scribe, other } = await server();
+    const theirs = JSON.parse((await writeArticle(target, other, 'Notes on the portal network, by another member.')).body) as { id: string; version: number };
+    const image = await uploaded(target, scribe);
+    // The scribe adds their image to another member's article.
+    assert.equal((await writeArticle(target, scribe, showing(image.url), 'Public', theirs.id, theirs.version)).statusCode, 200);
+    const refused = await deleteMine(target, scribe, image.id);
+    assert.equal(refused.statusCode, 409, refused.body);
+    assert.equal(JSON.parse(refused.body).error, 'image_in_use');
+    assert.deepEqual(storedFiles(target), [`${image.id}.png`]);
+    // Another member's upload, the Admin's view of it, a malformed ID: 404.
+    for (const id of [image.id, 'not-an-id', '0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71']) assert.equal((await deleteMine(target, other, id)).statusCode, 404, id);
+    // Only the Admin can delete it.
+    assert.equal((await adminDelete(target, admin, image.id)).statusCode, 204);
+  });
+
+  it('never leaves an article using a deleted image when the member\'s delete races their save (UPL-2)', async () => {
+    const { target, scribe, other } = await server();
+    for (let round = 0; round < 10; round += 1) {
+      const theirs = JSON.parse((await writeArticle(target, other, `Another member's notes, round ${round}.`)).body) as { id: string; version: number };
+      const image = await uploaded(target, scribe);
+      const [saved, deleted] = await Promise.all([
+        writeArticle(target, scribe, showing(image.url), 'Public', theirs.id, theirs.version),
+        deleteMine(target, scribe, image.id),
+      ]);
+      // Either the delete wins and the save is refused, or the save wins and the delete answers 409.
+      if (deleted.statusCode === 204) {
+        assert.equal(saved.statusCode, 400, `round ${round}: ${saved.body}`);
+      } else {
+        assert.deepEqual([saved.statusCode, deleted.statusCode, JSON.parse(deleted.body).error], [200, 409, 'image_in_use'], `round ${round}`);
+      }
+    }
+  });
+
+  it('closes both routes with 403 member_images_closed while uploads.membersManage is off, and still takes uploads', async () => {
+    const { target, admin, reader } = await server();
+    const image = await uploaded(target, reader);
+    assert.equal(JSON.parse((await target.app.inject({ method: 'GET', url: '/api/settings/public' })).body).uploads.membersManage, true);
+    const off = await target.app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { ...csrf, cookie: admin }, payload: { values: { 'uploads.membersManage': false } } });
+    assert.equal(off.statusCode, 200, off.body);
+    assert.equal(JSON.parse((await target.app.inject({ method: 'GET', url: '/api/settings/public' })).body).uploads.membersManage, false);
+    for (const reply of [await myImages(target, reader), await deleteMine(target, reader, image.id)]) {
+      assert.equal(reply.statusCode, 403);
+      assert.equal(JSON.parse(reply.body).error, 'member_images_closed');
+    }
+    assert.deepEqual(storedFiles(target).length, 1);
+    await uploaded(target, reader, gif);
+  });
+
+  it('cannot change uploads.membersManage through the API while config.yaml sets it (CFG-8)', async () => {
+    const { target, admin, reader } = await server('uploads:\n  membersManage: false\n');
+    const refused = await target.app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { ...csrf, cookie: admin }, payload: { values: { 'uploads.membersManage': true } } });
+    assert.equal(refused.statusCode, 409, refused.body);
+    assert.equal(JSON.parse(refused.body).error, 'defined_in_config');
+    assert.equal((await myImages(target, reader)).statusCode, 403);
+  });
+});
+
 describe('the 3.1.0 migration of 3.0.0 images (UPL-8)', () => {
   it('records the uses, the uploader type and the unused uploads, and forgets deleted uploaders', async () => {
     const database = await createTestDatabase();

@@ -62,6 +62,8 @@ export interface DashboardSettings {
   'site.supportUrl': string;
   'articles.defaultVisibility': ArticleVisibility;
   'access.allowPublicBrowsing': boolean;
+  'uploads.maxImageBytes': number;
+  'uploads.membersManage': boolean;
   'backup.maxZipBytes': number;
   'backup.maxUncompressedBytes': number;
   'backup.maxEntries': number;

@@ -4,6 +4,7 @@ import { EditorPage } from './components/EditorPage';
 import { HomePage } from './components/HomePage';
 import { Layout } from './components/Layout';
 import { LoginPage } from './components/LoginPage';
+import { MyImagesPage } from './components/MyImagesPage';
 import { useNavigation } from './components/Navigation';
 import { NotFoundPage } from './components/NotFoundPage';
 import { RequireAuth } from './components/RequireAuth';
@@ -20,6 +21,7 @@ function Page() {
     case 'home': return <HomePage />;
     case 'login': return <LoginPage />;
     case 'tags': return <RequireModerator><TagsPage /></RequireModerator>;
+    case 'images': return <RequireAuth><MyImagesPage /></RequireAuth>;
     case 'new': return <RequireAuth><EditorPage key="new" /></RequireAuth>;
     case 'article': return <ArticlePage key={route.id} id={route.id} />;
     case 'history': return <RequireAuth><ArticleHistoryPage key={route.id} id={route.id} /></RequireAuth>;

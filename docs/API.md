@@ -252,6 +252,7 @@ of another article, or another member's unattached upload; [Images](#images)).
 | 401 | `invalid_credentials` | Wrong username or password (or an inactive member), or a wrong current password on the Admin password change. |
 | 401 | `invalid_setup_password` | The setup password is wrong. |
 | 403 | `forbidden` | The member's role does not allow the action. |
+| 403 | `member_images_closed` | The Admin has switched My images off (`uploads.membersManage`, UPL-5): members cannot list or delete their own images. Uploading is unaffected. |
 | 403 | `public_browsing_closed` | Anonymous reads are turned off. |
 | 403 | `csrf` | The request lacks `x-agt-request: 1`. |
 | 403 | `iam_disabled` | AGT sign-in is switched off (`iam.enabled`). |
@@ -259,6 +260,7 @@ of another article, or another member's unattached upload; [Images](#images)).
 | 404 | `not_found` | The route, article, revision, tag or member account does not exist, the ID is malformed, or the caller may not see the article. |
 | 409 | `conflict` | The article changed since it was read, a name, username or email is taken, or a backup or restore is already running or could not start ("The server is busy. Try again."). |
 | 409 | `managed_by_iam` | The member signs in with their AGT account: only AGT IAM changes their name, role, security level or password. |
+| 409 | `image_in_use` | A member deletes their own image while an article another member created still uses it (UPL-5). Only the Admin can delete it. |
 | 409 | `defined_in_config` | The setting (`params.key`) is defined in `config.yaml` and cannot be changed through the API. |
 | 410 | `setup_complete` | An Admin already exists, so setup is closed (even while the setup password is still set). |
 | 413 | `file_too_large` | A backup upload exceeds `backup.maxZipBytes`, or an image `uploads.maxImageBytes` (`params.maxBytes`). |
@@ -300,6 +302,19 @@ Members put images in articles (#74). An image is a file of its own, shown in Ma
   image never becomes readable at a lower level than the article it came from. A path that an earlier version of
   the same article already showed is kept as it is, even if its image no longer exists.
 - **Backups** include every image file (`uploads/<id>.<ext>`), and a restore puts them back with the database.
+- **My images** (spec UPL-5), with the member session (and `x-agt-request: 1` on the delete), while the dashboard
+  setting `uploads.membersManage` is on (the default; `GET /api/settings/public` returns it as
+  `uploads.membersManage`). While it is off, both routes answer `403 member_images_closed`; uploading is unaffected.
+  - `GET /api/member/images` lists the member's own uploads, newest first: `{ items, nextCursor }` (API-8), with
+    `limit` (1–200, default 50), `cursor` and `unused=true`. Each item is
+    `{ id, mimeType, sizeBytes, createdAt, unusedSince, inUse, uses }`; `uses` lists at most 20 articles that use
+    it, only those the member may read, so `inUse` can be true while `uses` is empty.
+  - `DELETE /api/member/images/{id}` deletes one of the member's own uploads (`204`) while no article uses it, or
+    while every article that uses it, its kept revisions included, is one the member created; edits by others do not
+    change who created it. Those articles keep their Markdown and version, as with the Admin's delete. Otherwise the
+    answer is `409 image_in_use`, and only the Admin can delete it. Anyone else's upload, or an unknown or malformed
+    ID, is `404 not_found`. A save that starts to use the image at the same moment either finishes first (and the
+    delete answers `409`) or is refused with `image_unavailable` (UPL-2). The delete is audited like the Admin's.
 - **The Admin's Images tab** (spec UPL-4) uses admin routes only, with the Admin session (and `x-agt-request: 1`
   on its writes):
   - `GET /api/admin/images` lists every upload, newest first, whatever its articles' levels: `{ items, nextCursor }`
