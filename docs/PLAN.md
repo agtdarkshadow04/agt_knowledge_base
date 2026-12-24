@@ -54,7 +54,8 @@ MEM-8, UI-8, DOC-1 and TEST-4/TEST-6. The KB already checks uploads by magic byt
 
 PRs, in order:
 
-1. **Move the pinned copy to `v8.0.0`** (SPEC-3), alone. Add one `AGENTS.md` deviation row per unmet rule above,
+1. **Move the pinned copy to `v8.1.0`** (SPEC-3), alone. (8.1.0, released 2026-12-08, only adds optional features
+   the KB does not offer, so one move covers both.) Add one `AGENTS.md` deviation row per unmet rule above,
    marked *To fix (3.1.0)*; each following PR deletes or narrows its rows.
 2. **Data model and expiry:** the migration (UPL-1, UPL-2, UPL-8; `upload_uses` into `EXPECTED_TABLES`, BAK-3),
    reads through the uses table, the uploader's own reads (SEC-9), the UPL-3 job, `viewer` mode, the missing-image
