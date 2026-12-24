@@ -7,7 +7,7 @@ import { withDataWrite } from '../dataWrite.js';
 import pg from 'pg';
 import { connectionParameters, MIGRATIONS } from '../db.js';
 import { detectImageType, ImageService, imageReferences, startImageExpiry, unusedImageHours, validateImage } from '../images.js';
-import { assertMatches } from './helpers.js';
+import { assertMatches, rejectsMatching } from './helpers.js';
 import { closeTestServers, createTestDatabase, createTestServer, testDatabaseUrl, type TestServer } from './postgres.js';
 
 /**
@@ -418,9 +418,9 @@ describe('uploading and reading images (#74)', () => {
       await save.query('SELECT id FROM article_images WHERE id = $1 FOR UPDATE', [image.id]);
       await save.query('UPDATE article_images SET unused_since = NULL WHERE id = $1', [image.id]);
       const expiry = withDataWrite(target.context.db, () => new ImageService(target.context).expireUnused(new Date()));
-      // Until the job's DELETE waits for the save's row lock.
+      // Until the job's lock of the unused rows (UPL-2: in ID order, before its DELETE) waits for the save's row lock.
       for (let tries = 0; ; tries += 1) {
-        const waiting = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE 'DELETE FROM article_images%'`);
+        const waiting = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE 'SELECT id FROM article_images%FOR UPDATE'`);
         if (waiting.rows[0].n > 0) break;
         assert.ok(tries < 500, 'the expiry job never waited for the save');
         await new Promise((resolve) => setImmediate(resolve));
@@ -623,6 +623,26 @@ interface AdminImageItem {
   uses: Array<{ targetType: string; targetId: string; title: string; url: string }>;
 }
 
+/** Locks upload rows on a connection of its own, in a transaction the caller ends. */
+async function holdRows(target: TestServer, ids: string[]) {
+  const client = await (await target.context.db.pool()).connect();
+  await client.query('BEGIN');
+  await client.query('SELECT 1 FROM article_images WHERE id = ANY($1::uuid[]) FOR UPDATE', [ids]);
+  return client;
+}
+
+/** Resolves once another connection of this database waits for a row lock. */
+async function waitingOnLock(target: TestServer) {
+  const pool = await target.context.db.pool();
+  for (;;) {
+    const result = await pool.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+    );
+    if (result.rows[0].n > 0) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
 describe('the Images tab (UPL-4, UPL-6)', () => {
   it('lets only the Admin in, with the CSRF header on its writes', async () => {
     const { target, admin, scribe } = await server();
@@ -721,6 +741,59 @@ describe('the Images tab (UPL-4, UPL-6)', () => {
     ]);
     for (const id of [image.id, 'not-an-id']) assert.equal((await adminDelete(target, admin, id)).statusCode, 404);
   });
+
+  // UPL-2: every write that locks an upload and its uses takes the upload rows first, in ID order, like
+  // lockForSave(). Each test holds one upload row on its own connection, lets the route queue behind it, and
+  // checks what the route has already locked, so a different lock order fails here instead of deadlocking.
+  it('releases an article\'s images by locking the upload rows before their uses', async () => {
+    const { target, scribe } = await server();
+    const image = await uploaded(target, scribe);
+    const created = JSON.parse((await writeArticle(target, scribe, showing(image.url))).body) as { id: string; version: number };
+    const holder = await holdRows(target, [image.id]);
+    try {
+      const removed = target.app.inject({ method: 'DELETE', url: `/api/articles/${created.id}?version=${created.version}`, headers: { 'x-agt-request': '1', cookie: scribe } });
+      await waitingOnLock(target);
+      // The article delete waits for the upload row and has not touched its uses yet.
+      await holder.query('SELECT 1 FROM upload_uses WHERE upload_id = $1 FOR UPDATE NOWAIT', [image.id]);
+      await holder.query('ROLLBACK');
+      assert.equal((await removed).statusCode, 204);
+    } finally {
+      holder.release();
+    }
+    assert.deepEqual(await imageState(target, image.id), { unused: true, uses: [] });
+  });
+
+  for (const [name, request] of [
+    ['the clean-up', (target: TestServer, admin: string) => cleanUp(target, admin)],
+    ['the expiry job', async (target: TestServer) => {
+      await withDataWrite(target.context.db, () => new ImageService(target.context).expireUnused(new Date(Date.now() + 25 * 3_600_000)));
+      return { statusCode: 200 };
+    }],
+  ] as const) {
+    it(`locks unused uploads in ID order in ${name}, as a save does`, async () => {
+      const { target, admin, scribe } = await server();
+      // Two uploads whose lower ID was stored second, so a scan in storage order would lock the higher ID first.
+      let pair: [string, string] | null = null;
+      while (!pair) {
+        const first = await uploaded(target, scribe);
+        const second = await uploaded(target, scribe, gif);
+        if (second.id < first.id) pair = [second.id, first.id];
+      }
+      const [lower, higher] = pair;
+      const holder = await holdRows(target, [higher]);
+      try {
+        const running = request(target, admin);
+        await waitingOnLock(target);
+        // It holds the lower ID and waits for the higher one, never the other way round.
+        await rejectsMatching(holder.query('SELECT 1 FROM article_images WHERE id = $1 FOR UPDATE NOWAIT', [lower]), { code: '55P03' });
+        await holder.query('ROLLBACK');
+        assert.equal((await running).statusCode, 200);
+      } finally {
+        holder.release();
+      }
+      assert.ok(!storedFiles(target).some((file) => file.startsWith(lower) || file.startsWith(higher)));
+    });
+  }
 
   it('removes every unused upload, however recent, and keeps used ones', async () => {
     const { target, admin, scribe } = await server();

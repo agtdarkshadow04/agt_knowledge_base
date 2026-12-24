@@ -317,6 +317,43 @@ test.describe('images (UPL-4)', () => {
     await expect(panel.getByText('No image is unused.')).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Remove unused images' })).toBeDisabled();
   });
+
+  test('drops a page of the unfiltered list that arrives after Unused only was ticked', async ({ browser, page }) => {
+    const { unused } = await uploads(browser, `Image tab paging ${Date.now()}`);
+    // A second page needs more than 50 uploads, so the unfiltered first page gets a cursor, and its second page,
+    // one used image, is held until the filtered list is shown.
+    const stale = {
+      id: crypto.randomUUID(), mimeType: 'image/png', sizeBytes: 68, sha256: '0'.repeat(64), createdAt: new Date(0).toISOString(),
+      unusedSince: null, uploader: { type: 'member', username: 'hermes' }, useCount: 1,
+      uses: [{ targetType: 'article', targetId: crypto.randomUUID(), title: 'Stale page article', url: '/?article=stale' }],
+    };
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/api\/admin\/images\?/, async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('cursor') === 'stale-cursor') {
+        await held;
+        return route.fulfill({ json: { items: [stale], nextCursor: 'after-stale' } });
+      }
+      if (url.searchParams.has('unused')) return route.fallback();
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...(await response.json()), nextCursor: 'stale-cursor' } });
+    });
+    await signIn(page);
+    await openTab(page, 'Images');
+    const panel = page.getByRole('tabpanel', { name: 'Images' });
+    await panel.getByRole('button', { name: 'Load more' }).click();
+    await panel.getByLabel('Unused only').check();
+    await expect(panel.locator(`img[src="/api/admin/images/${unused.id}/file"]`)).toBeVisible();
+    const stalePage = page.waitForResponse((response) => response.url().includes('cursor=stale-cursor'));
+    release();
+    await (await stalePage).finished();
+    // Two frames after the answer is read, React has rendered whatever it did with it.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(panel.locator(`img[src="/api/admin/images/${unused.id}/file"]`)).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+    await expect(panel.getByText('Stale page article')).toHaveCount(0);
+  });
 });
 
 test.describe('settings (CFG-6, CFG-7)', () => {

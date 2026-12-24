@@ -46,11 +46,13 @@ export function ImagesPanel() {
   }, [describe, load]);
 
   async function loadMore() {
-    if (!images?.nextCursor) return;
+    const started = images;
+    if (!started?.nextCursor) return;
     setLoadingMore(true);
     try {
-      const next = await listImages({ unused: unusedOnly, limit: 50, cursor: images.nextCursor });
-      setImages((current) => current && { ...next, items: [...current.items, ...next.items] });
+      const next = await listImages({ unused: unusedOnly, limit: 50, cursor: started.nextCursor });
+      // A reload (the filter, a delete, the clean-up) replaced the list meanwhile: this page belongs to the old one.
+      setImages((current) => (current === started ? { ...next, items: [...started.items, ...next.items] } : current));
     } catch (cause) {
       setError(describe(cause));
     } finally {

@@ -183,6 +183,13 @@ export class ImageRepository {
   async releaseArticle(articleId: string) {
     assertDataWrite();
     const pool = await this.db.pool();
+    // UPL-2: the upload rows first, in ID order, like lockForSave() and the deletes, then their uses.
+    await pool.query(
+      `SELECT id FROM article_images
+       WHERE id IN (SELECT upload_id FROM upload_uses WHERE target_type = 'article' AND target_id = $1)
+       ORDER BY id FOR UPDATE`,
+      [articleId],
+    );
     const result = await pool.query(
       `WITH released AS (
          DELETE FROM upload_uses WHERE target_type = 'article' AND target_id = $1 RETURNING upload_id
@@ -200,20 +207,36 @@ export class ImageRepository {
 
   /**
    * UPL-3: deletes the uploads unused since before `before`, and returns
-   * them, for their files. The condition is in the `DELETE` itself, so a save
-   * that has just added a use (and holds the row) is never undone (BAK-12).
+   * them, for their files (UPL-2, `deleteUnused()`).
    */
   async deleteUnusedSince(before: Date) {
     assertDataWrite();
-    const pool = await this.db.pool();
-    const result = await pool.query<Row>(
-      `DELETE FROM article_images
-       WHERE unused_since IS NOT NULL AND unused_since < $1
-       RETURNING ${returning}`,
-      [before],
-    );
-    return result.rows.map(toImage);
+    return deleteUnused(await this.db.pool(), before);
   }
+}
+
+/**
+ * Deletes the uploads unused now (since before `before`, if given). UPL-2: the
+ * rows are locked first in ID order, like `lockForSave()`, so a save of
+ * several uploads and this delete never deadlock; the lock waits for a save
+ * holding a row and then re-checks the condition, and the `DELETE` checks it
+ * again, so a save that has just added a use is never undone (BAK-12).
+ */
+async function deleteUnused(pool: Sql, before: Date | null) {
+  const locked = await pool.query<{ id: string }>(
+    `SELECT id FROM article_images
+     WHERE unused_since IS NOT NULL AND ($1::timestamptz IS NULL OR unused_since < $1)
+     ORDER BY id FOR UPDATE`,
+    [before],
+  );
+  if (!locked.rows.length) return [];
+  const result = await pool.query<Row>(
+    `DELETE FROM article_images
+     WHERE id = ANY($1::uuid[]) AND unused_since IS NOT NULL AND ($2::timestamptz IS NULL OR unused_since < $2)
+     RETURNING ${returning}`,
+    [locked.rows.map((row) => row.id), before],
+  );
+  return result.rows.map(toImage);
 }
 
 /** An upload as the Images tab lists it (spec UPL-4). */
@@ -351,15 +374,13 @@ export class AdminImageRepository {
   }
 
   /**
-   * UPL-4's clean-up: deletes every upload unused now, however recently. The
-   * condition is in the `DELETE` itself (UPL-2), so an upload a save is
-   * starting to use stays.
+   * UPL-4's clean-up: deletes every upload unused now, however recently. An
+   * upload a save is starting to use stays (UPL-2, `deleteUnused()`).
    */
   async deleteUnused() {
     assertDataWrite();
     const pool = await this.db.pool();
-    const result = await pool.query<Row>(`DELETE FROM article_images WHERE unused_since IS NOT NULL RETURNING ${returning}`);
-    return result.rows.map(toImage);
+    return deleteUnused(pool, null);
   }
 }
 
