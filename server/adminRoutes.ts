@@ -73,7 +73,7 @@ export function authenticationHook(options: AuthenticationHookOptions) {
     if (route.auth === 'none') return;
     // The BAK-11 recovery session was recognised at admission; the restored sessions table is never consulted.
     if (route.auth === 'admin' && request.admission?.recovery) return;
-    if (route.auth === 'memberOptional') {
+    if (route.auth === 'viewer') {
       // A visitor, unless a valid member cookie came along; the Admin cookie is never read here.
       const token = request.cookies[memberSessionCookie];
       if (!token) return;

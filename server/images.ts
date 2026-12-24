@@ -11,21 +11,23 @@ import { HttpError, invalidField } from './http.js';
 import { ImageRepository, type ImageMime, type ImageRow } from './repository/images.js';
 
 /**
- * Images in articles (#74). Members upload PNG, JPEG, WebP and GIF files,
- * checked by their magic bytes and never trusted by name or declared type
- * (SEC-9). Each file is stored as `<uploadsDir>/<uuid>.<ext>` (DATA-9) and
- * its row in `article_images`. An image is pending, and visible only to its
- * uploader, until a save of an article that references it attaches it; from
- * then on it is read like its article, and it is deleted with the article or
- * once neither the article nor any revision references it; since every
- * revision is kept (#86), that is with the article. Pending
- * images expire after `pendingImageHours`.
+ * Images in articles (#74) and their management (spec §7.4). Members upload
+ * PNG, JPEG, WebP and GIF files, checked by their magic bytes and never
+ * trusted by name or declared type (SEC-9). Each file is stored as
+ * `<uploadsDir>/<uuid>.<ext>` (DATA-9) and its row in `article_images`.
+ *
+ * An upload is unused until a save of an article that shows it records the
+ * use (`upload_uses`, UPL-2); an article uses it as long as its content or
+ * any kept revision shows it, which with the complete history (#86) is until
+ * the article is deleted. Its uploader may always read it; anyone else reads
+ * it like the article versions that show it (SEC-9). Uploads unused for
+ * `unusedImageHours` are deleted by the hourly job (UPL-3).
  */
 
 export type { ImageMime } from './repository/images.js';
 
-/** How long an upload may stay unattached before the expiry job deletes it. */
-export const pendingImageHours = 24;
+/** UPL-3: how long an upload may stay unused before the expiry job deletes it. Fixed, not a setting. */
+export const unusedImageHours = 24;
 
 export const imageExtensions: Record<ImageMime, string> = {
   'image/png': 'png',
@@ -157,7 +159,7 @@ export class ImageService {
 
   /**
    * `POST /api/images`: checks the uploaded file, writes it under a new name
-   * and records it as `actor`'s pending image, in this data write. The file
+   * and records it as `actor`'s unused upload, in this data write. The file
    * goes again if the write rolls back.
    */
   async upload(upload: UploadedFile, actor: Actor, maxBytes: number): Promise<StoredImage> {
@@ -198,9 +200,9 @@ export class ImageService {
   }
 
   /**
-   * `GET /api/images/{id}`: the image and its file, if the reader may see it.
-   * A visitor reads at level 0, and only while public browsing is on.
-   * Anything else is `404 not_found`, never `403` (API-5, #74).
+   * `GET /api/images/{id}`: the image and its file, if the reader may see it
+   * (SEC-9). A visitor reads at level 0, and only while public browsing is
+   * on. Anything else is `404 not_found`, never `403` (API-5, #74).
    */
   async read(id: string, actor: Actor | null, publicBrowsing: boolean) {
     if (!isUuidV4(id) || (!actor && !publicBrowsing)) throw new NotFoundError('Image not found.');
@@ -216,55 +218,74 @@ export class ImageService {
   }
 
   /**
-   * Before an article is created or saved (`articleId` null for a new one):
-   * every image the content references must be the article's own, or a
-   * pending upload of the member saving it. Another article's image, or
-   * another member's pending one, answers `400` with `image_unavailable` on
-   * `content`, so an image cannot be shown at a lower level by copying its
-   * URL. References to unknown IDs are left alone. The images are locked for
-   * the rest of the write. Returns the pending IDs to attach after the save.
+   * After an article write, inside it (`article` as saved, at its new
+   * version): every image the content shows must be one the article already
+   * uses, or an unused upload of the member saving it (SEC-9; stricter than
+   * the spec, so an image never moves to another article, and so never to a
+   * lower level). Anything else answers `400` with `image_unavailable` on
+   * `content`: another article's image, another member's upload, and an image
+   * that does not exist (or was deleted in the meantime, UPL-2) unless an
+   * earlier version of this article showed it, since deleting an image keeps
+   * the text that shows it (UPL-4). The images are locked for the rest of the
+   * write. Returns the uploads the article starts to use.
    */
-  async checkReferences(articleId: string | null, content: string, actor: Actor) {
-    const images = await this.repository.lockForSave(imageReferences(content));
-    const pending: string[] = [];
+  async checkReferences(article: { id: string; version: number }, content: string, actor: Actor) {
+    const ids = imageReferences(content);
+    const images = await this.repository.lockForSave(ids);
+    const refuse = (id: string): never => {
+      throw invalidField('content', 'image_unavailable', `The content shows image ${id}, which belongs to another article or member, or no longer exists. Upload the image again.`);
+    };
+    const found = new Set(images.map((image) => image.id));
+    const missing = ids.filter((id) => !found.has(id));
+    if (missing.length) {
+      const shown = await this.repository.shownBefore(article.id, article.version, missing);
+      for (const id of missing) if (!shown.has(id)) refuse(id);
+    }
+    const adding: string[] = [];
     for (const image of images) {
-      if (articleId !== null && image.articleId === articleId) continue;
-      if (image.articleId === null && image.uploadedBy === actor.sub) {
-        pending.push(image.id);
+      if (image.usedBy.includes(article.id)) continue;
+      if (!image.usedBy.length && image.uploaderType === 'member' && image.uploadedBy === actor.sub) {
+        adding.push(image.id);
         continue;
       }
-      throw invalidField('content', 'image_unavailable', `The content shows image ${image.id}, which belongs to another article or member. Upload the image again.`);
+      refuse(image.id);
     }
-    return pending;
+    return adding;
   }
 
-  /** After a save: attaches the member's pending images, then deletes the article's images nothing references any more. */
-  async afterSave(articleId: string, pending: readonly string[], actor: Actor) {
-    await this.repository.attach(articleId, pending, actor.sub);
-    this.removeFilesAfterCommit(await this.repository.deleteUnreferenced(articleId));
+  /** After the check: records the article's new uses (UPL-2), in the same write. */
+  async afterSave(articleId: string, adding: readonly string[]) {
+    await this.repository.recordUses(articleId, adding);
   }
 
-  /** Before an article is deleted: its image rows go with it (`ON DELETE CASCADE`), their files after the commit. */
-  async beforeDelete(articleId: string) {
+  /**
+   * After an article is deleted, in the same data write: its uses go, and its
+   * images become unused (UPL-2). Their uploaders still read them, and the
+   * expiry job deletes them 24 hours later (UPL-3). It runs after the delete,
+   * so a delete locks the article row before the image rows, in the same
+   * order as a save (`checkReferences()`), and the two never deadlock.
+   * `upload_uses.target_id` has no foreign key, so the uses are still there.
+   */
+  async afterDelete(articleId: string) {
     assertDataWrite();
-    this.removeFilesAfterCommit(await this.repository.ofArticle(articleId));
+    await this.repository.releaseArticle(articleId);
   }
 
-  /** The expiry job: deletes pending images older than `pendingImageHours`. */
-  async expirePending(now: Date) {
-    const expired = await this.repository.deleteExpiredPending(new Date(now.getTime() - pendingImageHours * 3_600_000));
+  /** UPL-3: deletes the uploads unused for more than `unusedImageHours`; their files go after the commit. */
+  async expireUnused(now: Date) {
+    const expired = await this.repository.deleteUnusedSince(new Date(now.getTime() - unusedImageHours * 3_600_000));
     this.removeFilesAfterCommit(expired);
-    return expired.length;
+    return { deleted: expired.length, bytes: expired.reduce((total, image) => total + image.sizeBytes, 0) };
   }
 }
 
 /**
- * Runs the expiry job now and every hour, admitted under the activity lease
+ * UPL-3: runs the expiry job at startup and then every hour, admitted under the activity lease
  * (BAK-12) and as a data write (BAK-8), so it pauses during a restore and
  * waits during a backup.
  */
 export function startImageExpiry(
-  images: Pick<ImageService, 'expirePending'>,
+  images: Pick<ImageService, 'expireUnused'>,
   dataWrite: <T>(work: () => Promise<T>) => Promise<T>,
   admit: () => Promise<{ release(): void } | null>,
   log: { info(details: object, message: string): void; error(details: object, message: string): void },
@@ -280,8 +301,8 @@ export function startImageExpiry(
     }
     if (!admission) return;
     try {
-      const deleted = await dataWrite(() => images.expirePending(now()));
-      if (deleted) log.info({ source: 'uploads', deleted }, `Deleted ${deleted} image upload${deleted === 1 ? '' : 's'} no article used within ${pendingImageHours} hours.`);
+      const { deleted, bytes } = await dataWrite(() => images.expireUnused(now()));
+      if (deleted) log.info({ source: 'uploads', deleted, bytes }, `Deleted ${deleted} image upload${deleted === 1 ? '' : 's'} (${bytes} bytes) unused for more than ${unusedImageHours} hours.`);
     } catch (error) {
       log.error({ source: 'uploads', err: error }, 'The expiry of unused image uploads failed.');
     } finally {

@@ -132,7 +132,7 @@ async function main() {
     throw error;
   }));
   await retention.first;
-  // #74: unused image uploads expire after 24 hours; checked now and every hour, as a data write (BAK-8).
+  // UPL-3: uploads unused for 24 hours expire; checked at startup and every hour, as a data write (BAK-8).
   const imageExpiry = startImageExpiry(
     new ImageService(context),
     (work) => withDataWrite(context.db, work),

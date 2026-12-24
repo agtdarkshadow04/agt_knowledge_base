@@ -21,14 +21,14 @@ export const SECURITY = {
   /** Member writes, logout included (AUTH-1 deviation, SEC-5). */
   memberWrite: [{ memberSessionCookie: [], csrfHeader: [] }],
   /** Reads open to visitors that answer more to a signed-in member (images, #74). */
-  memberOptional: [{}, { memberSessionCookie: [] }],
+  viewer: [{}, { memberSessionCookie: [] }],
 } as const;
 
 /** The `security` value of a route, from its auth mode and CSRF requirement. */
 export function routeSecurity(route: Pick<CompiledRoute, 'auth' | 'csrf' | 'method'>) {
   if (route.auth === 'admin') return route.method === 'GET' ? SECURITY.adminRead : SECURITY.adminWrite;
   if (route.auth === 'member') return route.method === 'GET' ? SECURITY.memberRead : SECURITY.memberWrite;
-  if (route.auth === 'memberOptional') return SECURITY.memberOptional;
+  if (route.auth === 'viewer') return SECURITY.viewer;
   return route.csrf ? SECURITY.csrfOnly : SECURITY.none;
 }
 

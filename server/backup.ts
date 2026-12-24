@@ -10,7 +10,7 @@ import { lockedSettingKeys, type AppContext } from './context.js';
 import { applyAppMigrations, MIGRATIONS, schemaVersion, type ConnectionParameters } from './db.js';
 import { detectImageType, imageFileName, storedImageName, uploadsDirectory } from './images.js';
 import { ping } from './repository.js';
-import { allImages, type ImageRow } from './repository/images.js';
+import { allImages, type StoredImageRow } from './repository/images.js';
 import * as sqlBackup from './repository/backup.js';
 import { advisoryUnlock, tryAdvisoryLock } from './repository/control.js';
 import { restoreWarnings, type RestoreWarningCode } from './backupCodes.js';
@@ -52,10 +52,11 @@ export const EXPECTED_TABLES = [
   'sessions',
   'member_sessions',
   'article_images',
+  'upload_uses',
 ] as const;
 
 /** The schema version that created each table added after 2.0.0, so older backups still restore (BAK-7). */
-const tableSince: Partial<Record<typeof EXPECTED_TABLES[number], number>> = { article_images: 22 };
+const tableSince: Partial<Record<typeof EXPECTED_TABLES[number], number>> = { article_images: 22, upload_uses: 24 };
 
 /** The tables a dump of schema `version` has. */
 function expectedTablesAt(version: number) {
@@ -366,7 +367,7 @@ export class BackupService {
    * the BAK-3 check.
    */
   private async copyImages(run: OperationRun, directory: string) {
-    const rows: ImageRow[] = await run.control((client) => allImages(client));
+    const rows: StoredImageRow[] = await run.control((client) => allImages(client));
     const uploads = uploadsDirectory(this.context.config);
     const copied: Array<{ path: string; file: string }> = [];
     if (rows.length) await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -859,7 +860,7 @@ async function inspectRestored(client: Pick<pg.Client, 'query'>, locked: string[
  * file a row: with the row's extension, size and SHA-256, and contents of the
  * row's type by their magic bytes (SEC-9). Returns the files to restore.
  */
-async function checkImages(rows: readonly ImageRow[], entries: readonly ExtractedEntry[]) {
+async function checkImages(rows: readonly StoredImageRow[], entries: readonly ExtractedEntry[]) {
   const byName = new Map(rows.map((row) => [imageFileName(row), row]));
   const files: Array<{ name: string; file: string }> = [];
   for (const entry of entries) {

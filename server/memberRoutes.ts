@@ -52,14 +52,14 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
   const settings = new SettingsService(context);
 
   /**
-   * #74: after an article write, in the same data write. The images the
-   * content shows must be the article's own or the member's pending uploads
-   * (checked after the write, so a refused write answers as before); those
-   * are attached, and images nothing references any more are deleted.
+   * #74, UPL-2: after an article write, in the same data write. The images
+   * the content shows must be the article's own or the member's unused
+   * uploads (checked after the write, so a refused write answers as before);
+   * the article's new uses are recorded.
    */
-  async function saveImages<A extends { id: string; content: string }>(article: A, actor: Actor) {
-    const pending = await images.checkReferences(article.id, article.content, actor);
-    await images.afterSave(article.id, pending, actor);
+  async function saveImages<A extends { id: string; version: number; content: string }>(article: A, actor: Actor) {
+    const adding = await images.checkReferences(article, article.content, actor);
+    await images.afterSave(article.id, adding);
     return article;
   }
 
@@ -142,9 +142,10 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
         const version = Number(request.query.version);
         if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.');
         const id = articleId(request);
-        // #74: the image rows go with the article; their files once the delete has committed.
-        await images.beforeDelete(id);
         await service.delete(id, version, requireActor(request));
+        // UPL-2: the article's images become unused; the expiry job deletes them 24 hours later (UPL-3).
+        // After the delete, so the article row is locked before the image rows, as in a save.
+        await images.afterDelete(id);
         return noContent();
       }
       default:
