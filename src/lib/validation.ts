@@ -210,6 +210,14 @@ const memberListSchema = z.object({
   cursor: z.string().max(1000).default(''),
 });
 
+/** The Images tab's list (spec UPL-4). */
+const adminImageListSchema = z.object({
+  unused: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  uploader: z.string().refine((value) => value === '' || isUuidV4(value), 'A member ID is a UUID.').default('').transform((value) => value.toLowerCase()),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(1000).default(''),
+});
+
 const userListSchema = z.object({
   search: z.string().trim().max(200).default(''),
   role: z.enum(['all', ...roles]).default('all'),
@@ -311,6 +319,15 @@ export function parseMemberListQuery(query: Record<string, string | string[] | u
     q: first(query.q),
     role: first(query.role),
     active: first(query.active),
+    limit: first(query.limit),
+    cursor: first(query.cursor),
+  });
+}
+
+export function parseAdminImageListQuery(query: Record<string, string | string[] | undefined>) {
+  return adminImageListSchema.parse({
+    unused: first(query.unused),
+    uploader: first(query.uploader),
     limit: first(query.limit),
     cursor: first(query.cursor),
   });

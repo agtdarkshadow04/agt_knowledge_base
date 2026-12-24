@@ -300,6 +300,25 @@ Members put images in articles (#74). An image is a file of its own, shown in Ma
   image never becomes readable at a lower level than the article it came from. A path that an earlier version of
   the same article already showed is kept as it is, even if its image no longer exists.
 - **Backups** include every image file (`uploads/<id>.<ext>`), and a restore puts them back with the database.
+- **The Admin's Images tab** (spec UPL-4) uses admin routes only, with the Admin session (and `x-agt-request: 1`
+  on its writes):
+  - `GET /api/admin/images` lists every upload, newest first, whatever its articles' levels: `{ items, nextCursor }`
+    (API-8), with `limit` (1–200, default 50), `cursor`, `unused=true` (only uploads no article uses) and
+    `uploader=<member ID>`. Each item has `id`, `mimeType`, `sizeBytes`, `sha256`, `createdAt`, `unusedSince`
+    (`null` while used; the upload is deleted 24 hours later), `uploader` (`{ type: "member", id, username? }`,
+    or `{ type: "deleted_member" }` once the member is deleted), `useCount` and `uses`, at most 20
+    `{ targetType: "article", targetId, title, url }`.
+  - `GET /api/admin/images/summary` answers `{ count, totalBytes, unusedCount, unusedBytes }`.
+  - `GET /api/admin/images/{id}/file` is any upload's file, for the tab's previews, answered like
+    `GET /api/images/{id}`.
+  - `DELETE /api/admin/images/{id}` deletes the upload, its uses and its file, whatever uses it (`204`). The
+    articles keep their Markdown and their version: the image no longer loads in them, and saving them keeps
+    the path (see *Saving*). Backups made before keep the file, and restoring one brings it back.
+  - `POST /api/admin/images/cleanup` deletes every upload unused now, however recently it was uploaded, and
+    answers `{ deleted, bytes }`. An upload that a save is starting to use at the same moment stays (UPL-2).
+
+  The two writes are audited (UPL-6) with the upload's ID, type, size and use count, or the clean-up's count and
+  bytes; the reads are not.
 
 ## Limits and caching
 

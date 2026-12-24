@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [3.1.0] - Unreleased
 
+### Added
+
+- **Admin Images tab (spec UPL-4, UPL-6, UI-8):** a new **Images** tab, between Data and Members, lists every
+  uploaded image with a preview, its type, size, upload time and uploader, and the articles that use it, or when it
+  expires if unused. It shows how many images there are and how much space they take, filters to unused images,
+  deletes an image whatever uses it, and removes every unused image at once, each after a confirmation. Deleting an
+  image keeps the articles' text: the image no longer loads in them. New admin routes: `GET /api/admin/images`,
+  `GET /api/admin/images/summary`, `GET /api/admin/images/{id}/file`, `DELETE /api/admin/images/{id}` and
+  `POST /api/admin/images/cleanup`; the two writes are audited with the image's type, size and use count.
+
 ### Changed
 
 - **Spec:** the app follows AGT Web Application Specification **8.1.0** (tag `v8.1.0`). 8.0.0 standardizes uploaded

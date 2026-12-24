@@ -45,7 +45,7 @@ async function adminPage(browser: Browser, options: { width?: number } = {}) {
 
 /** The member pages a Moderator sees, by URL. */
 const memberPages = () => ['/', `/?article=${articleId}`, `/?article=${articleId}&view=history`, '/?view=new', `/?article=${articleId}&view=edit`, '/?view=tags'];
-const adminTabs = ['Members', 'Data', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API'];
+const adminTabs = ['Data', 'Images', 'Members', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API'];
 
 /** Waits until the page's requests are done and nothing is loading any more: networkidle alone can come before a panel renders its data. */
 async function loaded(page: Page) {

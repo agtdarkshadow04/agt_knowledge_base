@@ -8,7 +8,7 @@ import { afterCommit, afterRollback, assertDataWrite } from './dataWrite.js';
 import type { Actor } from './domain.js';
 import { NotFoundError } from './domain.js';
 import { HttpError, invalidField } from './http.js';
-import { ImageRepository, type ImageMime, type ImageRow } from './repository/images.js';
+import { AdminImageRepository, ImageRepository, type AdminImageRow, type ImageMime, type ImageRow } from './repository/images.js';
 
 /**
  * Images in articles (#74) and their management (spec §7.4). Members upload
@@ -192,7 +192,7 @@ export class ImageService {
   }
 
   /** Deletes the files of removed images once the write has committed. */
-  private removeFilesAfterCommit(images: readonly ImageRow[]) {
+  removeFilesAfterCommit(images: readonly ImageRow[]) {
     if (!images.length) return;
     afterCommit(async () => {
       for (const image of images) await rm(this.path(image), { force: true });
@@ -276,6 +276,78 @@ export class ImageService {
     const expired = await this.repository.deleteUnusedSince(new Date(now.getTime() - unusedImageHours * 3_600_000));
     this.removeFilesAfterCommit(expired);
     return { deleted: expired.length, bytes: expired.reduce((total, image) => total + image.sizeBytes, 0) };
+  }
+}
+
+/** An upload as an admin response shows it (spec UPL-4). */
+function adminImage(row: AdminImageRow) {
+  const uploader = row.uploaderType === 'member'
+    ? row.uploadedBy
+      ? { type: 'member' as const, id: row.uploadedBy, ...(row.uploaderUsername ? { username: row.uploaderUsername } : {}) }
+      : { type: 'deleted_member' as const }
+    : { type: row.uploaderType };
+  return {
+    id: row.id,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    sha256: row.sha256,
+    createdAt: row.createdAt.toISOString(),
+    unusedSince: row.unusedSince?.toISOString() ?? null,
+    uploader,
+    useCount: row.useCount,
+    uses: row.uses.map((use) => ({ ...use, url: `/?article=${use.targetId}` })),
+  };
+}
+
+/**
+ * The Images tab (spec UPL-4): every upload and every use, whatever its
+ * visibility (SEC-9), through admin routes only. Deleting an upload never
+ * rewrites article Markdown (SEC-12); the file goes after the commit.
+ */
+export class AdminImageService {
+  private readonly repository: AdminImageRepository;
+  private readonly images: ImageService;
+
+  constructor(context: Pick<AppContext, 'config' | 'db'>) {
+    this.repository = new AdminImageRepository(context.db);
+    this.images = new ImageService(context);
+  }
+
+  async list(query: { unused: boolean; uploader: string; limit: number; cursor: string }) {
+    const page = await this.repository.list(query);
+    return { items: page.items.map(adminImage), nextCursor: page.nextCursor };
+  }
+
+  summary() {
+    return this.repository.summary();
+  }
+
+  /** `GET /api/admin/images/{id}/file`: any upload's file, or `404 not_found`. */
+  async file(id: string) {
+    const image = isUuidV4(id) ? await this.repository.find(id.toLowerCase()) : null;
+    if (!image) throw new NotFoundError('Image not found.');
+    const path = this.images.path(image);
+    try {
+      await stat(path);
+    } catch {
+      throw new NotFoundError('Image not found.');
+    }
+    return { image, path };
+  }
+
+  /** `DELETE /api/admin/images/{id}`: the upload and its uses, whatever uses it; the file after the commit. */
+  async delete(id: string) {
+    const image = isUuidV4(id) ? await this.repository.delete(id.toLowerCase()) : null;
+    if (!image) throw new NotFoundError('Image not found.');
+    this.images.removeFilesAfterCommit([image]);
+    return image;
+  }
+
+  /** `POST /api/admin/images/cleanup`: every upload unused now, however recently. */
+  async cleanUp() {
+    const deleted = await this.repository.deleteUnused();
+    this.images.removeFilesAfterCommit(deleted);
+    return { deleted: deleted.length, bytes: deleted.reduce((total, image) => total + image.sizeBytes, 0) };
   }
 }
 

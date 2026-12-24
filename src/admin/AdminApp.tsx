@@ -13,12 +13,13 @@ import { AccountPanel } from './AccountPanel';
 import { adminUnauthorizedEvent, completeSetup, getServerLogSummary, getSession, getSetupStatus, markServerLogSeen, signIn, signOut } from './api';
 import { BackupPanel } from './BackupPanel';
 import { DataPanel } from './DataPanel';
+import { ImagesPanel } from './ImagesPanel';
 import { AuditLogPanel } from './AuditLogPanel';
 import { ServerLogPanel } from './ServerLogPanel';
 import { SettingsPanel } from './SettingsPanel';
 import type { AdminSession, ServerLogSummary, SetupStatus } from './types';
 import { MembersPanel } from './MembersPanel';
-import { ArchiveIcon, BracesIcon, ClipboardListIcon, DatabaseIcon, KeyRoundIcon, LockKeyholeIcon, LogInIcon, LogOutIcon, ScrollTextIcon, SettingsIcon, ShieldCheckIcon, UsersIcon } from '../components/Icons';
+import { ArchiveIcon, BracesIcon, ClipboardListIcon, DatabaseIcon, ImageIcon, KeyRoundIcon, LockKeyholeIcon, LogInIcon, LogOutIcon, ScrollTextIcon, SettingsIcon, ShieldCheckIcon, UsersIcon } from '../components/Icons';
 
 type Phase =
   | { name: 'loading' }
@@ -27,7 +28,7 @@ type Phase =
   | { name: 'login'; notice?: Notice }
   | { name: 'dashboard'; session: AdminSession };
 
-type Tab = 'members' | 'data' | 'settings' | 'backup' | 'serverLog' | 'auditLog' | 'account' | 'api';
+type Tab = 'members' | 'data' | 'images' | 'settings' | 'backup' | 'serverLog' | 'auditLog' | 'account' | 'api';
 
 /** Why the sign-in screen is shown again; the text is translated where it is shown. */
 type Notice = 'signedOut' | 'sessionEnded' | 'restored';
@@ -39,8 +40,10 @@ const ApiPanel = lazy(async () => ({ default: (await import('./ApiPanel')).ApiPa
 
 /** UI-8: the resource tabs, then Settings, Server log, Audit log, Backup & restore and Account; the API reference last. */
 const tabs: { id: Tab; icon: typeof UsersIcon }[] = [
-  { id: 'members', icon: UsersIcon },
   { id: 'data', icon: DatabaseIcon },
+  // UI-8: Images after the content tabs, before Members (UPL-4).
+  { id: 'images', icon: ImageIcon },
+  { id: 'members', icon: UsersIcon },
   { id: 'settings', icon: SettingsIcon },
   { id: 'serverLog', icon: ScrollTextIcon },
   { id: 'auditLog', icon: ClipboardListIcon },
@@ -210,6 +213,7 @@ function Dashboard({ session, onSessionChange, onSignedOut }: {
       <div className="admin-tab-panel" role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} tabIndex={0}>
         {tab === 'members' && <MembersPanel />}
         {tab === 'data' && <DataPanel />}
+        {tab === 'images' && <ImagesPanel />}
         {tab === 'settings' && <SettingsPanel />}
         {tab === 'serverLog' && <ServerLogPanel />}
         {tab === 'auditLog' && <AuditLogPanel />}

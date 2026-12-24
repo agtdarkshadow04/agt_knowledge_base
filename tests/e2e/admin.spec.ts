@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
-import { admin } from './fixtures';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { admin, auth, createArticle, csrf, expectAccessible, expectDialogBehaviour } from './fixtures';
 
 /**
  * The admin panel (TEST-6, UI-8): sign-in and sessions, the tabs, the API
@@ -48,15 +48,16 @@ test.describe('sign-in and sessions', () => {
   test('signs in to every tab in the UI-8 order, moves between tabs with the arrow keys, and keeps nothing in localStorage', async ({ page }) => {
     await signIn(page);
     const tabs = page.getByRole('tab');
-    await expect(tabs).toHaveText(['Members', 'Data', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API']);
-    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(tabs).toHaveText(['Data', 'Images', 'Members', 'Settings', 'Server log', 'Audit log', 'Backup & restore', 'Account', 'API']);
+    // Members stays the tab the dashboard opens on.
+    const members = page.getByRole('tab', { name: 'Members' });
+    await expect(members).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tabpanel', { name: 'Members' })).toBeVisible();
-    await tabs.first().focus();
+    await members.focus();
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('tab', { name: 'Data' })).toBeFocused();
-    await page.keyboard.press('ArrowLeft');
-    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Settings' })).toBeFocused();
+    for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowLeft');
     await expect(page.getByRole('tab', { name: 'API' })).toHaveAttribute('aria-selected', 'true');
     expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   });
@@ -250,6 +251,108 @@ test.describe('logs (LOG-19, LOG-20)', () => {
     const query = new URL((await request).url()).searchParams;
     expect([query.get('outcome'), query.get('format')]).toEqual(['denied', 'csv']);
     expect((await download).suggestedFilename()).toMatch(/^agt-knowledge-base-audit-log-.+\.csv$/);
+  });
+});
+
+test.describe('images (UPL-4)', () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const gif = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64');
+
+  /** An Editor uploads a PNG an article shows and a GIF nothing uses. */
+  async function uploads(browser: Browser, title: string) {
+    const context = await browser.newContext({ storageState: auth.editor });
+    const upload = async (name: string, mimeType: string, buffer: Buffer) => {
+      const response = await context.request.post('/api/images', { headers: csrf, multipart: { image: { name, mimeType, buffer } } });
+      expect(response.status(), await response.text()).toBe(201);
+      return response.json() as Promise<{ id: string; url: string }>;
+    };
+    const used = await upload('portal.png', 'image/png', png);
+    const article = await createArticle(context.request, { title, content: `![The portal](${used.url})\n\nField notes from the portal.` });
+    const unused = await upload('glyph.gif', 'image/gif', gif);
+    await context.close();
+    return { used, unused, article };
+  }
+
+  test('lists uploads with their uses, deletes one after confirming, and removes the unused ones', async ({ browser, page }) => {
+    const { used, article } = await uploads(browser, `Image tab article ${Date.now()}`);
+    await signIn(page);
+    await openTab(page, 'Images');
+    const panel = page.getByRole('tabpanel', { name: 'Images' });
+    await expect(panel.getByRole('heading', { name: 'Uploaded images' })).toBeVisible();
+    // The image entries, not the lists of uses inside them.
+    const item = panel.locator('.admin-image-item').filter({ has: page.getByRole('link', { name: article.title }) });
+    await expect(item).toContainText('PNG');
+    await expect(item).toContainText('By hermes');
+    await expect(item.getByRole('link', { name: article.title })).toHaveAttribute('href', `/?article=${article.id}`);
+    await expect(item.getByRole('img')).toHaveAttribute('src', `/api/admin/images/${used.id}/file`);
+    await expect(item.getByRole('img')).toHaveAttribute('loading', 'lazy');
+    await expect(item.getByRole('img')).toHaveAttribute('alt', /^PNG image, /);
+    await expectAccessible(page, 'admin Images');
+
+    // Unused only hides the used upload.
+    await panel.getByLabel('Unused only').check();
+    await expect(item).toHaveCount(0);
+    await expect(panel.getByText('Unused.').first()).toBeVisible();
+    await panel.getByLabel('Unused only').uncheck();
+    await expect(item).toHaveCount(1);
+
+    // Delete asks first (A11Y-2), says how many articles use it, and changes nothing when cancelled.
+    await expectDialogBehaviour(page, item.getByRole('button', { name: 'Delete' }), 'Delete this image?', 'alertdialog');
+    await item.getByRole('button', { name: 'Delete' }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Delete this image?' });
+    await expect(confirm).toContainText('Articles that use it: 1.');
+    await expectAccessible(page, 'image delete dialog');
+    await confirm.getByRole('button', { name: 'Delete image' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'The image was deleted.' })).toBeVisible();
+    await expect(item).toHaveCount(0);
+    expect((await page.request.get(`/api/admin/images/${used.id}/file`)).status()).toBe(404);
+
+    // Remove unused images says how many and how big, then removes them all.
+    await panel.getByRole('button', { name: 'Remove unused images' }).click();
+    const cleanUp = page.getByRole('alertdialog', { name: 'Remove every unused image?' });
+    await expect(cleanUp).toContainText(/Images to remove: \d+/);
+    await cleanUp.getByRole('button', { name: 'Remove images' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /Removed \d+ unused images/ })).toBeVisible();
+    await panel.getByLabel('Unused only').check();
+    await expect(panel.getByText('No image is unused.')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Remove unused images' })).toBeDisabled();
+  });
+
+  test('drops a page of the unfiltered list that arrives after Unused only was ticked', async ({ browser, page }) => {
+    const { unused } = await uploads(browser, `Image tab paging ${Date.now()}`);
+    // A second page needs more than 50 uploads, so the unfiltered first page gets a cursor, and its second page,
+    // one used image, is held until the filtered list is shown.
+    const stale = {
+      id: crypto.randomUUID(), mimeType: 'image/png', sizeBytes: 68, sha256: '0'.repeat(64), createdAt: new Date(0).toISOString(),
+      unusedSince: null, uploader: { type: 'member', username: 'hermes' }, useCount: 1,
+      uses: [{ targetType: 'article', targetId: crypto.randomUUID(), title: 'Stale page article', url: '/?article=stale' }],
+    };
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/api\/admin\/images\?/, async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('cursor') === 'stale-cursor') {
+        await held;
+        return route.fulfill({ json: { items: [stale], nextCursor: 'after-stale' } });
+      }
+      if (url.searchParams.has('unused')) return route.fallback();
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...(await response.json()), nextCursor: 'stale-cursor' } });
+    });
+    await signIn(page);
+    await openTab(page, 'Images');
+    const panel = page.getByRole('tabpanel', { name: 'Images' });
+    await panel.getByRole('button', { name: 'Load more' }).click();
+    await panel.getByLabel('Unused only').check();
+    await expect(panel.locator(`img[src="/api/admin/images/${unused.id}/file"]`)).toBeVisible();
+    const stalePage = page.waitForResponse((response) => response.url().includes('cursor=stale-cursor'));
+    release();
+    await (await stalePage).finished();
+    // Two frames after the answer is read, React has rendered whatever it did with it.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(panel.locator(`img[src="/api/admin/images/${unused.id}/file"]`)).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+    await expect(panel.getByText('Stale page article')).toHaveCount(0);
   });
 });
 
