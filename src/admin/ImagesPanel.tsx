@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingState } from '../components/States';
 import { formatTranslation } from '../translations';
@@ -29,6 +29,12 @@ export function ImagesPanel() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AdminImage | null>(null);
   const [confirmCleanUp, setConfirmCleanUp] = useState(false);
+  /** The list's load failed after the panel was shown: the alert says why, and nothing claims to be loading. */
+  const [listFailed, setListFailed] = useState(false);
+  const summaryHeading = useRef<HTMLHeadingElement>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  /** Where focus goes once a dialog has closed, if its opener is gone or disabled (A11Y-2). */
+  const focusAfterClose = useRef<HTMLElement | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const [nextSummary, nextImages] = await Promise.all([getImageSummary(signal), listImages({ unused: unusedOnly, limit: 50 }, signal)]);
@@ -38,9 +44,14 @@ export function ImagesPanel() {
 
   useEffect(() => {
     const controller = new AbortController();
+    // A new filter starts afresh: no earlier error, and not the previous filter's list.
+    setError('');
+    setImages(null);
+    setListFailed(false);
     load(controller.signal).catch((cause) => {
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
       setError(describe(cause));
+      setListFailed(true);
     });
     return () => controller.abort();
   }, [describe, load]);
@@ -49,6 +60,7 @@ export function ImagesPanel() {
     const started = images;
     if (!started?.nextCursor) return;
     setLoadingMore(true);
+    setError('');
     try {
       const next = await listImages({ unused: unusedOnly, limit: 50, cursor: started.nextCursor });
       // A reload (the filter, a delete, the clean-up) replaced the list meanwhile: this page belongs to the old one.
@@ -67,6 +79,8 @@ export function ImagesPanel() {
     try {
       await deleteImage(image.id);
       setNotice(a.images.deleted);
+      // The reload removes the Delete button that opened the dialog.
+      focusAfterClose.current = listHeading.current;
       await load();
     } catch (cause) {
       setError(describe(cause));
@@ -83,6 +97,8 @@ export function ImagesPanel() {
     try {
       const result = await cleanUpImages();
       setNotice(formatTranslation(a.images.cleanedUp, { count: number(result.deleted), size: bytes(result.bytes) }));
+      // With nothing left unused, the reload disables the button that opened the dialog.
+      focusAfterClose.current = summaryHeading.current;
       await load();
     } catch (cause) {
       setError(describe(cause));
@@ -91,6 +107,15 @@ export function ImagesPanel() {
       setConfirmCleanUp(false);
     }
   }
+
+  // Once a dialog has closed and could not give focus back to its opener, focus goes to the heading set above,
+  // not to <body>.
+  useEffect(() => {
+    if (pendingDelete || confirmCleanUp || !focusAfterClose.current) return;
+    const target = focusAfterClose.current;
+    focusAfterClose.current = null;
+    if (document.activeElement === document.body || !document.activeElement) target.focus();
+  }, [pendingDelete, confirmCleanUp]);
 
   function uploaderText(image: AdminImage) {
     switch (image.uploader.type) {
@@ -101,14 +126,14 @@ export function ImagesPanel() {
     }
   }
 
-  if (!summary || !images) return error ? <p className="error-note" role="alert">{error}</p> : <LoadingState message={a.images.loading} />;
+  if (!summary) return error ? <p className="error-note" role="alert">{error}</p> : <LoadingState message={a.images.loading} />;
 
   return (
     <div className="admin-data-sections">
       {error && <p className="error-note" role="alert">{error}</p>}
       <div role="status" aria-live="polite">{notice && <p className="success-note">{notice}</p>}</div>
       <section className="admin-panel" aria-labelledby="images-summary-title">
-        <h2 id="images-summary-title">{a.images.summaryTitle}</h2>
+        <h2 id="images-summary-title" ref={summaryHeading} tabIndex={-1}>{a.images.summaryTitle}</h2>
         <dl className="stats-grid">
           <div><dt>{a.images.count}</dt><dd>{number(summary.count)}</dd></div>
           <div><dt>{a.images.totalBytes}</dt><dd>{bytes(summary.totalBytes)}</dd></div>
@@ -122,10 +147,11 @@ export function ImagesPanel() {
       </section>
       <section className="admin-panel" aria-labelledby="images-list-title">
         <div className="admin-panel-heading">
-          <h2 id="images-list-title">{a.images.listTitle}</h2>
+          <h2 id="images-list-title" ref={listHeading} tabIndex={-1}>{a.images.listTitle}</h2>
           <label className="check-field"><input type="checkbox" checked={unusedOnly} onChange={(event) => { setUnusedOnly(event.target.checked); }} /> {a.images.unusedOnly}</label>
         </div>
-        {images.items.length === 0
+        {!images ? (!listFailed && <LoadingState message={a.images.loading} />)
+          : images.items.length === 0
           ? <p className="field-help">{unusedOnly ? a.images.emptyUnused : a.images.empty}</p>
           : (
             <ul className="admin-image-list">
@@ -163,7 +189,7 @@ export function ImagesPanel() {
               })}
             </ul>
           )}
-        {images.nextCursor && <nav className="pagination" aria-label={a.images.more}><button className="button button-secondary" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? t.common.loading : a.images.loadMore}</button></nav>}
+        {images?.nextCursor && <nav className="pagination" aria-label={a.images.more}><button className="button button-secondary" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? t.common.loading : a.images.loadMore}</button></nav>}
       </section>
       {pendingDelete && (
         <ConfirmDialog

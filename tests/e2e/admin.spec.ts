@@ -302,20 +302,61 @@ test.describe('images (UPL-4)', () => {
     const confirm = page.getByRole('alertdialog', { name: 'Delete this image?' });
     await expect(confirm).toContainText('Articles that use it: 1.');
     await expectAccessible(page, 'image delete dialog');
-    await confirm.getByRole('button', { name: 'Delete image' }).click();
+    await confirm.getByRole('button', { name: 'Delete image' }).press('Enter');
     await expect(page.getByRole('status').filter({ hasText: 'The image was deleted.' })).toBeVisible();
     await expect(item).toHaveCount(0);
+    // The reload removed the Delete button that opened the dialog, so focus goes to the list heading, not <body>.
+    await expect(panel.getByRole('heading', { level: 2, name: 'Images', exact: true })).toBeFocused();
     expect((await page.request.get(`/api/admin/images/${used.id}/file`)).status()).toBe(404);
 
     // Remove unused images says how many and how big, then removes them all.
     await panel.getByRole('button', { name: 'Remove unused images' }).click();
     const cleanUp = page.getByRole('alertdialog', { name: 'Remove every unused image?' });
     await expect(cleanUp).toContainText(/Images to remove: \d+/);
-    await cleanUp.getByRole('button', { name: 'Remove images' }).click();
+    await cleanUp.getByRole('button', { name: 'Remove images' }).press('Enter');
     await expect(page.getByRole('status').filter({ hasText: /Removed \d+ unused images/ })).toBeVisible();
+    // Nothing is unused now, so the button that opened the dialog is disabled: focus goes to the summary heading.
+    await expect(panel.getByRole('button', { name: 'Remove unused images' })).toBeDisabled();
+    await expect(panel.getByRole('heading', { level: 2, name: 'Uploaded images' })).toBeFocused();
     await panel.getByLabel('Unused only').check();
     await expect(panel.getByText('No image is unused.')).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Remove unused images' })).toBeDisabled();
+  });
+
+  test('clears an earlier error and the previous filter\'s list when the filter changes', async ({ browser, page }) => {
+    const { used, unused } = await uploads(browser, `Image tab failed load ${Date.now()}`);
+    // The server cannot fail on demand: the list loads named in `failing` answer 500, once each.
+    const failing = new Set<string>();
+    await page.route(/\/api\/admin\/images\?/, (route) => {
+      const kind = new URL(route.request().url()).searchParams.has('unused') ? 'unused' : 'all';
+      if (!failing.delete(kind)) return route.fallback();
+      return route.fulfill({ status: 500, json: { error: 'internal', message: 'Internal server error.' } });
+    });
+    await signIn(page);
+    await openTab(page, 'Images');
+    const panel = page.getByRole('tabpanel', { name: 'Images' });
+    const alert = panel.getByRole('alert');
+    const usedImage = panel.locator(`img[src="/api/admin/images/${used.id}/file"]`);
+    const unusedImage = panel.locator(`img[src="/api/admin/images/${unused.id}/file"]`);
+    const filter = panel.getByLabel('Unused only');
+    await expect(usedImage).toBeVisible();
+
+    // The filter's load fails: the alert shows, with neither the unfiltered list nor a loading text under it,
+    // and the checkbox stays where it was.
+    failing.add('unused');
+    await filter.check();
+    await expect(alert).toHaveText('Something went wrong on the server. Try again later.');
+    await expect(usedImage).toHaveCount(0);
+    await expect(panel.getByText('Loading the images…')).toHaveCount(0);
+    await expect(filter).toBeFocused();
+    // The next load succeeds and takes the alert away.
+    await filter.uncheck();
+    await expect(usedImage).toBeVisible();
+    await expect(alert).toHaveCount(0);
+    await filter.check();
+    await expect(unusedImage).toBeVisible();
+    await expect(usedImage).toHaveCount(0);
+    await expect(alert).toHaveCount(0);
   });
 
   test('drops a page of the unfiltered list that arrives after Unused only was ticked', async ({ browser, page }) => {
