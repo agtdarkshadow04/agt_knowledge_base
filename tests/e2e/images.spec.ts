@@ -56,11 +56,51 @@ test('lists the member\'s images from the account dialog, filters unused ones, a
   await usedItem.getByRole('button', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete this image?' });
   await expect(confirm).toContainText('keep their text');
-  await confirm.getByRole('button', { name: 'Delete image' }).click();
+  await confirm.getByRole('button', { name: 'Delete image' }).press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'The image was deleted.' })).toBeVisible();
   await expect(usedItem).toHaveCount(0);
+  // The reload removed the Delete button that opened the dialog, so focus goes to the list heading, not <body>.
+  await expect(page.getByRole('heading', { level: 2, name: 'Images you uploaded' })).toBeFocused();
   await page.goto(`/?article=${article.id}`);
   await expect(page.getByRole('main')).toContainText('Field notes from the portal.');
+});
+
+test('shows a failed load once, without the loading text or the previous filter\'s list', async ({ page }) => {
+  const unused = await upload(page.request, 'glyph.gif', 'image/gif', gif);
+  const used = await upload(page.request, 'portal.png', 'image/png', png);
+  await createArticle(page.request, { title: `Failed load article ${Date.now()}`, content: `![The portal](${used.url})` });
+  // The server cannot fail on demand: the loads named in `failing` answer 500, once each.
+  const failing = new Set(['all']);
+  await page.route(/\/api\/member\/images(\?|$)/, (route) => {
+    const kind = new URL(route.request().url()).searchParams.has('unused') ? 'unused' : 'all';
+    if (!failing.delete(kind)) return route.fallback();
+    return route.fulfill({ status: 500, json: { error: 'internal', message: 'Internal server error.' } });
+  });
+  const alert = page.getByRole('alert');
+  const loading = page.getByText('Loading your images…');
+  const usedImage = page.locator(`img[src="/api/images/${used.id}"]`);
+  const unusedImage = page.locator(`img[src="/api/images/${unused.id}"]`);
+
+  await page.goto('/?view=images');
+  await expect(alert).toHaveText('Something went wrong on the server. Try again later.');
+  await expect(loading).toHaveCount(0);
+  // Unused only then loads its list, and the old alert goes.
+  await page.getByLabel('Unused only').check();
+  await expect(unusedImage).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await page.getByLabel('Unused only').uncheck();
+  await expect(usedImage).toBeVisible();
+  // The filter's own load fails: the unfiltered list does not stay under the ticked filter.
+  failing.add('unused');
+  await page.getByLabel('Unused only').check();
+  await expect(alert).toHaveText('Something went wrong on the server. Try again later.');
+  await expect(usedImage).toHaveCount(0);
+  await expect(loading).toHaveCount(0);
+  await page.getByLabel('Unused only').uncheck();
+  await page.getByLabel('Unused only').check();
+  await expect(unusedImage).toBeVisible();
+  await expect(usedImage).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
 });
 
 test('drops a page of the unfiltered list that arrives after Unused only was ticked', async ({ page }) => {

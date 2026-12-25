@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { MemberImage, MemberImageList } from '../lib/api';
 import { deleteMyImage, imageFileUrl, listMyImages } from '../lib/memberApi';
 import { formatTranslation } from '../translations';
@@ -32,6 +32,11 @@ export function MyImagesPage() {
   const [busy, setBusy] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<MemberImage | null>(null);
+  /** The list's first load failed: the alert says why, and nothing claims to be loading. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  /** Set by a successful delete, whose button the reload removed: focus goes to the list heading (A11Y-2). */
+  const focusListAfterDelete = useRef(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setImages(await listMyImages({ unused: unusedOnly }, signal));
@@ -40,9 +45,14 @@ export function MyImagesPage() {
   useEffect(() => {
     if (!open) return undefined;
     const controller = new AbortController();
+    // A new filter starts afresh: no earlier error, and not the previous filter's list.
+    setError('');
+    setImages(null);
+    setLoadFailed(false);
     load(controller.signal).catch((cause) => {
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
       setError(describe(cause));
+      setLoadFailed(true);
     });
     return () => controller.abort();
   }, [describe, load, open]);
@@ -51,6 +61,7 @@ export function MyImagesPage() {
     const started = images;
     if (!started?.nextCursor) return;
     setLoadingMore(true);
+    setError('');
     try {
       const next = await listMyImages({ unused: unusedOnly, cursor: started.nextCursor });
       // A reload (the filter or a delete) replaced the list meanwhile: this page belongs to the old one.
@@ -69,6 +80,7 @@ export function MyImagesPage() {
     try {
       await deleteMyImage(image.id);
       setNotice(t.myImages.deleted);
+      focusListAfterDelete.current = true;
       await load();
     } catch (cause) {
       setError(describe(cause));
@@ -77,6 +89,13 @@ export function MyImagesPage() {
       setPendingDelete(null);
     }
   }
+
+  // After the dialog has closed (and found its opener gone), focus the list heading, not <body>.
+  useEffect(() => {
+    if (pendingDelete || !focusListAfterDelete.current) return;
+    focusListAfterDelete.current = false;
+    listHeading.current?.focus();
+  }, [pendingDelete]);
 
   return (
     <div className="page my-images-page">
@@ -92,11 +111,11 @@ export function MyImagesPage() {
         {!open ? <p className="settings-section field-help">{t.myImages.closed}</p> : (
           <section className="settings-section" aria-labelledby={`${titleId}-list`}>
             <div className="my-images-heading">
-              <h2 id={`${titleId}-list`}><ImageIcon /> {t.myImages.listTitle}</h2>
+              <h2 id={`${titleId}-list`} ref={listHeading} tabIndex={-1}><ImageIcon /> {t.myImages.listTitle}</h2>
               <label className="auth-method"><input type="checkbox" checked={unusedOnly} onChange={(event) => setUnusedOnly(event.target.checked)} /><span>{t.myImages.unusedOnly}</span></label>
             </div>
             <p className="field-help">{t.myImages.help}</p>
-            {!images ? <p className="field-help" role="status">{t.myImages.loading}</p>
+            {!images ? (!loadFailed && <p className="field-help" role="status">{t.myImages.loading}</p>)
               : images.items.length === 0 ? <p className="field-help">{unusedOnly ? t.myImages.emptyUnused : t.myImages.empty}</p>
                 : (
                   <ul className="my-images-list">
