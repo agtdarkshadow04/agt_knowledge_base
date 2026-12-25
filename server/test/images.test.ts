@@ -8,7 +8,7 @@ import pg from 'pg';
 import { connectionParameters, MIGRATIONS } from '../db.js';
 import { detectImageType, ImageService, imageReferences, startImageExpiry, unusedImageHours, validateImage } from '../images.js';
 import { assertMatches, rejectsMatching } from './helpers.js';
-import { closeTestServers, createTestDatabase, createTestServer, testDatabaseUrl, type TestServer } from './postgres.js';
+import { closeTestServers, createTestDatabase, createTestServer, testDatabaseUrl, type TestServer, type TestServerOptions } from './postgres.js';
 
 /**
  * Images in articles (#74) and their management (spec §7.4): the SEC-9 checks
@@ -68,8 +68,8 @@ describe('image checks (SEC-9)', () => {
   });
 });
 
-async function server(config = '') {
-  const created = await createTestServer({ config });
+async function server(config = '', options: Omit<TestServerOptions, 'config'> = {}) {
+  const created = await createTestServer({ ...options, config });
   servers.push(created);
   const setup = await created.app.inject({
     method: 'POST', url: '/api/setup', headers: csrf,
@@ -213,6 +213,12 @@ describe('uploading and reading images (#74)', () => {
     assert.equal((await writeArticle(target, scribe, showing(secret.url), 3)).statusCode, 201);
     assert.equal((await readImage(target, secret.id, other)).statusCode, 200);
     for (const cookie of [null, reader]) assert.equal((await readImage(target, secret.id, cookie)).statusCode, 404);
+
+    // The route (auth: 'viewer', MEM-5) reads an unknown or ended member session as a visitor's and never
+    // answers 401; the Admin's session counts for nothing.
+    const stale = 'agt_knowledge_base_member_session=not-a-session';
+    assert.equal((await readImage(target, publicImage.id, stale)).statusCode, 200);
+    for (const cookie of [stale, admin]) assert.equal((await readImage(target, secret.id, cookie)).statusCode, 404);
 
     // Visitors read nothing while public browsing is off.
     const off = await target.app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { ...csrf, cookie: admin }, payload: { values: { 'access.allowPublicBrowsing': false } } });
@@ -403,6 +409,51 @@ describe('uploading and reading images (#74)', () => {
     await ran.first;
     ran.stop();
     assert.deepEqual(messages, [`Deleted 2 image uploads (140 bytes) unused for more than ${unusedImageHours} hours.`]);
+  });
+
+  it('waits for a backup before it deletes, so the archive still holds the expired upload (UPL-3, BAK-8)', async () => {
+    // The dump (not the tools' version check, which runs on the control connection) waits while the
+    // backup holds the write lock, until the test lets it run.
+    let release = () => {};
+    const dumping = new Promise<void>((resolve) => { release = resolve; });
+    let reached = () => {};
+    const dumpStarted = new Promise<void>((resolve) => { reached = resolve; });
+    const { target, admin, scribe } = await server('', {
+      backupTools: (real) => async (tool, args, options) => {
+        if (tool === 'pg_dump' && args.includes('--format=custom')) { reached(); await dumping; }
+        return real(tool, args, options);
+      },
+    });
+    const image = await uploaded(target, scribe);
+    const pool = await target.context.db.pool();
+    await pool.query(`UPDATE article_images SET unused_since = now() - interval '2 days' WHERE id = $1`, [image.id]);
+    const backup = target.app.inject({ method: 'GET', url: '/api/admin/backup', headers: { cookie: admin } });
+    await dumpStarted;
+
+    // The job as server/index.ts starts it: admitted during a backup, its data write then waits for
+    // the backup's write lock (BAK-8, BAK-12).
+    const messages: string[] = [];
+    const log = { info: (_details: object, message: string) => messages.push(message), error: (_details: object, message: string) => messages.push(message) };
+    const job = startImageExpiry(
+      new ImageService(target.context),
+      (work) => withDataWrite(target.context.db, work),
+      () => target.context.operations.admit({ routeKey: 'job image-expiry' }),
+      log,
+    );
+    try {
+      await waitingOnLock(target);
+      assert.deepEqual(storedFiles(target), [`${image.id}.png`], 'nothing is deleted while the backup runs');
+      release();
+      const archive = await backup;
+      assert.equal(archive.statusCode, 200, archive.body);
+      assert.ok((await unzip(archive.rawPayload)).has(`uploads/${image.id}.png`), 'the backup holds the upload');
+      await job.first;
+    } finally {
+      release();
+      job.stop();
+    }
+    assert.deepEqual(messages, [`Deleted 1 image upload (${png.length} bytes) unused for more than ${unusedImageHours} hours.`]);
+    assert.deepEqual(storedFiles(target), []);
   });
 
   it('never deletes an upload that a save is starting to use, however the two interleave (UPL-2, BAK-12)', async () => {

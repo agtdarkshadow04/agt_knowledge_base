@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [3.1.0] - Unreleased
 
+### Upgrade notes
+
+- **Unused images are deleted 24 hours after the upgrade** (spec UPL-3, UPL-8). Migration `0024` marks every
+  uploaded image that no article shows (a new upload never saved in an article, or one left behind by a deleted
+  article) unused from the moment of the upgrade, and the hourly job then deletes those unused for more than 24
+  hours. To keep them, download a backup from **Backup & restore** before upgrading, as *Upgrading* in the README
+  says: restoring it later brings them back. Images that an article or any of its revisions shows are kept.
+- Migrations `0024` and `0025` run at startup: they add the `upload_uses` table, the uploader and unused time of each
+  image, and the `uploads.membersManage` setting. Backups from 3.0.0 restore and are migrated as before.
+- **Members can delete their own images** from **My images** (`uploads.membersManage`, on by default). To keep
+  deleting to the Admin, switch it off in **Settings** or set `uploads.membersManage: false` in `config.yaml`
+  before members sign in.
+- A deleted image stays in every backup made before the delete. To remove an image for good, delete it in the
+  **Images** tab and then the archives that hold it (README, *Content safety*, UPL-7).
+
 ### Added
 
 - **Admin Images tab (spec UPL-4, UPL-6, UI-8):** a new **Images** tab, between Data and Members, lists every
