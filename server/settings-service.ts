@@ -24,7 +24,7 @@ export interface PublicSettings {
    */
   iam: { signIn: boolean; url?: string };
   /** `maxImageBytes`: the largest image a member may upload into an article (#74). */
-  uploads: { maxImageBytes: number };
+  uploads: { maxImageBytes: number; membersManage: boolean };
   /** Remember me (MEM-11): whether the sign-in page offers Keep me signed in on this device, and for how many days. */
   rememberMe: { enabled: boolean; days: number };
 }
@@ -92,7 +92,7 @@ export class SettingsService {
       articles: { defaultVisibility: values['articles.defaultVisibility'] },
       access: { allowPublicBrowsing: values['access.allowPublicBrowsing'] },
       iam: signIn ? { signIn, url: this.context.config.iam.baseUrl! } : { signIn },
-      uploads: { maxImageBytes: values['uploads.maxImageBytes'] },
+      uploads: { maxImageBytes: values['uploads.maxImageBytes'], membersManage: values['uploads.membersManage'] },
       rememberMe: { enabled: values['session.rememberMe'], days: values['session.rememberMeDays'] },
     };
   }

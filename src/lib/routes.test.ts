@@ -13,6 +13,7 @@ describe('routes (FE-4)', () => {
     assert.deepEqual(parseRoute(`?article=${id}&view=edit`), { page: 'edit', id });
     assert.deepEqual(parseRoute('?view=new'), { page: 'new' });
     assert.deepEqual(parseRoute('?view=tags'), { page: 'tags' });
+    assert.deepEqual(parseRoute('?view=images'), { page: 'images' });
     assert.deepEqual(parseRoute('?view=login&next=%2F%3Fview%3Dtags'), { page: 'login', next: '/?view=tags' });
     assert.deepEqual(parseRoute('?article=nope'), { page: 'notFound' });
     assert.deepEqual(parseRoute(`?article=${id}&view=tags`), { page: 'notFound' });
@@ -21,7 +22,7 @@ describe('routes (FE-4)', () => {
 
   it('builds links that parse back to the same page', () => {
     for (const route of [
-      { page: 'home' }, { page: 'tags' }, { page: 'new' }, { page: 'login', next: '/' }, { page: 'login', next: `/?article=${id}` },
+      { page: 'home' }, { page: 'tags' }, { page: 'images' }, { page: 'new' }, { page: 'login', next: '/' }, { page: 'login', next: `/?article=${id}` },
       { page: 'article', id }, { page: 'history', id }, { page: 'edit', id },
     ] as const) {
       assert.deepEqual(parseRoute(routeHref(route).slice(1)), route);

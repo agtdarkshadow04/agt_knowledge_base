@@ -74,6 +74,7 @@ export const EDITABLE_SETTINGS = {
     maxImageBytes,
     'Largest image a member may upload into an article, in bytes (at most 10 MB, SEC-9).',
   ),
+  'uploads.membersManage': editable(Type.Boolean(), true, 'Whether members may list and delete their own uploaded images (My images, UPL-5).'),
   'backup.maxZipBytes': editable(
     integer(backupLimits.maxZipBytes.min, backupLimits.maxZipBytes.max),
     200 * 1024 * 1024,
@@ -185,7 +186,7 @@ export const ConfigSchema = Type.Object({
     subtitle: fileSetting('site.subtitle'),
     supportUrl: fileSetting('site.supportUrl'),
   }),
-  uploads: group({ maxImageBytes: fileSetting('uploads.maxImageBytes') }),
+  uploads: group({ maxImageBytes: fileSetting('uploads.maxImageBytes'), membersManage: fileSetting('uploads.membersManage') }),
   backup: group({
     maxZipBytes: fileSetting('backup.maxZipBytes'),
     maxUncompressedBytes: fileSetting('backup.maxUncompressedBytes'),

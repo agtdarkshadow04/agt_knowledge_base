@@ -70,6 +70,9 @@ test.describe('downloads', () => {
   });
 
   test('breaks PDF pages between lines of text, never through one', async ({ browser }) => {
+    // html2pdf measures every word of this ~2,000-word article (each is a span it may not break inside), which takes
+    // 16-22 s on CI runners: too close to the 30 s default, so a slower runner timed out (#128).
+    test.slow();
     const sentence = 'Travellers record the glyphs of every portal they pass, with the planet, the system and the galaxy beside them. ';
     const paragraph = (n: number) => `Paragraph ${n}. ${sentence.repeat(8 + (n % 5))}`;
     const article = await newArticle(browser, 'Long Paragraphs Export', Array.from({ length: 14 }, (_, n) => paragraph(n + 1)).join('\n\n'));

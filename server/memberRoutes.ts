@@ -2,7 +2,7 @@ import { ArticleService } from './article-service.js';
 import { json, noContent, parseBody, pathId } from './api-response.js';
 import { requireActor } from './auth.js';
 import { HttpError, invalidField } from './http.js';
-import { ImageService } from './images.js';
+import { ImageService, MemberImageService } from './images.js';
 import { SettingsService } from './settings-service.js';
 import { PostgresArticleRepository } from './repository/articles.js';
 import type { AppContext } from './context.js';
@@ -12,6 +12,7 @@ import { TagService } from './tag-service.js';
 import {
   parseArticleWrite,
   parseListQuery,
+  parseMemberImageListQuery,
   parseRevisionListQuery,
   parsePinWrite,
   parseProtectionWrite,
@@ -50,6 +51,14 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
   const tagService = new TagService(repository);
   const images = new ImageService(context);
   const settings = new SettingsService(context);
+  const memberImages = new MemberImageService(context);
+
+  /** UPL-5: My images is open only while `uploads.membersManage` is on. */
+  async function requireMyImages() {
+    if (!(await settings.values())['uploads.membersManage']) {
+      throw new HttpError(403, 'member_images_closed', 'The Admin has switched My images off.');
+    }
+  }
 
   /**
    * #74, UPL-2: after an article write, in the same data write. The images
@@ -80,6 +89,18 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
       }
       case 'GET /api/member/articles/{id}/revisions':
         return json(200, await service.listRevisionPage(articleId(request), requireActor(request), parseRevisionListQuery(request.query)));
+      case 'GET /api/member/images': {
+        const actor = requireActor(request);
+        await requireMyImages();
+        return json(200, await memberImages.list(actor, parseMemberImageListQuery(request.query)));
+      }
+      case 'DELETE /api/member/images/{id}': {
+        const actor = requireActor(request);
+        await requireMyImages();
+        const image = await memberImages.delete(actor, request.pathParameters.id ?? '');
+        // UPL-6, LOG-14: the upload's ID, type, size and use count, never its contents.
+        return { ...noContent(), audit: { targetType: 'image', targetId: image.id, details: { mimeType: image.mimeType, sizeBytes: image.sizeBytes, useCount: image.useCount } } };
+      }
       case 'POST /api/images': {
         const actor = requireActor(request);
         if (!request.upload) throw new HttpError(400, 'file_required', 'Upload an image as the image file.');

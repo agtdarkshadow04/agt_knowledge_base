@@ -277,8 +277,12 @@ const listedUses = 20;
 export class AdminImageRepository {
   constructor(private readonly db: Pick<Database, 'pool'>) {}
 
-  /** Newest first, `limit` at a time (API-8), optionally only unused ones or one member's. */
-  async list(query: { unused: boolean; uploader: string; limit: number; cursor: string }) {
+  /**
+   * Newest first, `limit` at a time (API-8), optionally only unused ones or
+   * one member's. With `usesVisibleAt`, the uses list only articles at most at
+   * that security level (UPL-5, SEC-9); `useCount` still counts every use.
+   */
+  async list(query: { unused: boolean; uploader: string; limit: number; cursor: string; usesVisibleAt?: number }) {
     const after = decodeImageCursor(query.cursor);
     const pool = await this.db.pool();
     // The cursor keeps created_at as PostgreSQL's own text, microseconds included, so no row is skipped.
@@ -289,14 +293,14 @@ export class AdminImageRepository {
        FROM article_images i
        LEFT JOIN local_users m ON m.id::text = i.uploaded_by
        WHERE (NOT $1::boolean OR i.unused_since IS NOT NULL)
-         AND ($2 = '' OR i.uploaded_by = $2)
+         AND ($2 = '' OR (i.uploader_type = 'member' AND i.uploaded_by = $2))
          AND ($3::text IS NULL OR (i.created_at, i.id) < ($3::timestamptz, $4::uuid))
        ORDER BY i.created_at DESC, i.id DESC
        LIMIT $5`,
       [query.unused, query.uploader, after?.createdAt ?? null, after?.id ?? null, query.limit + 1],
     );
     const rows = result.rows.slice(0, query.limit);
-    const uses = await this.uses(rows.map((row) => row.id));
+    const uses = await this.uses(rows.map((row) => row.id), query.usesVisibleAt ?? null);
     const last = rows.at(-1);
     return {
       items: rows.map((row): AdminImageRow => ({
@@ -311,7 +315,7 @@ export class AdminImageRepository {
   }
 
   /** At most `listedUses` uses of each upload, with the articles' current titles. */
-  private async uses(ids: readonly string[]) {
+  private async uses(ids: readonly string[], level: number | null) {
     const byUpload = new Map<string, AdminImageRow['uses']>();
     if (!ids.length) return byUpload;
     const pool = await this.db.pool();
@@ -322,10 +326,11 @@ export class AdminImageRepository {
          FROM upload_uses u
          JOIN articles a ON u.target_type = 'article' AND a.id = u.target_id
          WHERE u.upload_id = ANY($1::uuid[])
+           AND ($3::integer IS NULL OR ${visibilityLevelSql('a.visibility')} <= $3::integer)
        ) listed
        WHERE n <= $2
        ORDER BY upload_id, n`,
-      [ids, listedUses],
+      [ids, listedUses, level],
     );
     for (const row of result.rows) {
       const list = byUpload.get(row.upload_id) ?? [];
@@ -371,6 +376,32 @@ export class AdminImageRepository {
       [id],
     );
     return result.rows[0] ? { ...toImage(result.rows[0]), useCount: result.rows[0].use_count } : null;
+  }
+
+  /**
+   * UPL-5: a member's delete of their own upload. The row is locked first, so a
+   * save that starts to use it either finished before (and its use is counted
+   * here) or waits and then finds the upload gone (UPL-2). Answers `null` when
+   * the upload is not the member's, `'in_use'` while an article another member
+   * created uses it, and otherwise deletes it like `delete()`.
+   */
+  async deleteOwn(id: string, member: string) {
+    assertDataWrite();
+    const pool = await this.db.pool();
+    const locked = await pool.query<{ id: string }>(
+      `SELECT id FROM article_images WHERE id = $1 AND uploader_type = 'member' AND uploaded_by = $2 FOR UPDATE`,
+      [id, member],
+    );
+    if (!locked.rows.length) return null;
+    // A new statement, so it sees every use committed while it waited for the lock.
+    const others = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM upload_uses u
+       JOIN articles a ON u.target_type = 'article' AND a.id = u.target_id
+       WHERE u.upload_id = $1 AND a.created_by <> $2`,
+      [id, member],
+    );
+    if (others.rows[0].n > 0) return 'in_use' as const;
+    return this.delete(id);
   }
 
   /**

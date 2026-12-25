@@ -10,6 +10,7 @@ import type {
   SessionUser,
   TagWrite,
   UploadedImage,
+  MemberImageList,
 } from './api.js';
 import { apiRequest as request } from './client.js';
 
@@ -171,4 +172,19 @@ export function uploadImage(file: File, signal?: AbortSignal) {
   const form = new FormData();
   form.append('image', file, file.name);
   return request<UploadedImage>('/images', { method: 'POST', body: form, signal });
+}
+
+/** My images (spec UPL-5): the member's own uploads, newest first, one page at a time (API-8). */
+export function listMyImages(params: { unused?: boolean; cursor?: string }, signal?: AbortSignal) {
+  return request<MemberImageList>(`/member/images${queryString({ unused: params.unused ? 'true' : undefined, cursor: params.cursor })}`, { signal });
+}
+
+/** Deletes one of the member's own uploads; `409 image_in_use` while another member's article uses it. */
+export function deleteMyImage(id: string) {
+  return request<void>(`/member/images/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** The address of an image file; the uploader may always read their own (SEC-9). */
+export function imageFileUrl(id: string) {
+  return `/api/images/${encodeURIComponent(id)}`;
 }

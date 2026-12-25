@@ -17,6 +17,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   image keeps the articles' text: the image no longer loads in them. New admin routes: `GET /api/admin/images`,
   `GET /api/admin/images/summary`, `GET /api/admin/images/{id}/file`, `DELETE /api/admin/images/{id}` and
   `POST /api/admin/images/cleanup`; the two writes are audited with the image's type, size and use count.
+- **My images (spec UPL-5, MEM-8):** members open **My images** from the account dialog (`?view=images`) to see the
+  images they uploaded, which of their articles use them, and when unused ones expire. They can delete an image while
+  it is unused or used only in articles they created; those articles keep their text. An image an article by another
+  member uses answers `409 image_in_use`, and only the Admin can delete it. New member routes `GET /api/member/images`
+  and `DELETE /api/member/images/{id}`.
+- **Setting `uploads.membersManage`** (default on; `config.yaml` or the Settings tab, CFG-6, migration `0025`) turns
+  My images off: the routes then answer `403 member_images_closed`, and the account dialog has no link. Uploading is
+  unaffected. The public settings include it as `uploads.membersManage` (CFG-10).
 
 ### Changed
 

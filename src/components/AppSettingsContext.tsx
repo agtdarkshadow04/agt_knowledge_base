@@ -14,7 +14,7 @@ const defaults: ApplicationSettings = {
   articles: { defaultVisibility: 'Internal' },
   access: { allowPublicBrowsing: true },
   iam: { signIn: false },
-  uploads: { maxImageBytes: 10 * 1024 * 1024 },
+  uploads: { maxImageBytes: 10 * 1024 * 1024, membersManage: true },
   rememberMe: { enabled: false, days: 30 },
 };
 

@@ -98,6 +98,9 @@ uploads:
   # Largest image a member may upload into an article, in bytes (1024 to
   # 10485760, 10 MB).
   # maxImageBytes: 10485760
+  # Whether members may list and delete their own uploaded images on My images
+  # (UPL-5). Uploading is unaffected.
+  # membersManage: true
 
 backup:
   # Largest backup upload in bytes (1024 to 2147483648, 2 GiB). A TLS proxy in

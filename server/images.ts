@@ -352,6 +352,52 @@ export class AdminImageService {
 }
 
 /**
+ * My images (spec UPL-5): a member's own uploads. The routes answer
+ * `403 member_images_closed` while `uploads.membersManage` is off; uploading is
+ * unaffected. Each item lists only the uses the member may read (SEC-9).
+ */
+export class MemberImageService {
+  private readonly repository: AdminImageRepository;
+  private readonly images: ImageService;
+
+  constructor(context: Pick<AppContext, 'config' | 'db'>) {
+    this.repository = new AdminImageRepository(context.db);
+    this.images = new ImageService(context);
+  }
+
+  async list(actor: Actor, query: { unused: boolean; limit: number; cursor: string }) {
+    const page = await this.repository.list({ ...query, uploader: actor.sub, usesVisibleAt: actor.securityLevel });
+    return {
+      items: page.items.map((row) => ({
+        id: row.id,
+        mimeType: row.mimeType,
+        sizeBytes: row.sizeBytes,
+        createdAt: row.createdAt.toISOString(),
+        unusedSince: row.unusedSince?.toISOString() ?? null,
+        inUse: row.useCount > 0,
+        uses: row.uses.map((use) => ({ ...use, url: `/?article=${use.targetId}` })),
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  /**
+   * Deletes the member's own upload while it is unused or used only in
+   * articles they created (their older revisions then show the fallback,
+   * UPL-4); `409 image_in_use` otherwise. Anyone else's upload is `404`.
+   */
+  async delete(actor: Actor, id: string) {
+    const result = isUuidV4(id) ? await this.repository.deleteOwn(id.toLowerCase(), actor.sub) : null;
+    if (!result) throw new NotFoundError('Image not found.');
+    if (result === 'in_use') {
+      throw new HttpError(409, 'image_in_use', 'An article another member created uses this image. Only the Admin can delete it.');
+    }
+    this.images.removeFilesAfterCommit([result]);
+    return result;
+  }
+}
+
+/**
  * UPL-3: runs the expiry job at startup and then every hour, admitted under the activity lease
  * (BAK-12) and as a data write (BAK-8), so it pauses during a restore and
  * waits during a backup.

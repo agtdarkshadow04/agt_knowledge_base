@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from 'react';
 import type { SessionUser } from '../lib/api';
 import { parseMemberPasswordChange, validate } from '../lib/validation';
+import { routeHref } from '../lib/routes';
 import { agtVisibilityOptions } from '../lib/visibility';
 import { formatTranslation } from '../translations';
 import { useAppSettings } from './AppSettingsContext';
@@ -8,7 +9,8 @@ import { useAuth } from './AuthContext';
 import { Dialog } from './Dialog';
 import { formErrors, noFormErrors, TextField } from './Field';
 import { useI18n } from './I18n';
-import { LogOutIcon } from './Icons';
+import { ImageIcon, LogOutIcon } from './Icons';
+import { Link } from './Navigation';
 import { IamLink } from './LoginPage';
 
 /**
@@ -60,6 +62,8 @@ export function AccountDialog({ user, onSignOut, onSignOutEverywhere, onClose }:
           <div><dt>{t.settings.signInMethod}</dt><dd>{user.authSource === 'agt_iam' ? t.settings.authAgt : t.settings.authLocal}</dd></div>
         </dl>
         <div className="dialog-actions">
+          {/* Spec MEM-8, UPL-5: while the Admin has My images on. */}
+          {settings.uploads.membersManage && <Link className="button button-secondary" to={routeHref({ page: 'images' })} onClick={onClose}><ImageIcon />{t.account.myImages}</Link>}
           <button className="button button-secondary" type="button" onClick={onSignOut}><LogOutIcon />{t.account.signOut}</button>
           {/* #79, spec MEM-11: for local and AGT members alike, behind a confirmation. */}
           <button className="button button-secondary" type="button" aria-haspopup="dialog" onClick={onSignOutEverywhere}><LogOutIcon />{t.account.signOutEverywhere}</button>
