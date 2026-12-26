@@ -13,8 +13,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Unused images are deleted 24 hours after the upgrade** (spec UPL-3, UPL-8). Migration `0024` marks every
   uploaded image that no article shows (a new upload never saved in an article, or one left behind by a deleted
   article) unused from the moment of the upgrade, and the hourly job then deletes those unused for more than 24
-  hours. To keep them, download a backup from **Backup & restore** before upgrading, as *Upgrading* in the README
-  says: restoring it later brings them back. Images that an article or any of its revisions shows are kept.
+  hours. Images that an article or any of its revisions shows are kept. A backup made before the upgrade keeps the
+  files, but restoring it into 3.1.0 marks its unused images unused again from the restore, so they are deleted 24
+  hours later unless their uploader shows them in an article by then. To keep one for good, download a backup before
+  upgrading and copy its file out of the archive's `uploads/` folder.
 - Migrations `0024` and `0025` run at startup: they add the `upload_uses` table, the uploader and unused time of each
   image, and the `uploads.membersManage` setting. Backups from 3.0.0 restore and are migrated as before.
 - **Members can delete their own images** from **My images** (`uploads.membersManage`, on by default). To keep
