@@ -64,6 +64,8 @@ PRs, in order:
    article, two concurrent writes (real PostgreSQL), a restore of a 3.0.0 backup.
 3. **Admin Images tab** (UPL-4, UPL-6). Done.
 4. **My images** and `uploads.membersManage` (UPL-5, MEM-8, CFG-10). Done.
+5. **Docs and checks** (DOC-1, UPL-7, UPL-8, TEST-4, §23): README *Content safety* and *Backup & restore*, the 3.1.0
+   upgrade notes, the uploaded-files checklist in `docs/RELEASING.md`, and the remaining TEST-4 tests. Done.
 
 ### Step 2: article thumbnails
 
