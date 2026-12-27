@@ -38,7 +38,7 @@ export const errorCodes = [
 
 const fieldCodes = [
   'required', 'too_long', 'too_short', 'out_of_range', 'too_many', 'invalid_format', 'invalid_url', 'not_allowed',
-  'duplicate', 'mismatch', 'same_as_setup_password', 'email_not_allowed',
+  'duplicate', 'mismatch', 'same_as_setup_password', 'email_not_allowed', 'html_not_allowed', 'mdx_not_allowed',
 ];
 
 const Params = Type.Record(Type.String(), Type.Union([Type.String(), Type.Number(), Type.Boolean()]), {

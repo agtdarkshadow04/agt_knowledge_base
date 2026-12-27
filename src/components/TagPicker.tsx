@@ -24,6 +24,8 @@ interface TagPickerProps {
    * The server still refuses anyone else (UI hiding is never access control).
    */
   onCreate?(input: { name: string; color: string }): Promise<CanonicalTag>;
+  /** The combobox's id, for a link that focuses it (the editor's error summary, #120). */
+  inputId?: string;
 }
 
 export function TagPicker({
@@ -36,9 +38,11 @@ export function TagPicker({
   error,
   onRefresh,
   onCreate,
+  inputId: givenInputId,
 }: TagPickerProps) {
   const { t } = useI18n();
-  const inputId = useId();
+  const ownInputId = useId();
+  const inputId = givenInputId ?? ownInputId;
   const listboxId = useId();
   const statusId = useId();
   const errorId = useId();

@@ -142,14 +142,14 @@ separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
 - **#124 Underline** (done): the visual editor offers **Bold** and **Italic** only
   (`<BoldItalicUnderlineToggles options={['Bold', 'Italic']} />`). Markdown has no underline, and the `<u>` tags
   MDXEditor wrote are shown as text (SEC-12). Stored articles are not rewritten.
-- **#121 Error context:** content refused for raw HTML, JSX or an MDX `import`/`export` gets its own field code
+- **#121 Error context** (done): content refused for raw HTML, JSX or an MDX `import`/`export` gets its own field code
   (`html_not_allowed`, `mdx_not_allowed`) with `params` naming the first offending tag or statement and its line,
   instead of the generic `invalid_format`; the editor says what to remove and where. Additive (new field codes and
   params), in all 10 locales.
-- **#120 Save feedback:** the server's field errors appear on their fields: today `confirmSave()` shows only
+- **#120 Save feedback** (done): the server's field errors appear on their fields: today `confirmSave()` shows only
   "Some fields need attention." for a refused save, and never says which field or why (the "not in the right format"
   of #120 came from the browser's own check). A refused save shows an error summary at the top of the editor
-  (`role="alert"`, focused), listing each error with a link to its field, next to the field errors; a browser test
+  (focused, so it is read out and scrolled to), listing each error with a link to its field, next to the field errors; a browser test
   saves another member's image and sees SEC-9's text from `params.reason`; a successful save announces itself in the
   status region before the article opens. The Save button shows that it is busy and never fails silently.
 - **#122 Markdown guide:** the toolbar's guide opens in an in-app **Markdown help** dialog (A11Y-2) instead of an

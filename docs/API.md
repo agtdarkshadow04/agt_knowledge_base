@@ -234,7 +234,7 @@ Every error response has the same body (API-6):
 | `params` | Values the text needs: `retryAfterSeconds` (`rate_limited`), `maxBytes` (`file_too_large`), `key` (`unknown_setting`, `invalid_setting`, `defined_in_config`), `reason` (`archive_rejected`, below) |
 | `fields` | Field errors `{ field, code, message, params? }`; `field` is the request property, dotted for nested ones (`tagIds.2`) |
 
-Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`, `email_not_allowed` (AGT sign-in, spec IAM-5). A field error's `params.reason`, where present, names a more specific
+Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`, `email_not_allowed` (AGT sign-in, spec IAM-5), `html_not_allowed` (`params.tag`, `params.line`: raw HTML or a JSX tag in `content`, the first one, at most 60 characters) and `mdx_not_allowed` (`params.statement`, `import` or `export`, and `params.line`). A field error's `params.reason`, where present, names a more specific
 reason a client may show instead: `not_allowed` on `content` has `reason: "image_unavailable"` ([Images](#images)).
 3.0.0 sent `image_unavailable` as the field code; since 3.1.0 it is only that reason, deprecated, and 4.0.0 removes
 it.

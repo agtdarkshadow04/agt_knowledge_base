@@ -47,6 +47,45 @@ test.describe('as an editor', () => {
     await expect(source).not.toHaveValue(/<u>/);
   });
 
+  test('says what is wrong with the content and where, in a focused summary that links to the field (#120, #121)', async ({ page }) => {
+    await page.goto('/?view=new');
+    await page.getByLabel('Title').fill(`Summary ${Date.now()}`);
+    const source = page.getByRole('textbox', { name: /markdown source/i });
+    await source.fill('# Notes\n\nSome <u>underlined</u> words, written long ago.');
+    await page.getByRole('button', { name: 'Save article' }).click();
+    const summary = page.locator('.error-summary');
+    await expect(summary).toBeFocused();
+    await expect(summary.getByRole('heading', { name: 'The article was not saved. Fix these and save again:' })).toBeVisible();
+    const message = 'Content contains raw HTML on line 3: <u>. Remove the tag or write its content in Markdown.';
+    await expect(summary.getByRole('link', { name: message })).toBeVisible();
+    await expect(page.locator('#content-error')).toHaveText(message);
+    await expectAccessible(page, 'editor error summary');
+    await summary.getByRole('link', { name: message }).click();
+    await expect(source).toBeFocused();
+    // No dialog opened and nothing was sent.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('announces a saved article on its page (#120)', async ({ page }) => {
+    await page.goto('/?view=new');
+    const title = `Announced ${Date.now()}`;
+    await page.getByLabel('Title').fill(title);
+    await page.getByRole('textbox', { name: /markdown source/i }).fill('# Announced\n\nNotes that are saved at once.');
+    await page.getByRole('button', { name: 'Save article' }).click();
+    await page.getByRole('button', { name: 'Confirm save' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Article created.' })).toBeVisible();
+    await page.getByRole('link', { name: 'Edit article' }).or(page.getByRole('button', { name: 'Edit article' })).first().click();
+    await page.getByRole('textbox', { name: /markdown source/i }).fill('# Announced\n\nNotes that are saved again.');
+    await page.getByRole('button', { name: 'Save article' }).click();
+    await page.getByRole('button', { name: 'Confirm save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible();
+    // Only once: reloading the article announces nothing.
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await expect(page.getByText('Changes saved.')).toHaveCount(0);
+  });
+
   test('switches editing modes without losing unsaved Markdown', async ({ page }) => {
     await page.goto('/?view=new');
     const plain = page.getByRole('textbox', { name: /markdown source/i });

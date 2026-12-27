@@ -77,6 +77,18 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- **A refused save is now hard to miss
+  ([#120](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/120)):** the editor shows what stopped the
+  save in a summary at the top, which takes focus and links each problem to its field, in body-size text. The
+  server's own field errors now appear on their fields too: before, a save the server refused said only "Some fields
+  need attention.", without saying which field or why. A saved article's page announces "Article created." or
+  "Changes saved."
+- **Content errors say what and where
+  ([#121](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/121)):** content with raw HTML or a JSX tag
+  now answers the field code `html_not_allowed` with the first tag and its line (`params.tag`, `params.line`), and
+  an MDX `import` or `export` statement `mdx_not_allowed` (`params.statement`, `params.line`), instead of
+  `invalid_format`. The editor shows, for example, "Content contains raw HTML on line 3: <u>." What is refused is
+  unchanged.
 - **Underline in the visual editor ([#124](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/124)):**
   Markdown has no underline, so underlined text was stored as `<u>` tags and the save was refused as raw HTML
   (SEC-12). The toolbar now offers Bold and Italic only, and underlining is taken off text however it gets there

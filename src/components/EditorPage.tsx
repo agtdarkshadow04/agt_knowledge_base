@@ -42,6 +42,9 @@ function serializeDraft(draft: Draft) {
   return JSON.stringify(draft);
 }
 
+/** The editor's field ids, for the error summary's links (#120). */
+const fieldIds = { title: 'article-title', tags: 'article-tags', content: 'article-content' } as const;
+
 function MarkdownGuideIcon() {
   return (
     <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -72,6 +75,9 @@ export function EditorPage({ id }: { id?: string }) {
   const [loadError, setLoadError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState('');
+  // #120: a refused save focuses the error summary, so it is never missed below the fold.
+  const errorSummary = useRef<HTMLDivElement>(null);
+  const [summaryRequest, setSummaryRequest] = useState(0);
   const [catalogTags, setCatalogTags] = useState<CanonicalTag[]>([]);
   const [knownTags, setKnownTags] = useState<CanonicalTag[]>([]);
   const [tagsLoading, setTagsLoading] = useState(true);
@@ -161,6 +167,19 @@ export function EditorPage({ id }: { id?: string }) {
 
   const blocker = useBlocker(dirty);
 
+  useEffect(() => {
+    if (summaryRequest) errorSummary.current?.focus();
+  }, [summaryRequest]);
+
+  const summaryItems = (['title', 'tags', 'content'] as const).filter((field) => errors[field]);
+
+  function focusField(field: 'title' | 'tags' | 'content') {
+    const target = field === 'content' && mode === 'rich'
+      ? document.querySelector<HTMLElement>('.rich-editor-content[contenteditable="true"]')
+      : document.getElementById(fieldIds[field]);
+    target?.focus();
+  }
+
   const currentRevision = useMemo(() => JSON.parse(baseline) as Draft, [baseline]);
   const proposedRevision = useMemo(() => ({
     title: draft.title.trim(),
@@ -204,10 +223,10 @@ export function EditorPage({ id }: { id?: string }) {
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
-    if (!validate()) return;
     setSaveError('');
+    if (!validate()) { setSummaryRequest((count) => count + 1); return; }
     const verifiedTags = await refreshTagCatalog();
-    if (!validate(verifiedTags)) return;
+    if (!validate(verifiedTags)) { setSummaryRequest((count) => count + 1); return; }
     setSaveConfirmationOpen(true);
   }
 
@@ -221,17 +240,22 @@ export function EditorPage({ id }: { id?: string }) {
         : await updateArticle(id, input);
       const savedDraft = { title: saved.title, tagIds: saved.tags.map((tag) => tag.id), content: saved.content, visibility: saved.visibility };
       setBaseline(serializeDraft(savedDraft));
-      navigate(routeHref({ page: 'article', id: saved.id }), { replace: true, force: true });
+      navigate(routeHref({ page: 'article', id: saved.id }), { replace: true, force: true, notice: isNew ? t.editor.createdNotice : t.editor.savedNotice });
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         setSaveError(t.editor.conflict);
       } else if (cause instanceof ApiError && cause.status === 400 && (cause.fields.some((field) => field.field.startsWith('tagIds')) || /tag/i.test(cause.message))) {
         setSaveError(t.editor.tagsInvalid);
         await refreshTagCatalog();
+      } else if (cause instanceof ApiError && cause.status === 400 && cause.fields.some((field) => ['title', 'content'].includes(field.field))) {
+        // #120: the server's field errors go on their fields, with the summary, as the browser's own check does.
+        const server = formErrors(cause, t).fields;
+        setErrors({ ...(server.title ? { title: server.title } : {}), ...(server.content ? { content: server.content } : {}) });
       } else {
         setSaveError(describe(cause));
       }
       setSaveConfirmationOpen(false);
+      setSummaryRequest((count) => count + 1);
     } finally { setSaving(false); }
   }
 
@@ -250,10 +274,22 @@ export function EditorPage({ id }: { id?: string }) {
         <span className={`save-state ${dirty ? 'dirty' : ''}`} role="status">{dirty ? t.editor.unsaved : t.editor.saved}</span>
       </header>
 
-      {saveError && <p className="error-note" role="alert">{saveError}</p>}
+      {(saveError || summaryItems.length > 0) && (
+        <div className="error-summary" ref={errorSummary} tabIndex={-1} aria-labelledby="error-summary-title">
+          <h2 id="error-summary-title">{t.editor.errorSummary}</h2>
+          {saveError && <p>{saveError}</p>}
+          {summaryItems.length > 0 && (
+            <ul>
+              {summaryItems.map((field) => (
+                <li key={field}><a href={`#${fieldIds[field]}`} onClick={(event) => { event.preventDefault(); focusField(field); }}>{errors[field]}</a></li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <form onSubmit={(event) => void handleSave(event)} noValidate>
         <div className="editor-fields">
-          <label className="field"><span>{t.editor.title}</span><input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} aria-invalid={Boolean(errors.title)} aria-describedby={errors.title ? 'title-error' : undefined} /></label>
+          <label className="field"><span>{t.editor.title}</span><input id={fieldIds.title} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} aria-invalid={Boolean(errors.title)} aria-describedby={errors.title ? 'title-error' : undefined} /></label>
           {errors.title && <p className="field-error" id="title-error">{errors.title}</p>}
           <TagPicker
             tags={catalogTags}
@@ -261,6 +297,7 @@ export function EditorPage({ id }: { id?: string }) {
             selectedIds={draft.tagIds}
             loading={tagsLoading}
             error={errors.tags || tagsError}
+            inputId={fieldIds.tags}
             onChange={(tagIds) => {
               setDraft((current) => ({ ...current, tagIds }));
               setErrors((current) => ({ ...current, tags: '' }));
@@ -309,7 +346,7 @@ export function EditorPage({ id }: { id?: string }) {
           <section aria-labelledby="editor-label" className="editor-input-panel">
             <h2 id="editor-label"><FilePenLineIcon />{mode === 'plain' ? t.editor.sourceHeading : t.editor.richHeading}</h2>
             {mode === 'plain' ? (
-              <textarea aria-label={t.editor.source} className="markdown-textarea" value={draft.content} onChange={(event) => setDraft({ ...draft, content: event.target.value })} spellCheck aria-invalid={Boolean(errors.content)} aria-describedby={errors.content ? 'content-error' : 'content-help'} />
+              <textarea id={fieldIds.content} aria-label={t.editor.source} className="markdown-textarea" value={draft.content} onChange={(event) => setDraft({ ...draft, content: event.target.value })} spellCheck aria-invalid={Boolean(errors.content)} aria-describedby={errors.content ? 'content-error' : 'content-help'} />
             ) : (
               <Suspense fallback={<LoadingState message={t.editor.loadingRich} />}>
                 <RichMarkdownEditor value={draft.content} onChange={(content) => setDraft((current) => ({ ...current, content }))} />

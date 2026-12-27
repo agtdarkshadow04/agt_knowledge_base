@@ -90,7 +90,7 @@ function pdfPageSize() {
 }
 
 export function ArticlePage({ id }: { id: string }) {
-  const { navigate } = useNavigation();
+  const { navigate, takeNotice } = useNavigation();
   const { user } = useAuth();
   const { t, dateTime, error: describe } = useI18n();
   const viewerId = user?.id;
@@ -117,6 +117,17 @@ export function ArticlePage({ id }: { id: string }) {
   }, [describe, id, viewerId]);
 
   useEffect(() => { void load(); }, [load]);
+  // #120: the editor's "saved" notice, set once the article and its status region are shown, so it is announced.
+  const arrivalNotice = useRef('');
+  useEffect(() => {
+    const taken = takeNotice();
+    if (taken) arrivalNotice.current = taken;
+  }, [takeNotice]);
+  useEffect(() => {
+    if (!article || !arrivalNotice.current) return;
+    setNotice(arrivalNotice.current);
+    arrivalNotice.current = '';
+  }, [article]);
   useEffect(() => {
     const syncAllowDownloads = () => setAllowDownloads(readPreferences().allowDownloads);
     window.addEventListener(preferencesChangedEvent, syncAllowDownloads);
