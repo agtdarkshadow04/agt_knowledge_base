@@ -16,6 +16,7 @@ For contributors: the route table, with each route's TypeBox schemas, is `server
 - [Lists, filters, and pagination](#lists-filters-and-pagination)
 - [Request validation](#request-validation)
 - [Errors](#errors)
+- [Article feedback](#article-feedback)
 - [Images](#images)
 - [Limits and caching](#limits-and-caching)
 - [Settings](#settings)
@@ -277,6 +278,21 @@ it.
 | 504 | `iam_timeout` | AGT IAM did not answer within `iam.timeoutSeconds`. |
 | 500 | `internal` | An unexpected failure, or a restore that failed (the message says whether it was rolled back). |
 | 503 | `maintenance` | A restore is running or has failed, or a write waited 30 seconds for a backup; retry after `params.retryAfterSeconds` (also sent as `Retry-After`). |
+
+## Article feedback
+
+Members answer "Was this helpful?" for an article (#88). Every route needs a member session; writes also need
+`x-agt-request: 1`. An article the member may not read answers `404 not_found`, like one that does not exist.
+
+- `GET /api/member/articles/{id}/vote` answers `{ "value": "yes" | "no" | null }`, the member's own answer.
+- `PUT /api/member/articles/{id}/vote` with `{ "value": "yes" | "no" }` sets or changes it and answers with the
+  same body. One answer per member and article.
+- `DELETE /api/member/articles/{id}/vote` takes it back: `204`, whether or not there was one.
+- `GET /api/member/feedback?limit=&cursor=` (Moderators only, `403 forbidden` otherwise) lists the articles the
+  Moderator may read that have answers, as `{ id, title, yes, no }`, most No first, then fewest Yes, then by ID,
+  paged with `nextCursor` (API-8). Voters are never listed.
+
+The two writes share the `rateLimits.votes` bucket. Deleting an article or a member deletes their answers.
 
 ## Images
 

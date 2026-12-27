@@ -11,6 +11,9 @@ import type {
   TagWrite,
   UploadedImage,
   MemberImageList,
+  ArticleVote,
+  FeedbackList,
+  VoteValue,
 } from './api.js';
 import { apiRequest as request } from './client.js';
 
@@ -187,4 +190,24 @@ export function deleteMyImage(id: string) {
 /** The address of an image file; the uploader may always read their own (SEC-9). */
 export function imageFileUrl(id: string) {
   return `/api/images/${encodeURIComponent(id)}`;
+}
+
+/** #88: the member's own answer to "Was this helpful?" for an article. */
+export function getArticleVote(id: string, signal?: AbortSignal) {
+  return request<ArticleVote>(`/member/articles/${encodeURIComponent(id)}/vote`, { signal });
+}
+
+/** #88: answers "Was this helpful?", or changes the answer. */
+export function setArticleVote(id: string, value: VoteValue) {
+  return request<ArticleVote>(`/member/articles/${encodeURIComponent(id)}/vote`, { method: 'PUT', body: { value } });
+}
+
+/** #88: takes the member's answer back. */
+export function deleteArticleVote(id: string) {
+  return request<void>(`/member/articles/${encodeURIComponent(id)}/vote`, { method: 'DELETE' });
+}
+
+/** #88: the Moderators' Feedback list, most No first, one page at a time (API-8). */
+export function listArticleFeedback(cursor = '', signal?: AbortSignal) {
+  return request<FeedbackList>(`/member/feedback${queryString({ cursor: cursor || undefined })}`, { signal });
 }

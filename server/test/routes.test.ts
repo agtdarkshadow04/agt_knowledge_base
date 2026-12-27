@@ -143,7 +143,7 @@ describe('route table', () => {
     }
   });
 
-  it('rate-limits member sign-in, AGT sign-in, member password changes, Admin sign-in, setup, Admin password changes and backup uploads', () => {
+  it('rate-limits member sign-in, AGT sign-in, member password changes, Admin sign-in, setup, Admin password changes, backup uploads and votes', () => {
     const rateLimit = (key: string) => apiRoutes.find((entry) => entry.routeKey === key)?.rateLimit;
     assert.equal(rateLimit('POST /api/member/login'), 'login');
     // AGT sign-in has its own counter (SEC-7), with the rateLimits.login limits.
@@ -156,7 +156,11 @@ describe('route table', () => {
     assert.equal(rateLimit('POST /api/admin/restore'), 'adminUploads');
     // Members' image uploads count separately from the Admin's (#74).
     assert.equal(rateLimit('POST /api/images'), 'imageUploads');
+    // "Was this helpful?" answers have their own counter (#88).
+    assert.equal(rateLimit('PUT /api/member/articles/{id}/vote'), 'votes');
+    assert.equal(rateLimit('DELETE /api/member/articles/{id}/vote'), 'votes');
     assert.deepEqual(apiRoutes.filter((entry) => entry.rateLimit).map((entry) => entry.routeKey).sort(), [
+      'DELETE /api/member/articles/{id}/vote',
       'POST /api/admin/login',
       'POST /api/admin/password',
       'POST /api/admin/restore',
@@ -165,6 +169,7 @@ describe('route table', () => {
       'POST /api/member/login',
       'POST /api/member/password',
       'POST /api/setup',
+      'PUT /api/member/articles/{id}/vote',
     ]);
   });
 

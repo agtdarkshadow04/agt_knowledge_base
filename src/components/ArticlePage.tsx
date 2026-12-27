@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
+import { ArticleFeedback } from './ArticleFeedback';
 import { extractHeadings, Markdown } from './Markdown';
 import { ARTICLE_TOP_ID } from '../lib/markdown';
 import { ErrorState, LoadingState } from './States';
@@ -349,7 +350,11 @@ export function ArticlePage({ id }: { id: string }) {
         <div className="article-main">
           <article className="article-body" ref={articleBodyRef}><Markdown content={article.content} /></article>
           {/* Outside the article body, so it is never part of the PDF. */}
-          <p className="back-to-top"><a href={`#${ARTICLE_TOP_ID}`} onClick={focusTitle}><ArrowUpIcon />{t.article.backToTop}</a></p>
+          <div className="article-end">
+            {/* #88: members answer "Was this helpful?" here; the counts are only on the Moderators' Feedback page. */}
+            {user && <ArticleFeedback articleId={article.id} />}
+            <p className="back-to-top"><a href={`#${ARTICLE_TOP_ID}`} onClick={focusTitle}><ArrowUpIcon />{t.article.backToTop}</a></p>
+          </div>
         </div>
       </div>
       {sharing && <ShareDialog id={article.id} title={article.title} onClose={() => setSharing(false)} />}

@@ -176,7 +176,7 @@ function fakes(options: {
     if (sql.startsWith('SHOW server_version_num')) return [{ server_version_num: String((options.serverVersion ?? 16) * 10_000 + 4) }];
     if (sql.startsWith('SELECT pg_try_advisory_lock')) return [{ locked: !options.previewLocked }];
     if (sql.includes('information_schema.tables')) {
-      return (options.tables ?? ['app_users', 'local_users', 'tags', 'articles', 'article_revisions', 'settings', 'admin', 'sessions', 'member_sessions', 'article_images', 'upload_uses'])
+      return (options.tables ?? ['app_users', 'local_users', 'tags', 'articles', 'article_revisions', 'settings', 'admin', 'sessions', 'member_sessions', 'article_images', 'upload_uses', 'article_votes'])
         .concat('schema_migrations').map((table_name) => ({ table_name }));
     }
     if (sql.startsWith('SELECT version FROM schema_migrations')) {
@@ -349,6 +349,13 @@ describe('BackupService.preview (BAK-3, BAK-5, BAK-7)', () => {
     assert.equal(v30Preview.counts.upload_uses, 0);
     assert.ok(!v30.previewStatements.some((sql) => sql.includes('upload_uses')));
     await rejectsMatching(fakes({ tables: tables30 }).service.preview(await archive('no-uses-table.zip', manifestFor(goodFiles), goodFiles)), { statusCode: 422, params: { reason: 'missing_tables' } });
+    // A backup from before article feedback (#88, schema 27) has no article_votes table: it still restores.
+    const tables26 = [...tables30, 'upload_uses'];
+    const v26 = fakes({ schemaVersion: 26, tables: tables26 });
+    const v26Preview = await v26.service.preview(await archive('26.zip', manifestFor(goodFiles, { schemaVersion: 26 }), goodFiles));
+    assert.equal(v26Preview.counts.article_votes, 0);
+    assert.ok(!v26.previewStatements.some((sql) => sql.includes('article_votes')));
+    await rejectsMatching(fakes({ tables: tables26 }).service.preview(await archive('no-votes-table.zip', manifestFor(goodFiles), goodFiles)), { statusCode: 422, params: { reason: 'missing_tables' } });
     // A current backup without the table is refused.
     await rejectsMatching(fakes({ tables: tables2x }).service.preview(await archive('no-images-table.zip', manifestFor(goodFiles), goodFiles)), { statusCode: 422, params: { reason: 'missing_tables' } });
     const mismatch = fakes({ schemaVersion: latest - 1 });

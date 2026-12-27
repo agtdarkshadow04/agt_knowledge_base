@@ -53,10 +53,11 @@ export const EXPECTED_TABLES = [
   'member_sessions',
   'article_images',
   'upload_uses',
+  'article_votes',
 ] as const;
 
 /** The schema version that created each table added after 2.0.0, so older backups still restore (BAK-7). */
-const tableSince: Partial<Record<typeof EXPECTED_TABLES[number], number>> = { article_images: 22, upload_uses: 24 };
+const tableSince: Partial<Record<typeof EXPECTED_TABLES[number], number>> = { article_images: 22, upload_uses: 24, article_votes: 27 };
 
 /** The tables a dump of schema `version` has. */
 function expectedTablesAt(version: number) {

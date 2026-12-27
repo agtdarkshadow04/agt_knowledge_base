@@ -217,6 +217,7 @@ function rateLimitRule(config: AppConfig, name: RateLimitName) {
     case 'setup': return limits.setup;
     case 'adminUploads': return limits.adminUploads;
     case 'imageUploads': return limits.imageUploads;
+    case 'votes': return limits.votes;
   }
 }
 

@@ -191,6 +191,13 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .toc li.toc-top .icon, .back-to-top .icon { width: 0.9rem; height: 0.9rem; }
 .article-page h1[tabindex] { scroll-margin-top: 7rem; }
 .back-to-top { display: flex; justify-content: flex-end; margin: 1rem 0 0; }
+/* #88: "Was this helpful?" and Back to top share the article's last row; they wrap on narrow screens. */
+.article-end { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.article-end .back-to-top { margin: 0 0 0 auto; }
+.article-feedback { display: grid; gap: 0.5rem; min-width: 0; }
+.article-feedback-question { margin: 0; font-size: 1rem; }
+.article-feedback-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.article-feedback > *, .article-feedback > [role='status'] > * { margin: 0; }
 .back-to-top a { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; color: #aaa39a; font-size: 0.72rem; text-decoration: none; }
 .back-to-top a:hover { color: var(--agt-orange); }
 .article-body { min-width: 0; padding: clamp(1.2rem, 4vw, 3rem); border: 1px solid rgba(255, 180, 81, 0.1); border-radius: 0.85rem; color: #ded8d1; background: rgba(18, 18, 18, 0.7); }
@@ -544,3 +551,13 @@ a.button:not(.button-icon) { display: inline-block; }
 @media (max-width: 40rem) {
   .my-images-item { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* #88: the Moderators' Feedback page. */
+.feedback-page { min-width: 0; overflow-wrap: anywhere; }
+.feedback-page .settings-header { position: static; }
+.feedback-panel { display: grid; grid-template-columns: minmax(0, 1fr); }
+.feedback-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+.feedback-table th, .feedback-table td { padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.feedback-table thead th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: #aaa39a; }
+.feedback-table tbody th { font-weight: 400; }
+.feedback-table .feedback-count { width: 4.5rem; text-align: right; font-variant-numeric: tabular-nums; }

@@ -10,6 +10,7 @@ import { NotFoundPage } from './components/NotFoundPage';
 import { RequireAuth } from './components/RequireAuth';
 import { RequireModerator } from './components/RequireModerator';
 import { TagsPage } from './components/TagsPage';
+import { FeedbackPage } from './components/FeedbackPage';
 
 /**
  * The member UI picks its page from the query string (FE-4, `src/lib/routes.ts`).
@@ -21,6 +22,7 @@ function Page() {
     case 'home': return <HomePage />;
     case 'login': return <LoginPage />;
     case 'tags': return <RequireModerator><TagsPage /></RequireModerator>;
+    case 'feedback': return <RequireModerator><FeedbackPage /></RequireModerator>;
     case 'images': return <RequireAuth><MyImagesPage /></RequireAuth>;
     case 'new': return <RequireAuth><EditorPage key="new" /></RequireAuth>;
     case 'article': return <ArticlePage key={route.id} id={route.id} />;

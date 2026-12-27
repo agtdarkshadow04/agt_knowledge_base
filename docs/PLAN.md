@@ -164,18 +164,21 @@ separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
   tab and the edits were lost). It covers what the renderer shows (SEC-12), works offline, and has a link to the full
   guide for reading after saving.
 
-### Step 4: article feedback (#88, option b)
+### Step 4: article feedback (#88, option b) (done)
 
 - **Question:** "Was this helpful?" at the end of the article, next to **Back to top**: **Yes** and **No** buttons
   with `aria-pressed`. Members only (no anonymous writes, §11); a member's answer can be changed or taken back.
 - **Data and routes:** `article_votes` (article, member, value, `created_at`, `updated_at`; one row per member and
   article; in `EXPECTED_TABLES`), `PUT`/`DELETE /api/member/articles/{id}/vote` (`auth: 'member'`, `writesData`,
   CSRF; under `/api/member/` as MEM-6 requires), a `rateLimits` bucket. A member answers only for articles they can read.
-- **Feedback page** (`?page=feedback`) and `GET /api/member/feedback` (paged, API-8), Moderators only (the API
+- **Feedback page** (`?view=feedback`, the app's query parameter for pages) and `GET /api/member/feedback` (paged, API-8), Moderators only (the API
   answers `403` to others), opened from a header button next to Tags, which this step adds (labelled on wide screens
   like the others): articles the Moderator can read with their Yes and No counts, most No first, paged (API-8),
   each linking to its article. Counts appear nowhere else, and voters are never shown.
-- **Audit:** the summary names the article only (LOG-14).
+- **Audit:** the entry targets the article; its summary has the field name `value`, as every write's does, never the
+  answer (LOG-14).
+- **Reading one's own answer:** `GET /api/member/articles/{id}/vote`, so the buttons show it; the article responses
+  stay as they are.
 - **Deletion:** deleting an article deletes its votes, and deleting a member deletes theirs (`ON DELETE CASCADE`), so
   the member delete never fails on them and counts never include votes from no one. Both have tests.
 - Strings in all 10 locales. Details in #88.

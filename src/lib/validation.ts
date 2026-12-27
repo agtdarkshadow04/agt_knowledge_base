@@ -268,6 +268,23 @@ export function parseProtectionWrite(value: unknown) {
   return protectionSchema.parse(value);
 }
 
+/** #88: a member's "Was this helpful?" answer. */
+const voteSchema = z.object({ value: z.enum(['yes', 'no']) }).strict();
+
+export function parseVoteWrite(value: unknown) {
+  return voteSchema.parse(value);
+}
+
+/** #88: the Moderators' Feedback list (API-8). */
+const feedbackListSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(1000).default(''),
+});
+
+export function parseFeedbackListQuery(query: Record<string, string | string[] | undefined>) {
+  return feedbackListSchema.parse({ limit: first(query.limit), cursor: first(query.cursor) });
+}
+
 export function parsePinWrite(value: unknown) {
   return pinSchema.parse(value);
 }

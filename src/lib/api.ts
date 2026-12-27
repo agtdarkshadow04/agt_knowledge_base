@@ -121,6 +121,26 @@ export interface MemberImageList {
   nextCursor: string | null;
 }
 
+/** #88: a member's answer to "Was this helpful?". */
+export type VoteValue = 'yes' | 'no';
+
+export interface ArticleVote {
+  value: VoteValue | null;
+}
+
+/** #88: an article on the Moderators' Feedback page, with its answers counted. */
+export interface FeedbackItem {
+  id: string;
+  title: string;
+  yes: number;
+  no: number;
+}
+
+export interface FeedbackList {
+  items: FeedbackItem[];
+  nextCursor: string | null;
+}
+
 export interface ApplicationSettings {
   site: { title: string; subtitle: string; supportUrl: string };
   articles: { defaultVisibility: ArticleVisibility };
