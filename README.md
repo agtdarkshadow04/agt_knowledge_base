@@ -325,6 +325,7 @@ Compose mounts `config.yaml` read-only at `/app/config.yaml`, and the local inst
 | `rateLimits.setup` | 10 per 15 minutes | First-run setup |
 | `rateLimits.adminUploads` | 120 per 15 minutes | Backup restore uploads |
 | `rateLimits.imageUploads` | 120 per 15 minutes | Members' image uploads |
+| `rateLimits.votes` | 120 per 15 minutes | Members' "Was this helpful?" answers |
 | `backup.preRestore.keep` | unset (keep all) | How many pre-restore backups to keep |
 | `iam.baseUrl` | unset | The AGT IAM address for [AGT sign-in](#agt-sign-in): `https://`, or `http://` only to `localhost` or a loopback address |
 | `iam.appId` | unset | This app's registered App ID in AGT IAM |
@@ -435,17 +436,17 @@ and existing Moderators level 5, so nobody's access changes until the Admin chan
 
 **Roles.** The role decides only what a member can do with the articles they can read:
 
-| Role | Create, edit unprotected | Edit protected | Pin, protect, verify | Restore | Delete | Manage tags | View/compare history |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Editor | Yes | No | No | No | No | No | Yes |
-| Moderator | Yes | Yes | Yes | Yes, if they can read the revision's visibility | Yes | Yes (**Tags** page) | Yes |
+| Role | Create, edit unprotected | Edit protected | Pin, protect, verify | Restore | Delete | Manage tags | View/compare history | See feedback |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Editor | Yes | No | No | No | No | No | Yes | No |
+| Moderator | Yes | Yes | Yes | Yes, if they can read the revision's visibility | Yes | Yes (**Tags** page) | Yes | Yes (**Feedback** page) |
 
 A Moderator at a low security level moderates only the articles that level lets them read.
 
 Editors and Moderators are member accounts that sign in from the sign-in button in the header (`/?view=login`). Once
 signed in, the account button in the header shows their username and role; it opens the **Account** dialog with their
 details, **Sign out**, **Sign out on all devices** (after a confirmation, it ends every session of theirs on every device and browser, for example after losing a phone) and, for local members, **Change password** (the current password is needed, and every other
-session of theirs is signed out); the header has no Sign out button of its own. The header's buttons (Browse articles, New article, Manage tags, Settings) show their labels where the header has room for them on one line, and are icon buttons otherwise. Members who sign in with their AGT account change their password at AGT IAM, which
+session of theirs is signed out); the header has no Sign out button of its own. The header's buttons (Browse articles, New article, Manage tags, Feedback, Settings) show their labels where the header has room for them on one line, and are icon buttons otherwise. Members who sign in with their AGT account change their password at AGT IAM, which
 the dialog links to. The
 **Admin** is not a member role: it is the single installation account, which signs in only at `/admin` and manages
 member accounts, settings, statistics, and backups. It cannot sign in to the knowledge base or write articles; use a
@@ -508,6 +509,8 @@ The article list pages through results with a **Load more** button and keeps its
 **Images.** Members upload PNG, JPEG, WebP and GIF images into articles (at most `uploads.maxImageBytes`, 10 MB by default; never SVG). The server recognises the type by the file's contents and stores each image under a new name in `storage.dataDir/storage.uploadsDir`. An image is readable by the member who uploaded it, always, and by whoever may read an article version that shows it, at their security level, and by no one else. Copying an image's address from one article into another is refused; upload the image again. An image stays as long as its article: every revision is kept, and restoring one shows its images again. An upload no article uses (a new one not saved in an article yet, or one whose article was deleted) is deleted once it has been unused for 24 hours, by a job that runs at startup and every hour. The Admin's **Images** tab lists every image and can delete any of them (see [Admin dashboard](#admin-dashboard)). Members see their own uploads on **My images**, from the account dialog: which of their articles use each one and when unused ones expire. They can delete an image while it is unused or used only in articles they created, which then keep their text but no longer show it; an image that an article by another member uses can only be deleted by the Admin. The Admin can switch My images off with `uploads.membersManage`; uploading is unaffected. In the Visual Markdown editor, **Insert image** uploads an image and inserts it with its alt text, which is required. An article's **Thumbnail**, shown on its card in lists, is one of its images or an upload that the browser crops to 16:9 (640×360) before sending it; it follows the same rules and is readable by whoever may read the article. Deleting a thumbnail's image leaves the article without one.
 
 **Writing Markdown in the visual editor.** Markdown typed in **Visual Markdown** becomes what it stands for as you type: `[text](https://…)` a link, `` `code` `` code, `**bold**` and `*italic*` text, and `# `, `- `, `1. ` or `> ` at the start of a line a heading, list or quote. Plain text pasted there is read as Markdown too. Text copied with formatting (from a web page, say) keeps its formatting, and text with raw HTML, code blocks or link definitions, which the visual editor cannot show, is pasted as it is: write those in **Plain Markdown**.
+
+**Article feedback.** At the end of an article, members answer **Was this helpful?** with **Yes** or **No**; pressing their answer again takes it back, and they can change it at any time. Visitors are not asked. Moderators see the answers on the **Feedback** page (`/?view=feedback`, linked in the header for Moderators only): the articles they can read that have answers, with how many members said Yes and No, the most No first, each linking to its article. Who answered is never shown, and the counts appear nowhere else. Deleting an article or a member deletes their answers.
 
 Moderators manage canonical tags and clean up orphaned tag references on the **Tags** page (`/?view=tags`), linked in the header for Moderators only. While writing, a Moderator can also create a missing tag from the editor's tag field: when the typed name matches no tag, the list ends with **Create tag "…"** (reached with the arrow keys and Enter, or a click), which creates the tag with its automatic colour and selects it. The tag stays even if the edit is cancelled; change its colour on the Tags page.
 

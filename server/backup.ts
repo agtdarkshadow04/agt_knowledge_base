@@ -53,10 +53,11 @@ export const EXPECTED_TABLES = [
   'member_sessions',
   'article_images',
   'upload_uses',
+  'article_votes',
 ] as const;
 
 /** The schema version that created each table added after 2.0.0, so older backups still restore (BAK-7). */
-const tableSince: Partial<Record<typeof EXPECTED_TABLES[number], number>> = { article_images: 22, upload_uses: 24 };
+const tableSince: Partial<Record<typeof EXPECTED_TABLES[number], number>> = { article_images: 22, upload_uses: 24, article_votes: 27 };
 
 /** The tables a dump of schema `version` has. */
 function expectedTablesAt(version: number) {
@@ -750,9 +751,18 @@ export class BackupService {
     }
   }
 
-  /** BAK-4 step 4: closes the pool, replaces the database in one transaction, and lets the next use create a new pool. */
+  /**
+   * BAK-4 step 4: closes the pool, replaces the database in one transaction, and lets the next use create a new pool.
+   * `--clean` drops only what the dump has, so the app's tables an older dump lacks (BAK-7) are dropped first: their
+   * foreign keys would otherwise block dropping the keys they point at. The migrations of step 5 create them again,
+   * and a rollback's pre-restore dump has every table.
+   */
   private async replaceDatabase(run: OperationRun, dumpFile: string, listFile: string) {
     await this.context.db.close();
+    const inDump = new Set((await readFile(listFile, 'utf8')).split('\n').map(parseTocLine)
+      .filter((entry) => entry?.type === 'TABLE' && entry.schema === 'public').map((entry) => entry!.name));
+    const lacking = EXPECTED_TABLES.filter((table) => !inDump.has(table));
+    if (lacking.length) await run.control((client) => sqlBackup.dropTables(client, lacking));
     await this.tools('pg_restore', [
       `--dbname=${this.context.db.connection().database}`, '--clean', '--if-exists', '--single-transaction',
       '--no-owner', '--no-privileges', '--exit-on-error', `--use-list=${listFile}`, dumpFile,

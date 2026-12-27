@@ -180,6 +180,8 @@ export const ConfigSchema = Type.Object({
     adminUploads: rateLimit(120, 15),
     /** Members' image uploads (#74), a counter of its own. */
     imageUploads: rateLimit(120, 15),
+    /** Members' "Was this helpful?" answers (#88). */
+    votes: rateLimit(120, 15),
   }),
   site: group({
     title: fileSetting('site.title'),

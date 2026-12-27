@@ -526,6 +526,23 @@ export const ArticleWriteBody = object({
 });
 export const ProtectionBody = object({ isProtected: Type.Boolean(), version: Type.Integer() });
 export const PinningBody = object({ isPinned: Type.Boolean(), version: Type.Integer() });
+const VoteValue = Type.Union([Type.Literal('yes'), Type.Literal('no')]);
+export const VoteBody = object({ value: VoteValue }, 'The member\'s answer to "Was this helpful?" (#88).');
+export const ArticleVote = object({ value: Type.Union([VoteValue, Type.Null()], { description: 'The member\'s answer, or null without one.' }) });
+export const FeedbackListQuery = object({
+  limit: Type.Optional(text('1–200, default 50 (API-8).')),
+  cursor: Type.Optional(text('The `nextCursor` of the previous page.')),
+});
+export const FeedbackItem = object({
+  id: Id,
+  title: Type.String(),
+  yes: Type.Integer({ description: 'How many members answered Yes.' }),
+  no: Type.Integer({ description: 'How many members answered No.' }),
+});
+export const FeedbackList = object({
+  items: Type.Array(FeedbackItem),
+  nextCursor: Type.Union([Type.String(), Type.Null()], { description: 'The cursor of the next page, or null on the last page (API-8).' }),
+});
 export const VerificationBody = object({ isVerified: Type.Boolean(), version: Type.Integer() });
 export const RestoreRevisionBody = object({ currentVersion: Type.Integer() });
 export const TagWriteBody = object({ name: text('1–40 characters.'), color: text('Canonical `#RRGGBB`.') });

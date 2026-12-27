@@ -60,6 +60,7 @@ export function registerOpenApi(app: FastifyInstance, version: string) {
         { name: 'articles', description: 'Articles and their revisions.' },
         { name: 'images', description: 'Images shown in articles: uploads and reads.' },
         { name: 'tags', description: 'The tag catalog.' },
+        { name: 'feedback', description: 'Members\' "Was this helpful?" answers and the Moderators\' counts (#88).' },
         { name: 'admin', description: 'The admin dashboard: members, statistics, settings and backups.' },
       ],
     },

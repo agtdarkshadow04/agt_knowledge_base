@@ -55,7 +55,7 @@ export interface ApiResponse {
  */
 export type RouteAuth = 'none' | 'member' | 'admin' | 'viewer';
 /** Rate-limit buckets, each counted separately; `rateLimitRule()` in app.ts maps them to `rateLimits.*`. */
-export type RateLimitName = 'login' | 'iamLogin' | 'memberPassword' | 'adminLogin' | 'setup' | 'adminPassword' | 'adminUploads' | 'imageUploads';
+export type RateLimitName = 'login' | 'iamLogin' | 'memberPassword' | 'adminLogin' | 'setup' | 'adminPassword' | 'adminUploads' | 'imageUploads' | 'votes';
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RouteDefinition {
@@ -64,7 +64,7 @@ export interface RouteDefinition {
   auth: RouteAuth;
   operationId: string;
   /** One OpenAPI tag: `auth`, `public`, `admin`, or a resource name (API-11). */
-  tag: 'auth' | 'public' | 'articles' | 'images' | 'tags' | 'admin';
+  tag: 'auth' | 'public' | 'articles' | 'images' | 'tags' | 'feedback' | 'admin';
   summary: string;
   description?: string;
   /** A deprecated path, kept until the major version its summary names; `replacedBy` names the route that replaces it (VER-10). */
@@ -136,6 +136,10 @@ const routes: RouteDefinition[] = [
 
   { method: 'GET', path: '/api/member/articles/{id}/revisions', writesData: false, auth: 'member', operationId: 'listMemberArticleRevisions', tag: 'articles', summary: 'List the revisions of an article the member may read, newest first, one page at a time.', params: S.IdParams, querystring: S.RevisionListQuery, response: { 200: S.RevisionPage } },
   // My images (spec UPL-5): closed with 403 member_images_closed while uploads.membersManage is off.
+  { method: 'GET', path: '/api/member/articles/{id}/vote', writesData: false, auth: 'member', operationId: 'getMemberArticleVote', tag: 'feedback', summary: 'Read the member\'s own answer to "Was this helpful?" for an article they may read.', params: S.IdParams, response: { 200: S.ArticleVote } },
+  { method: 'PUT', path: '/api/member/articles/{id}/vote', writesData: true, auth: 'member', rateLimit: 'votes', operationId: 'setMemberArticleVote', tag: 'feedback', summary: 'Answer "Was this helpful?" for an article the member may read, or change the answer.', description: 'One answer per member and article (#88). `404 not_found` for an article the member may not read.', params: S.IdParams, body: S.VoteBody, response: { 200: S.ArticleVote } },
+  { method: 'DELETE', path: '/api/member/articles/{id}/vote', writesData: true, auth: 'member', rateLimit: 'votes', operationId: 'deleteMemberArticleVote', tag: 'feedback', summary: 'Take back the member\'s answer to "Was this helpful?" for an article.', description: 'Answers `204` whether or not there was an answer; `404 not_found` for an article the member may not read.', params: S.IdParams, response: { 204: S.NoContent } },
+  { method: 'GET', path: '/api/member/feedback', writesData: false, auth: 'member', operationId: 'listArticleFeedback', tag: 'feedback', summary: 'List the articles the Moderator may read that have answers, with their Yes and No counts, most No first.', description: `${moderatorOnly} Voters are never listed (#88).`, querystring: S.FeedbackListQuery, response: { 200: S.FeedbackList } },
   { method: 'GET', path: '/api/member/images', writesData: false, auth: 'member', operationId: 'listMemberImages', tag: 'images', summary: 'List the member\'s own uploaded images, newest first, one page at a time.', description: 'Each image lists only the articles the member may read that use it (SEC-9). `403 member_images_closed` while `uploads.membersManage` is off.', querystring: S.MemberImageListQuery, response: { 200: S.MemberImageList } },
   { method: 'DELETE', path: '/api/member/images/{id}', writesData: true, auth: 'member', operationId: 'deleteMemberImage', tag: 'images', summary: 'Delete one of the member\'s own uploaded images.', description: 'Allowed while the image is unused or used only in articles the member created, which keep their text; `409 image_in_use` otherwise, and `404 not_found` for anyone else\'s image. `403 member_images_closed` while `uploads.membersManage` is off.', params: S.IdParams, response: { 204: S.NoContent } },
   { method: 'GET', path: '/api/member/articles', writesData: false, auth: 'member', operationId: 'listMemberArticles', tag: 'articles', summary: 'List the articles the signed-in member may read.', querystring: S.ArticleListQuery, response: { 200: S.ArticleList } },

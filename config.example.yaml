@@ -84,6 +84,9 @@ rateLimits:
   # imageUploads:     # members' image uploads into articles
   #   max: 120
   #   windowMinutes: 15
+  # votes:            # members' "Was this helpful?" answers
+  #   max: 120
+  #   windowMinutes: 15
 
 # Keys that can also be set in the dashboard
 site:

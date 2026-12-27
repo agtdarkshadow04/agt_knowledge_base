@@ -4,7 +4,7 @@ import { routeHref } from '../lib/routes';
 import { useAppSettings } from './AppSettingsContext';
 import { useAuth } from './AuthContext';
 import { useI18n } from './I18n';
-import { BookOpenIcon, LogInIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TagsIcon, UserRoundIcon } from './Icons';
+import { BookOpenIcon, LogInIcon, MessageSquareIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TagsIcon, UserRoundIcon } from './Icons';
 import { MaintenanceNotice } from './MaintenanceNotice';
 import { Link, useNavigation } from './Navigation';
 import { loginHref } from './RequireAuth';
@@ -114,6 +114,11 @@ export function Layout({ children }: { children: ReactNode }) {
             {isModerator && (
               <Link to={routeHref({ page: 'tags' })} {...nav(t.layout.manageTags)} aria-current={route.page === 'tags' ? 'page' : undefined}>
                 <TagsIcon />{labelled && t.layout.manageTags}
+              </Link>
+            )}
+            {isModerator && (
+              <Link to={routeHref({ page: 'feedback' })} {...nav(t.layout.feedback)} aria-current={route.page === 'feedback' ? 'page' : undefined}>
+                <MessageSquareIcon />{labelled && t.layout.feedback}
               </Link>
             )}
             {/* Signed in, Sign out is in the account dialog (MEM-8), so the header has no button of its own for it. */}

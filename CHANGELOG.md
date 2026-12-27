@@ -17,8 +17,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   files, but restoring it into 3.1.0 marks its unused images unused again from the restore, so they are deleted 24
   hours later unless their uploader shows them in an article by then. To keep one for good, download a backup before
   upgrading and copy its file out of the archive's `uploads/` folder.
-- Migrations `0024`, `0025` and `0026` run at startup: they add the `upload_uses` table, the uploader and unused time of each
-  image, the `uploads.membersManage` setting, and the article and revision thumbnail columns. Backups from 3.0.0 restore and are migrated as before.
+- Migrations `0024` to `0027` run at startup: they add the `upload_uses` table, the uploader and unused time of each
+  image, the `uploads.membersManage` setting, the article and revision thumbnail columns, and the `article_votes`
+  table of article feedback. Backups from 3.0.0 restore and are migrated as before.
 - **Members can delete their own images** from **My images** (`uploads.membersManage`, on by default). To keep
   deleting to the Admin, switch it off in **Settings** or set `uploads.membersManage: false` in `config.yaml`
   before members sign in.
@@ -27,6 +28,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- **Article feedback** (#88): members answer **Was this helpful?** with **Yes** or **No** at the end of an article
+  they can read, and can change or take back their answer. Moderators see the answers on the new **Feedback** page
+  (`/?view=feedback`, linked in the header), the articles they can read with their Yes and No counts, most No
+  first; who answered is never shown, and the counts appear nowhere else. The API adds
+  `GET`, `PUT` and `DELETE /api/member/articles/{id}/vote` and `GET /api/member/feedback` (Moderators only, paged,
+  API-8), with the new `rateLimits.votes` bucket (120 answers per 15 minutes). Deleting an article or a member
+  deletes their answers.
 - **Article thumbnails:** an article can have a thumbnail, shown on its card in lists (beside the title in the rows
   layout on wide screens, above it otherwise). The editor's new **Thumbnail** field picks one of the images the
   article shows, uploads a new one, which the browser crops to 16:9 and scales to 640×360 WebP first, or removes
@@ -105,6 +113,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- **Restoring a backup from an older version:** a backup made by 2.x or 3.0.0 passed the preview but its restore
+  failed and was rolled back, because the current database has tables the backup lacks (`article_images`,
+  `upload_uses`, and now `article_votes`), whose foreign keys blocked the restore. The restore now drops those
+  tables first and the migrations create them again, so older backups restore and are migrated as the upgrade notes
+  say (BAK-4, BAK-7).
 - **Audit entries at shutdown:** stopping the server waits for audit entries still being written before it closes
   the database, so the last requests' entries are kept (LOG-3, LOG-11).
 - **A refused save is now hard to miss

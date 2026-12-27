@@ -5,12 +5,14 @@ import { HttpError, invalidField } from './http.js';
 import { ImageService, MemberImageService } from './images.js';
 import { SettingsService } from './settings-service.js';
 import { PostgresArticleRepository } from './repository/articles.js';
+import { PostgresVoteRepository } from './repository/votes.js';
 import type { AppContext } from './context.js';
-import type { Actor } from './domain.js';
+import { ForbiddenError, NotFoundError, type Actor } from './domain.js';
 import type { ApiRequest, ApiResponse } from './routes.js';
 import { TagService } from './tag-service.js';
 import {
   parseArticleWrite,
+  parseFeedbackListQuery,
   parseListQuery,
   parseMemberImageListQuery,
   parseRevisionListQuery,
@@ -20,6 +22,7 @@ import {
   parseTagListQuery,
   parseTagWrite,
   parseVerificationWrite,
+  parseVoteWrite,
 } from '../src/lib/validation.js';
 
 /**
@@ -52,6 +55,12 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
   const images = new ImageService(context);
   const settings = new SettingsService(context);
   const memberImages = new MemberImageService(context);
+  const votes = new PostgresVoteRepository(context.db);
+
+  /** #88: an article the member may not read answers like one that does not exist. */
+  const articleNotFound = () => new NotFoundError('Article not found.');
+  /** LOG-14: a vote's audit entry targets the article; the summary has the field name, never the answer. */
+  const voteAudit = (id: string) => ({ targetType: 'article', targetId: id, details: {} });
 
   /** UPL-5: My images is open only while `uploads.membersManage` is on. */
   async function requireMyImages() {
@@ -92,6 +101,30 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
       }
       case 'GET /api/member/articles/{id}/revisions':
         return json(200, await service.listRevisionPage(articleId(request), requireActor(request), parseRevisionListQuery(request.query)));
+      case 'GET /api/member/articles/{id}/vote': {
+        const actor = requireActor(request);
+        const value = await votes.get(articleId(request), actor.securityLevel, actor.sub);
+        if (value === undefined) throw articleNotFound();
+        return json(200, { value });
+      }
+      case 'PUT /api/member/articles/{id}/vote': {
+        const actor = requireActor(request);
+        const id = articleId(request);
+        const { value } = parseVoteWrite(request.body);
+        if (!(await votes.set(id, actor.securityLevel, actor.sub, value))) throw articleNotFound();
+        return { ...json(200, { value }), audit: voteAudit(id) };
+      }
+      case 'DELETE /api/member/articles/{id}/vote': {
+        const actor = requireActor(request);
+        const id = articleId(request);
+        if (!(await votes.clear(id, actor.securityLevel, actor.sub))) throw articleNotFound();
+        return { ...noContent(), audit: voteAudit(id) };
+      }
+      case 'GET /api/member/feedback': {
+        const actor = requireActor(request);
+        if (actor.role !== 'Moderator') throw new ForbiddenError('Only Moderators can see article feedback.');
+        return json(200, await votes.feedback({ ...parseFeedbackListQuery(request.query), level: actor.securityLevel }));
+      }
       case 'GET /api/member/images': {
         const actor = requireActor(request);
         await requireMyImages();

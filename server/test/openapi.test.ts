@@ -171,7 +171,7 @@ describe('the admin panel\'s API reference', () => {
     const reference = parseOpenApi(document);
     assert.equal(reference.title, 'AGT Knowledge Base API');
     assert.equal(reference.version, '9.8.7');
-    assert.deepEqual(reference.groups.map((group) => group.name), ['public', 'auth', 'articles', 'images', 'tags', 'admin']);
+    assert.deepEqual(reference.groups.map((group) => group.name), ['public', 'auth', 'articles', 'images', 'tags', 'feedback', 'admin']);
     const all = reference.groups.flatMap((group) => group.operations);
     assert.equal(all.length, apiRoutes.length);
     const find = (method: string, path: string) => all.find((operation) => operation.method === method && operation.path === path)!;

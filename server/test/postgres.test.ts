@@ -11,7 +11,7 @@ import yauzl from 'yauzl';
 import yazl from 'yazl';
 import { createRequestHandler } from '../app.js';
 import { BackupService } from '../backup.js';
-import { connectionParameters } from '../db.js';
+import { connectionParameters, MIGRATIONS } from '../db.js';
 import type { ApiRequest } from '../routes.js';
 import { closeTestServers, createTestDatabase, createTestServer, testDatabaseUrl, type TestServer } from './postgres.js';
 
@@ -294,6 +294,50 @@ describe('backup and restore on PostgreSQL (BAK-2..BAK-4, LOG-17)', () => {
     const auditAfter = (await query(a.database, 'SELECT count(*)::int AS n FROM logs.audit_log')).rows[0].n as number;
     assert.ok(auditAfter > auditBefore, 'the restore appends to the audit log instead of replacing it');
     assert.equal(existsSync(join(a.dataDir, 'restore-failed.json')), false);
+  });
+
+  it('restores a backup of an older schema over the current one, which has tables the backup lacks, and migrates it (BAK-4, BAK-7)', async () => {
+    // 21: 2.x before article images; 23: 3.0.0, before upload uses; 26: before article feedback (#88).
+    for (const version of [21, 23, 26]) {
+      const target = await server();
+      const { admin, member } = await setUp(target);
+      assert.equal((await createArticle(target, member, 'Written after the backup')).statusCode, 201);
+      const current = await unzip((await backupArchive(target, admin)).rawPayload);
+      // The older installation: its migrations only, with this installation's Admin so the restore signs in as before.
+      const older = await createTestDatabase();
+      try {
+        const url = connectionParameters({ connectionString: testDatabaseUrl(), ssl: false });
+        const client = new pg.Client({ ...url, database: older.name });
+        await client.connect();
+        try {
+          await client.query('CREATE TABLE schema_migrations (version integer PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())');
+          for (const migration of MIGRATIONS.filter((entry) => entry.version <= version)) {
+            await client.query(migration.sql);
+            await client.query('INSERT INTO schema_migrations (version, name) VALUES ($1, $2)', [migration.version, migration.name]);
+          }
+          const pool = await target.context.db.pool();
+          const { rows } = await pool.query<{ username: string; password_hash: string }>('SELECT username, password_hash FROM admin');
+          await client.query('INSERT INTO admin (username, password_hash) VALUES ($1, $2)', [rows[0]!.username, rows[0]!.password_hash]);
+        } finally {
+          await client.end();
+        }
+        const dump = execFileSync('pg_dump', ['--format=custom', '--schema=public', '--no-owner', '--no-privileges'], { env: connectionEnv(older.name), maxBuffer: 64 * 1024 * 1024 });
+        const archive = await rezip(current, dump, { schemaVersion: version });
+        const preview = await restore(target, admin, 'preview', archive);
+        assert.equal(preview.statusCode, 200, `schema ${version} preview: ${preview.body}`);
+        const restored = await restore(target, admin, 'restore', archive);
+        assert.equal(restored.statusCode, 200, `schema ${version} restore: ${restored.body}`);
+      } finally {
+        await older.drop();
+      }
+      // The backup's data, at the current schema, with every table.
+      assert.deepEqual(await titles(target), []);
+      const pool = await target.context.db.pool();
+      const migrated = await pool.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations');
+      assert.equal(migrated.rows[0]!.version, MIGRATIONS.at(-1)!.version);
+      const tables = await pool.query<{ count: number }>("SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('article_images', 'upload_uses', 'article_votes')");
+      assert.equal(tables.rows[0]!.count, 3);
+    }
   });
 
   it('rejects dumps with disallowed objects before restoring anything (BAK-3)', async () => {
