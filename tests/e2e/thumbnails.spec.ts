@@ -164,3 +164,73 @@ test('says so when the browser cannot read the chosen file, and fits 300 px with
   await expect(field.getByRole('alert')).toHaveText('The browser cannot read this image. Choose a PNG, JPEG, WebP or GIF file.');
   await expectNoHorizontalScroll(page, 'Thumbnail field at 300 px, 2× text');
 });
+
+test.describe('review fixes (#131)', () => {
+  test('holds Save and Confirm save while a thumbnail is still uploading', async ({ page }) => {
+    const article = await createArticle(page.request, { title: `Thumbnail held save ${Date.now()}` });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/images', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await held;
+      await route.continue();
+    });
+    await page.goto(`/?article=${article.id}&view=edit`);
+    await page.getByLabel('Title').fill(`${article.title} edited`);
+    const save = page.getByRole('button', { name: 'Save article' });
+    await expect(save).toBeEnabled();
+    const field = page.getByRole('group', { name: 'Thumbnail' });
+    const chooser = page.waitForEvent('filechooser');
+    await field.getByRole('button', { name: 'Upload' }).click();
+    await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: await drawnPng(page, 1280, 720) });
+    await expect(page.getByRole('status').filter({ hasText: 'Uploading' })).toBeVisible();
+    await expect(save).toBeDisabled();
+    release();
+    await expect(page.getByRole('status').filter({ hasText: 'Thumbnail set.' })).toBeVisible();
+    await expect(save).toBeEnabled();
+    await save.click();
+    const review = page.getByRole('dialog', { name: 'Review changes' });
+    await review.getByRole('button', { name: 'Confirm save' }).click();
+    await expect(page.locator('.article-header')).toBeVisible();
+    const stored = await (await page.request.get(`/api/member/articles/${article.id}`)).json() as { thumbnail: string | null };
+    expect(stored.thumbnail).toMatch(/^\/api\/images\//);
+  });
+
+  test('keeps a new article\'s thumbnail when its title is typed and cleared again', async ({ page }) => {
+    await page.goto('/?view=new');
+    // The settings and the session arrive after the first render; the draft must hold its thumbnail after both.
+    await page.waitForLoadState('networkidle');
+    const field = page.getByRole('group', { name: 'Thumbnail' });
+    const chooser = page.waitForEvent('filechooser');
+    await field.getByRole('button', { name: 'Upload' }).click();
+    await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: await drawnPng(page, 1280, 720) });
+    await expect(page.getByRole('status').filter({ hasText: 'Thumbnail set.' })).toBeVisible();
+    const title = page.getByLabel('Title');
+    await title.fill('x');
+    await title.fill('');
+    await expect(field.getByRole('img', { name: 'Current thumbnail' })).toBeVisible();
+    await expect(field.getByText('No thumbnail')).toHaveCount(0);
+  });
+
+  test('sends the error summary\'s Thumbnail link to Upload when there is no image to choose (#120)', async ({ page }) => {
+    await page.goto('/?view=new');
+    const field = page.getByRole('group', { name: 'Thumbnail' });
+    const sent = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/images');
+    const chooser = page.waitForEvent('filechooser');
+    await field.getByRole('button', { name: 'Upload' }).click();
+    await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: await drawnPng(page, 1280, 720) });
+    const { id } = await (await sent).json() as { id: string };
+    await expect(page.getByRole('status').filter({ hasText: 'Thumbnail set.' })).toBeVisible();
+    // The upload goes before the save (deleted on My images), so the server refuses the thumbnail.
+    expect((await page.request.delete(`/api/member/images/${id}`, { headers: csrf })).status()).toBe(204);
+    await page.getByLabel('Title').fill(`Refused thumbnail ${Date.now()}`);
+    await page.getByRole('textbox', { name: /markdown source/i }).fill('Text without any image, long enough to save.');
+    await page.getByRole('button', { name: 'Save article' }).click();
+    const review = page.getByRole('dialog', { name: 'Review changes' });
+    if (await review.isVisible().catch(() => false)) await review.getByRole('button', { name: 'Confirm save' }).click();
+    const summary = page.locator('.error-summary');
+    await expect(summary).toBeFocused();
+    await summary.getByRole('link', { name: /Thumbnail/ }).click();
+    await expect(field.getByRole('button', { name: 'Upload' })).toBeFocused();
+  });
+});

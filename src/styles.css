@@ -525,6 +525,9 @@ a.button:not(.button-icon) { display: inline-block; }
 @media (max-height: 500px) {
   .site-header { position: static; }
   .article-page h1[tabindex], .markdown-content h1, .markdown-content h2, .markdown-content h3, .markdown-content h4 { scroll-margin-top: 1rem; }
+}
+/* Only the sidebar sticks; stacked above the article (48rem and narrower) the Contents box keeps its full height. */
+@media (max-height: 500px) and (min-width: 48.01rem) {
   .toc { top: 1rem; max-height: calc(100vh - 2rem); }
 }
 /* My images (spec UPL-5): the member's own uploads, previews scaled by the browser. */

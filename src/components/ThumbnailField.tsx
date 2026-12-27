@@ -13,11 +13,13 @@ import { ImageIcon, TrashIcon, UploadIcon } from './Icons';
  * crops to 16:9 and scales to 640×360 before sending it, or none. The server checks the upload like any image
  * (SEC-9) and the reference on save like an image in the content.
  */
-export function ThumbnailField({ value, content, onChange, error, inputId }: {
+export function ThumbnailField({ value, content, onChange, onBusyChange, error, inputId }: {
   /** The thumbnail's upload ID, or null. */
   value: string | null;
   content: string;
   onChange(value: string | null): void;
+  /** While an upload runs, so the editor holds its saves until the thumbnail is known. */
+  onBusyChange?(busy: boolean): void;
   error?: string;
   /** The id of the field's first control, for the error summary's link (#120). */
   inputId: string;
@@ -35,6 +37,7 @@ export function ThumbnailField({ value, content, onChange, error, inputId }: {
   const [notice, setNotice] = useState('');
 
   useEffect(() => () => upload.current?.abort(), []);
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
 
   function pick(id: string | null) {
     setFailure('');
@@ -85,14 +88,15 @@ export function ThumbnailField({ value, content, onChange, error, inputId }: {
         <div className="thumbnail-actions">
           <button
             ref={chooseButton}
-            id={inputId}
+            id={images.length ? inputId : undefined}
             className="button button-secondary"
             type="button"
             disabled={busy || images.length === 0}
             aria-describedby={images.length === 0 ? `${inputId}-no-images` : undefined}
             onClick={() => setChoosing(true)}
           ><ImageIcon />{strings.choose}</button>
-          <button className="button button-secondary" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><UploadIcon />{strings.upload}</button>
+          {/* The error summary links to inputId: on Upload while Choose is disabled, so the link always reaches a control (#120). */}
+          <button id={images.length ? undefined : inputId} className="button button-secondary" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><UploadIcon />{strings.upload}</button>
           {value && <button className="button button-secondary" type="button" disabled={busy} onClick={() => pick(null)}><TrashIcon />{strings.remove}</button>}
           <input
             ref={fileInput}

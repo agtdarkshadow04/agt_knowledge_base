@@ -272,6 +272,16 @@ test.describe('the Contents toggle (3.1.0)', () => {
     await expect(page.locator('.site-header')).toHaveCSS('position', 'sticky');
   });
 
+  test('keeps the opened Contents list at full height above the article on a short, narrow phone (#131 review)', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Contents short phone guide', body);
+    await page.setViewportSize({ width: 667, height: 375 });
+    const toggle = await open(page, article.id);
+    await toggle.click();
+    const box = page.getByRole('complementary', { name: 'Contents' });
+    await expect(box).toHaveCSS('max-height', 'none');
+    expect(await box.evaluate((element) => element.scrollHeight <= element.clientHeight + 1), 'no scroll box inside the page').toBe(true);
+  });
+
   test('starts closed as a sidebar on a short landscape screen', async ({ browser, page }) => {
     const article = await newArticle(browser, 'Contents landscape guide', body);
     await page.setViewportSize({ width: 844, height: 390 });

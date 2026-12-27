@@ -79,6 +79,8 @@ export function EditorPage({ id }: { id?: string }) {
   const [preview, setPreview] = useState(false);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  // A thumbnail upload still running holds the saves, or the article would be saved without it.
+  const [thumbnailBusy, setThumbnailBusy] = useState(false);
   const [saveConfirmationOpen, setSaveConfirmationOpen] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -122,14 +124,14 @@ export function EditorPage({ id }: { id?: string }) {
   }, [describe, rememberTags]);
 
   useEffect(() => {
-    if (!isNew || draft.title || draft.content || draft.tagIds.length || baseline !== serializeDraft(emptyDraft)) return;
+    if (!isNew || draft.title || draft.content || draft.tagIds.length || draft.thumbnailImageId || baseline !== serializeDraft(emptyDraft)) return;
     const next = {
       ...emptyDraft,
       visibility: initialVisibility(settings.articles.defaultVisibility, user?.securityLevel ?? 0),
     };
     setDraft(next);
     setBaseline(serializeDraft(next));
-  }, [baseline, draft.content, draft.tagIds.length, draft.title, isNew, settings.articles.defaultVisibility, user?.securityLevel]);
+  }, [baseline, draft.content, draft.tagIds.length, draft.thumbnailImageId, draft.title, isNew, settings.articles.defaultVisibility, user?.securityLevel]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -343,6 +345,7 @@ export function EditorPage({ id }: { id?: string }) {
             </select>
           </label>
           <ThumbnailField
+            onBusyChange={setThumbnailBusy}
             value={draft.thumbnailImageId}
             content={draft.content}
             inputId={fieldIds.thumbnail}
@@ -362,7 +365,7 @@ export function EditorPage({ id }: { id?: string }) {
           <div className="editor-toolbar-actions">
             <button ref={guideButton} className="button button-icon" type="button" onClick={() => setHelpOpen(true)} title={t.editor.guide} aria-label={t.editor.guide} aria-haspopup="dialog"><MarkdownGuideIcon /></button>
             <button className="button button-icon" type="button" onClick={cancel} title={t.editor.exit} aria-label={t.editor.exit}><CloseIcon /></button>
-            <button ref={saveButton} className="button button-icon" type="submit" disabled={saving || tagsLoading || !tagsReady || invalidTagIds.length > 0} title={t.editor.save} aria-label={t.editor.save}><SaveIcon /></button>
+            <button ref={saveButton} className="button button-icon" type="submit" disabled={saving || thumbnailBusy || tagsLoading || !tagsReady || invalidTagIds.length > 0} title={t.editor.save} aria-label={t.editor.save}><SaveIcon /></button>
             <button className="button button-icon" type="button" aria-pressed={preview} onClick={() => setPreview((value) => !value)} title={preview ? t.editor.hidePreview : t.editor.showPreview} aria-label={preview ? t.editor.hidePreview : t.editor.showPreview}>
               {preview ? <EyeOffIcon /> : <EyeIcon />}
             </button>
@@ -399,7 +402,7 @@ export function EditorPage({ id }: { id?: string }) {
           className="save-confirm-dialog"
           footer={(
             <>
-              <button className="button button-primary" type="button" disabled={saving} onClick={() => void confirmSave()}><SaveIcon />{saving ? t.editor.saving : t.editor.confirmSave}</button>
+              <button className="button button-primary" type="button" disabled={saving || thumbnailBusy} onClick={() => void confirmSave()}><SaveIcon />{saving ? t.editor.saving : t.editor.confirmSave}</button>
               <button ref={keepEditing} className="button button-secondary" type="button" disabled={saving} onClick={() => setSaveConfirmationOpen(false)}>{t.editor.keepEditing}</button>
             </>
           )}
