@@ -30,7 +30,8 @@ describe('article request validation', () => {
     assertMatches(response, { statusCode: 400 });
     assertMatches(response.body, {
       error: 'validation_failed',
-      message: 'The request is invalid: Executable MDX and raw HTML are not allowed.',
+      message: 'The request is invalid: Raw HTML is not allowed.',
+      fields: [{ field: 'content', code: 'html_not_allowed', params: { tag: '<script>', line: 1 } }],
     });
   });
 

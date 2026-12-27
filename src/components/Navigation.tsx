@@ -21,8 +21,13 @@ export interface Blocker {
 interface NavigationValue {
   route: Route;
   params: URLSearchParams;
-  /** `force` skips a blocker, for a page that just saved its work. */
-  navigate(href: string, options?: { replace?: boolean; force?: boolean }): void;
+  /**
+   * `force` skips a blocker, for a page that just saved its work. `notice` is a status message for the next page
+   * to announce (#120: "Changes saved."), which `takeNotice()` hands over once.
+   */
+  navigate(href: string, options?: { replace?: boolean; force?: boolean; notice?: string }): void;
+  /** The `notice` of the navigation that showed this page, once; later calls return `''`. */
+  takeNotice(): string;
   blocker: Blocker;
   setBlocking(blocking: boolean): void;
 }
@@ -41,6 +46,12 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   });
   const [pending, setPending] = useState<PendingNavigation | null>(null);
   const blocking = useRef(false);
+  const notice = useRef('');
+  const takeNotice = useCallback(() => {
+    const value = notice.current;
+    notice.current = '';
+    return value;
+  }, []);
 
   const go = useCallback((href: string, replace: boolean) => {
     const url = new URL(href, window.location.origin);
@@ -51,12 +62,13 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
     window.scrollTo?.({ top: 0 });
   }, []);
 
-  const navigate = useCallback((href: string, options: { replace?: boolean; force?: boolean } = {}) => {
+  const navigate = useCallback((href: string, options: { replace?: boolean; force?: boolean; notice?: string } = {}) => {
     if (options.force) blocking.current = false;
     if (blocking.current) {
       setPending({ href, replace: Boolean(options.replace) });
       return;
     }
+    notice.current = options.notice ?? '';
     go(href, Boolean(options.replace));
   }, [go]);
 
@@ -99,9 +111,10 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
     route: parseRoute(search),
     params: new URLSearchParams(search),
     navigate,
+    takeNotice,
     blocker,
     setBlocking,
-  }), [blocker, navigate, search, setBlocking]);
+  }), [blocker, navigate, search, setBlocking, takeNotice]);
 
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>;
 }

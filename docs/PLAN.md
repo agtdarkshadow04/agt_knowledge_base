@@ -12,9 +12,10 @@ step 1 of 3.1.0, v8.0.0 after it.
 
 | Release | Content | Why |
 | --- | --- | --- |
-| **3.1.0** (minor) | Spec 8.0.0, thumbnails, the UX items, article feedback (#88), member routes under `/api/member/` | All additive (VER-4). Its *Deprecated* section also lists, again, everything 3.0.0 deprecated |
-| **4.0.0** (major) | Only the removals | VER-10 lets a major remove an item only after an earlier **minor** release listed it as deprecated. 3.0.0 is a major, so it does not count: 4.0.0 must come after 3.1.0 |
-| 3.2.0 or later | Comments on articles (#89) | A large feature with nine open design points; it also builds on 3.1.0's upload uses (UPL-2) if comments may hold images |
+| **3.1.0** (minor) | Spec 8.0.0, thumbnails, the UX items, the editor fixes (#120, #121, #122, #124), article feedback (#88), member routes under `/api/member/` | All additive (VER-4). Its *Deprecated* section also lists, again, everything 3.0.0 deprecated |
+| **4.0.0** (major) | The removals, then comments on articles (#89) and saved drafts (#123) | VER-10 lets a major remove an item only after an earlier **minor** release listed it as deprecated. 3.0.0 is a major, so it does not count: 4.0.0 must come after 3.1.0. The two features are additive, but each still has open design points, and 3.1.0 is the only minor before 4.0.0: in 3.1.0 they would delay the deprecations, and so 4.0.0 too |
+
+There is no 3.2.0: every 3.x item is in 3.1.0 or 4.0.0 (decided 2026-12-27).
 
 ## Decisions (2026-12-07)
 
@@ -27,10 +28,19 @@ step 1 of 3.1.0, v8.0.0 after it.
 | **Tag filter stays visible** | Members browse by tag; only the rarer filters collapse |
 | **Thumbnails on cards only** | Not on the article page. Chosen explicitly by the editor; no first-image fallback |
 | **#88: "Was this helpful? Yes / No"** (option b) | It finds articles that need work. The question ends the article; the counts are on a Moderators-only **Feedback** page, built like Tags |
-| **#89 moves to 3.2.0** | Its open points are settled on the issue first |
+| ~~**#89 moves to 3.2.0**~~ | Replaced on 2026-12-27: #89 is in 4.0.0 |
 | **Header buttons get visible labels on wide screens** | Icon-only, with their `aria-label`, on narrow screens as now |
 | **The site header stops sticking on short screens** | `max-height: 500px`, i.e. phones in landscape |
 | **Member-only routes move under `/api/member/` in 3.1.0** (MEM-6) | 3.1.0 is the only minor release before 4.0.0, so it is the only chance to deprecate the old paths for 4.0.0 to remove (VER-10). Otherwise they would stay until 5.0.0 |
+
+## Decisions (2026-12-27)
+
+| Decision | What follows |
+| --- | --- |
+| **No 3.2.0; 3.x does not fold into 4.0.0** | 3.1.0 ships as planned, then 4.0.0. Every 3.x item is in one of them |
+| **The editor fixes (#120, #121, #122, #124) in 3.1.0** | Fixes and small changes members meet every day, all additive: step 3b |
+| **Comments (#89) and saved drafts (#123) in 4.0.0** | Additive features with open design points; 4.0.0 removes first, then adds them, each a PR of its own |
+| **SEC-9 field code (open question 1): `not_allowed`, with `image_unavailable` as a deprecated reason** | 3.1.0 sends field code `not_allowed` with `params.reason: 'image_unavailable'` and lists the old code under *Deprecated*; 4.0.0 drops the reason |
 
 ## 3.1.0
 
@@ -66,19 +76,25 @@ PRs, in order:
 4. **My images** and `uploads.membersManage` (UPL-5, MEM-8, CFG-10). Done.
 5. **Docs and checks** (DOC-1, UPL-7, UPL-8, TEST-4, §23): README *Content safety* and *Backup & restore*, the 3.1.0
    upgrade notes, the uploaded-files checklist in `docs/RELEASING.md`, and the remaining TEST-4 tests. Done.
+6. **SEC-9 field code** (`not_allowed` with the deprecated reason, open question 1). Done.
 
-### Step 2: article thumbnails
+### Step 2: article thumbnails (done)
 
 - **Data:** `articles.thumbnail_image_id` and the same column on `article_revisions`, so history, restores and
   the revision diff cover it. A thumbnail is a use (UPL-2) of its article and of each revision that names it.
-  Deleting the image empties the column on the article and on every revision that names it, in the same
-  transaction (the revision columns `ON DELETE SET NULL`), and changes the article's `version` (UPL-4). Restoring such
-  a revision gives the article no thumbnail.
+  *Changed while building it:* deleting the image leaves the ID in the columns, as it leaves a deleted image's
+  path in Markdown (UPL-4), and responses read it as `thumbnail: null`; the article's `version` stays. A foreign
+  key with `ON DELETE SET NULL` would have locked article rows after the image row, the reverse of a save's order
+  (article, then images), so a delete and a save could deadlock, and a save racing the expiry job would fail with a
+  foreign-key error instead of `not_allowed`. Changing the `version` would need a revision that no member made.
+  A stale editor that sends the deleted ID is accepted (an earlier version named it) and shows no thumbnail.
+  Restoring a revision whose thumbnail is gone gives the article none.
 - **Rules:** the same reference check as images in content (SEC-9; the KB's stricter rule). Readable by whoever may
   read the article, through the existing image route.
 - **API:** `thumbnail` (image URL or `null`) in member and public article responses, `thumbnailImageId` in the
-  create and update bodies (additive, VER-4).
-- **Editor:** a **Thumbnail** field next to tags: **Choose from this article's images**, **Upload**, **Remove**.
+  create and update bodies (additive, VER-4); left out, an update keeps the current thumbnail, so a 3.0.0 client
+  never removes one.
+- **Editor:** a **Thumbnail** field below the tags and visibility: **Choose from this article's images**, **Upload**, **Remove**.
   The browser crops and scales the image to a fixed size (e.g. 640×360 WebP) with `<canvas>` before uploading; the
   server checks it like any image (SEC-9) and makes no thumbnails itself (STACK-1).
 - **Cards:** decorative (`alt=""`; the title link names the article), `loading="lazy"`, fixed `width`/`height` so
@@ -86,45 +102,67 @@ PRs, in order:
 
 ### Step 3: user experience (in parallel with steps 1 and 2)
 
-**Article page: action buttons.** Today one row holds up to nine buttons of equal weight: Share, Download Markdown
+**Article page: action buttons (done).** Before, one row held up to nine buttons of equal weight: Share, Download Markdown
 source, Download PDF, Revision history, Edit, Pin/Unpin, Verify/Unverify, Protect/Unprotect, Delete.
 
-- Two labelled groups (`role="group"`, `aria-labelledby` a small eyebrow heading), every button still visible:
-  - **Article:** Share, History, Markdown, PDF, then **Edit article** (primary). In a group headed by
-    *Download*, the download buttons say only **Markdown** and **PDF**.
+- Labelled groups (`role="group"`, `aria-labelledby` a small eyebrow heading), every button still visible:
+  - **Article:** Share, Revision history, then **Edit article** (primary).
+  - **Download** (when the reader's preference offers downloads): **Markdown** and **PDF**. A group of its own,
+    so its heading names what the short labels do.
   - **Moderation** (Moderators only): **Pinned**, **Verified**, **Protected** as toggle buttons with a fixed label
     and `aria-pressed` (the pressed style does not rely on colour alone), then **Delete** (danger, on its own at the
     end, with its confirmation dialog).
 - At ≤520 px each group is an equal-width two-column grid of full-size buttons (≥2.75rem targets), not a ragged wrap.
 - The status chips (Public, Verified, Pinned, Protected) stay: readers need them.
 
-**Article page: header.**
+**Article page: header (done).**
 
 - The four audit fields (created by, created, last edited by, last modified) become one muted line, keeping the
   `<time>` elements. Today they take a row of four columns, or four rows on a phone.
 - The status chips and the tags share one row under the title.
 
-**Article page: Contents box.** One **Contents** toggle button (`aria-expanded`, `aria-controls`) in the box's
+**Article page: Contents box (done).** One **Contents** toggle button (`aria-expanded`, `aria-controls`) in the box's
 heading, in every layout:
 
 | Layout | Expanded | Collapsed | Default |
 | --- | --- | --- | --- |
-| Stacked (≤760 px, portrait phones) | The list above the article, as now | Only the button | Collapsed |
+| Stacked (≤48rem, portrait phones) | The list above the article, as now | Only the button | Collapsed |
 | Sidebar (wider, landscape phones included) | The sticky sidebar | A narrow strip with the button; the article takes the full width | Expanded, but collapsed on short screens (`max-height: 500px`) |
 
 The sidebar choice is remembered in `src/lib/preferences.ts` (FE-3). Focus stays on the toggle. The PDF is unaffected.
 
-**Short screens.** At `max-height: 500px` the site header scrolls away instead of sticking. In the same media query:
+**Short screens (done).** At `max-height: 500px` the site header scrolls away instead of sticking. In the same media query:
 `scroll-margin-top` of the title and headings (#78, #85) drops to a small margin, the Contents sidebar sticks at the
 top, and the editor's pinned toolbar (#80) pins to the top of the screen.
 
-**Front page filters.** Search, **Tag** and **Sort** stay visible. Visibility, pinned, protection and verification
+**Front page filters (done).** Search, **Tag** and **Sort** stay visible. Visibility, pinned, protection and verification
 move into a native `<details>` whose summary reads **Filters (n)** with the number of active filters; it opens by
-itself when one is set, and **Clear filters** sits next to it (as `LogSearch.tsx` in the HTF Operations Log).
+itself when one is set, and **Clear filters** sits at the end of its fields (as `LogSearch.tsx` in the HTF Operations Log).
 
-**Site header.** Browse, New article, Tags and Settings show their labels on wide screens (the breakpoint
-is chosen so the header never wraps at 2× text) and stay icon buttons with `aria-label`s on narrow ones. The
+**Site header (done).** Browse, New article, Tags and Settings show their labels on wide screens (*changed while
+building it:* no fixed breakpoint; the header measures whether the labels fit on one line, as the longest locale needs
+about 78rem at 1× text and media queries ignore the text size, so labels never make it wrap) and stay icon buttons with `aria-label`s on narrow ones. The
 separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
+
+### Step 3b: editor fixes
+
+- **#124 Underline** (done): the visual editor offers **Bold** and **Italic** only
+  (`<BoldItalicUnderlineToggles options={['Bold', 'Italic']} />`). Markdown has no underline, and the `<u>` tags
+  MDXEditor wrote are shown as text (SEC-12). Stored articles are not rewritten.
+- **#121 Error context** (done): content refused for raw HTML, JSX or an MDX `import`/`export` gets its own field code
+  (`html_not_allowed`, `mdx_not_allowed`) with `params` naming the first offending tag or statement and its line,
+  instead of the generic `invalid_format`; the editor says what to remove and where. Additive (new field codes and
+  params), in all 10 locales.
+- **#120 Save feedback** (done): the server's field errors appear on their fields: today `confirmSave()` shows only
+  "Some fields need attention." for a refused save, and never says which field or why (the "not in the right format"
+  of #120 came from the browser's own check). A refused save shows an error summary at the top of the editor
+  (focused, so it is read out and scrolled to), listing each error with a link to its field, next to the field errors; a browser test
+  saves another member's image and sees SEC-9's text from `params.reason`; a successful save announces itself in the
+  status region before the article opens. The Save button shows that it is busy and never fails silently.
+- **#122 Markdown guide** (done): the toolbar's guide opens in an in-app **Markdown guide** dialog (A11Y-2) instead of an
+  external page, so following it can never leave the editor (on Android Chrome the external link opened in the same
+  tab and the edits were lost). It covers what the renderer shows (SEC-12), works offline, and has a link to the full
+  guide for reading after saving.
 
 ### Step 4: article feedback (#88, option b)
 
@@ -178,7 +216,7 @@ path under `/api/member/` that behaves exactly the same, and the old path stays 
 
 ## 4.0.0
 
-Only the removals that 3.1.0 lists as deprecated, closing the last *To fix* row of `AGENTS.md`:
+First the removals that 3.1.0 lists as deprecated, closing the last *To fix* row of `AGENTS.md`:
 
 - the 2.x `/api/admin/users` routes (their MEM-7 replacements are `/api/admin/members`) and `sub` beside `id`;
 - `PATCH /api/articles/{id}/protection`, `/pinning`, `/verification` (replaced by `POST`, API-2);
@@ -186,14 +224,20 @@ Only the removals that 3.1.0 lists as deprecated, closing the last *To fix* row 
 - `createdBy`/`modifiedBy` in public article responses (API-3);
 - the member-only routes outside `/api/member/` that step 5 replaced (MEM-6);
 - their `replacedBy` route entries, `legacyCode`s that end with them, tests, OpenAPI entries and `docs/API.md`
-  sections; upgrade notes with every removal and its replacement.
+  sections; upgrade notes with every removal and its replacement;
+- `params.reason: 'image_unavailable'` beside SEC-9's `not_allowed`.
+
+Then two features, each a PR of its own, once its open points are settled on its issue:
+
+- **Comments on articles (#89).** The nine design points on the issue come first. If comments may show images, each
+  comment is an upload use (UPL-2) with the same reference check as articles (SEC-9).
+- **Saved drafts (#123).** Proposed: server-side drafts, private to their author, under `/api/member/drafts`. A draft
+  is an upload use (UPL-2, as spec TEST-4 counts drafts), so its images do not expire after 24 hours; a draft kept
+  only in browser storage could not hold them, and would be lost with the browser. Drafts are in backups.
 
 ## Open questions
 
-1. **SEC-9 field code.** Spec 8.0.0 refuses a reference to an unreadable upload with field code `not_allowed`; the
-   KB sends `image_unavailable`. Proposed: 3.1.0 sends `not_allowed` and lists `image_unavailable` under
-   *Deprecated*, keeping it in `params.reason` so the UI can still say why; 4.0.0 drops the reason. Alternative:
-   switch at once, since only the KB's own UI reads it.
+1. ~~**SEC-9 field code.**~~ Decided 2026-12-27: `not_allowed` with a deprecated `params.reason` (see *Decisions*).
 2. **Header breakpoint for labels:** settled during step 3 by measuring at 2× text.
 
 ## Tests (every step)

@@ -20,6 +20,72 @@ test.describe('as an editor', () => {
     await expect(visibility.getByRole('option', { name: 'Top Secret' })).toHaveCount(0);
   });
 
+  test('never underlines text, which Markdown cannot store (#124)', async ({ context, page }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/?view=new');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    const toolbar = page.getByRole('toolbar');
+    await expect(toolbar.getByRole('button', { name: 'Bold' }).or(toolbar.getByRole('radio', { name: 'Bold' })).first()).toBeVisible();
+    await expect(toolbar.getByRole('button', { name: 'Italic' }).or(toolbar.getByRole('radio', { name: 'Italic' })).first()).toBeVisible();
+    await expect(page.getByTitle('Underline')).toHaveCount(0);
+
+    const rich = page.locator('.rich-editor-content[contenteditable="true"]');
+    await rich.click();
+    await page.keyboard.type('Plain ');
+    await page.keyboard.press('ControlOrMeta+U');
+    await page.keyboard.type('marked');
+    await page.keyboard.type(' end. ');
+    await page.evaluate(() => navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob(['<p>Pasted <u>under</u> and <strong>bold</strong> text</p>'], { type: 'text/html' }),
+      'text/plain': new Blob(['Pasted under and bold text'], { type: 'text/plain' }),
+    })]));
+    await page.keyboard.press('ControlOrMeta+V');
+    await expect(rich.locator('u')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Plain Markdown' }).click();
+    const source = page.getByRole('textbox', { name: /markdown source/i });
+    await expect(source).toHaveValue(/Plain marked end\. Pasted under and \*\*bold\*\* text/);
+    await expect(source).not.toHaveValue(/<u>/);
+  });
+
+  test('says what is wrong with the content and where, in a focused summary that links to the field (#120, #121)', async ({ page }) => {
+    await page.goto('/?view=new');
+    await page.getByLabel('Title').fill(`Summary ${Date.now()}`);
+    const source = page.getByRole('textbox', { name: /markdown source/i });
+    await source.fill('# Notes\n\nSome <u>underlined</u> words, written long ago.');
+    await page.getByRole('button', { name: 'Save article' }).click();
+    const summary = page.locator('.error-summary');
+    await expect(summary).toBeFocused();
+    await expect(summary.getByRole('heading', { name: 'The article was not saved. Fix these and save again:' })).toBeVisible();
+    const message = 'Content contains raw HTML on line 3: <u>. Remove the tag or write its content in Markdown.';
+    await expect(summary.getByRole('link', { name: message })).toBeVisible();
+    await expect(page.locator('#content-error')).toHaveText(message);
+    await expectAccessible(page, 'editor error summary');
+    await summary.getByRole('link', { name: message }).click();
+    await expect(source).toBeFocused();
+    // No dialog opened and nothing was sent.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('announces a saved article on its page (#120)', async ({ page }) => {
+    await page.goto('/?view=new');
+    const title = `Announced ${Date.now()}`;
+    await page.getByLabel('Title').fill(title);
+    await page.getByRole('textbox', { name: /markdown source/i }).fill('# Announced\n\nNotes that are saved at once.');
+    await page.getByRole('button', { name: 'Save article' }).click();
+    await page.getByRole('button', { name: 'Confirm save' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Article created.' })).toBeVisible();
+    await page.getByRole('link', { name: 'Edit article' }).or(page.getByRole('button', { name: 'Edit article' })).first().click();
+    await page.getByRole('textbox', { name: /markdown source/i }).fill('# Announced\n\nNotes that are saved again.');
+    await page.getByRole('button', { name: 'Save article' }).click();
+    await page.getByRole('button', { name: 'Confirm save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible();
+    // Only once: reloading the article announces nothing.
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await expect(page.getByText('Changes saved.')).toHaveCount(0);
+  });
+
   test('switches editing modes without losing unsaved Markdown', async ({ page }) => {
     await page.goto('/?view=new');
     const plain = page.getByRole('textbox', { name: /markdown source/i });
@@ -80,11 +146,46 @@ test.describe('as an editor', () => {
     expect(written).not.toContain('\\');
   });
 
+  test('opens the Markdown guide in the editor, keeping unsaved work (#122)', async ({ page }) => {
+    await page.goto('/?view=new');
+    await page.getByLabel('Title').fill('Unsaved guide check');
+    const guideButton = page.getByRole('button', { name: 'Markdown guide' });
+    await guideButton.click();
+    const dialog = page.getByRole('dialog', { name: 'Markdown guide' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('rowheader', { name: 'Bold text' })).toBeVisible();
+    await expect(dialog.getByRole('row', { name: /Bold text/ })).toContainText('A **bold** word');
+    await expect(dialog.getByRole('row', { name: /A block of code/ }).locator('pre')).toHaveText('```\nseveral lines\nof code\n```');
+    const full = dialog.getByRole('link', { name: 'markdownguide.org' });
+    await expect(full).toHaveAttribute('target', '_blank');
+    await expect(full).toHaveAttribute('rel', 'noopener noreferrer');
+    await expectAccessible(page, 'Markdown guide dialog');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expectDialogBehaviour(page, guideButton, 'Markdown guide');
+    // Still the editor, with the unsaved title.
+    await expect(page).toHaveURL(/view=new/);
+    await expect(page.getByLabel('Title')).toHaveValue('Unsaved guide check');
+  });
+
+  test('fits the Markdown guide into 300 px with 2× text (#122)', async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 700 });
+    await preferences(page, { fontScale: '2' });
+    await page.goto('/?view=new');
+    await page.getByRole('button', { name: 'Markdown guide' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Markdown guide' });
+    await expect(dialog).toBeVisible();
+    await expectNoHorizontalScroll(page, 'Markdown guide at 300 px, 2× text');
+    expect(await dialog.locator('table').evaluate((table) => table.scrollWidth - table.clientWidth), 'the table wraps').toBeLessThanOrEqual(0);
+    for (const part of ['.modal-scroll-region', '.modal-header', '']) {
+      const element = part ? dialog.locator(part) : dialog;
+      expect(await element.evaluate((node) => node.scrollWidth - node.clientWidth), `${part || 'the dialog'} does not scroll sideways`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('provides the toolbar actions as icon-only controls in the required order', async ({ page }) => {
     await page.goto('/?view=new');
-    const guide = page.getByRole('link', { name: 'Markdown guide' });
-    await expect(guide).toHaveAttribute('href', 'https://www.markdownguide.org/basic-syntax/');
-    await expect(guide).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('button', { name: 'Markdown guide' })).toBeVisible();
     expect(await page.locator('.editor-toolbar-actions > *').evaluateAll((controls) => controls.map((control) => control.getAttribute('title'))))
       .toEqual(['Markdown guide', 'Exit without saving', 'Save article', 'Show preview']);
     await expect(page.locator('[data-icon="eye"]')).toHaveCount(1);
@@ -461,8 +562,8 @@ test.describe('pinned toolbars while writing (#80)', () => {
   });
 
   test('leaves the window to the text where the header and the bar would take too much of it', async ({ page }) => {
-    // 300 px with 2× text: the header alone is a large part of the window. A short window: the same.
-    for (const { width, height, scale } of [{ width: 300, height: 800, scale: '2' }, { width: 760, height: 360, scale: '1' }]) {
+    // 300 px with 2× text: the header alone is a large part of the window.
+    for (const { width, height, scale } of [{ width: 300, height: 800, scale: '2' }]) {
       await page.setViewportSize({ width, height });
       await preferences(page, { fontScale: scale });
       await page.goto('/?view=new');
@@ -473,5 +574,22 @@ test.describe('pinned toolbars while writing (#80)', () => {
       await expect(page.locator('.mdxeditor-toolbar')).toHaveCSS('position', 'static');
       await expectNoHorizontalScroll(page, `editor at ${width}×${height}, ${scale}× text`);
     }
+  });
+  test('pins the bars to the top of a short window, where the site header scrolls away (3.1.0)', async ({ page }) => {
+    await page.setViewportSize({ width: 760, height: 360 });
+    await page.goto('/?view=new');
+    await page.getByRole('textbox', { name: /markdown source/i }).fill(long);
+    await expect(page.locator('.site-header')).toHaveCSS('position', 'static');
+    await expect(page.locator('.editor-page')).toHaveAttribute('data-pinned', 'true');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    await expect(page.locator('.rich-editor-content[contenteditable="true"]')).toContainText('Line 60');
+    await scrollToEditorEnd(page);
+    await expect(page.locator('.site-header')).not.toBeInViewport();
+    const bar = await box(page.locator('.editor-toolbar'));
+    const toolbar = await box(page.locator('.mdxeditor-toolbar'));
+    expect(bar.y, 'the bar sits at the top of the window').toBeLessThan(2);
+    expect(Math.abs(toolbar.y - (bar.y + bar.height)), 'the editor toolbar sits right below the bar').toBeLessThan(2);
+    await expect(page.getByRole('button', { name: 'Save article' })).toBeInViewport();
+    await expectNoHorizontalScroll(page, 'editor at 760×360');
   });
 });

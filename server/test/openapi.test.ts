@@ -182,7 +182,7 @@ describe('the admin panel\'s API reference', () => {
     assertMatches(find('PATCH', '/api/articles/{id}/pinning'), { deprecated: true });
     assertMatches(find('POST', '/api/articles/{id}/pinning'), { auth: 'member', csrfHeader: true, deprecated: false });
     const body = find('POST', '/api/articles').requestBody!;
-    assert.deepEqual(body.fields.map((field) => field.name), ['title', 'content', 'tagIds', 'visibility', 'version']);
+    assert.deepEqual(body.fields.map((field) => field.name), ['title', 'content', 'tagIds', 'visibility', 'thumbnailImageId', 'version']);
     assert.ok(find('GET', '/api/articles').parameters.some((parameter) => parameter.name === 'cursor' && parameter.location === 'query'));
   });
 });

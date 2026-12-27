@@ -81,8 +81,8 @@ export class ImageRepository {
   /**
    * The image, if the reader may see it (SEC-9): always its uploader, if a
    * member; otherwise a reader at `level` who can read an article that uses it,
-   * and only while that article's content, or one of its revisions at most at
-   * `level`, shows it. Anyone else gets null, so the answer is `404` (API-5).
+   * and only while that article's content or thumbnail, or one of its revisions
+   * at most at `level`, shows it. Anyone else gets null, so the answer is `404` (API-5).
    */
   async findVisible(id: string, level: number, viewer: string | null) {
     const pool = await this.db.pool();
@@ -99,11 +99,12 @@ export class ImageRepository {
                AND ${visibilityLevelSql('a.visibility')} <= $2::integer
                AND (
                  ${references('a.content')}
+                 OR a.thumbnail_image_id = i.id
                  OR EXISTS (
                    SELECT 1 FROM article_revisions r
                    WHERE r.article_id = a.id
                      AND ${visibilityLevelSql('r.visibility')} <= $2::integer
-                     AND ${references('r.content')}
+                     AND (${references('r.content')} OR r.thumbnail_image_id = i.id)
                  )
                )
            )
@@ -138,9 +139,9 @@ export class ImageRepository {
   }
 
   /**
-   * Which of `ids` a version of the article before `version` shows: images
-   * deleted since, which a save may keep showing (UPL-4: their content keeps
-   * its text), but not add.
+   * Which of `ids` a version of the article before `version` shows, in its
+   * content or as its thumbnail: images deleted since, which a save may keep
+   * showing (UPL-4: their content keeps its text), but not add.
    */
   async shownBefore(articleId: string, version: number, ids: readonly string[]) {
     if (!ids.length) return new Set<string>();
@@ -150,7 +151,7 @@ export class ImageRepository {
        WHERE EXISTS (
          SELECT 1 FROM article_revisions r
          WHERE r.article_id = $1 AND r.version < $2
-           AND position('/api/images/' || x.id::text IN lower(r.content)) > 0
+           AND (position('/api/images/' || x.id::text IN lower(r.content)) > 0 OR r.thumbnail_image_id = x.id)
        )`,
       [articleId, version, ids],
     );

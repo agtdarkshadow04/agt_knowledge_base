@@ -219,21 +219,27 @@ export class ImageService {
 
   /**
    * After an article write, inside it (`article` as saved, at its new
-   * version): every image the content shows must be one the article already
+   * version): every image the content shows, and its thumbnail, must be one the article already
    * uses, or an unused upload of the member saving it (SEC-9; stricter than
    * the spec, so an image never moves to another article, and so never to a
-   * lower level). Anything else answers `400` with `image_unavailable` on
-   * `content`: another article's image, another member's upload, and an image
+   * lower level). Anything else answers `400` with `not_allowed` (reason `image_unavailable`) on
+   * `content`, or on `thumbnailImageId` for the thumbnail: another article's image, another member's upload, and an image
    * that does not exist (or was deleted in the meantime, UPL-2) unless an
    * earlier version of this article showed it, since deleting an image keeps
    * the text that shows it (UPL-4). The images are locked for the rest of the
    * write. Returns the uploads the article starts to use.
    */
-  async checkReferences(article: { id: string; version: number }, content: string, actor: Actor) {
-    const ids = imageReferences(content);
+  async checkReferences(article: { id: string; version: number; thumbnailImageId: string | null }, content: string, actor: Actor) {
+    const inContent = imageReferences(content);
+    const thumbnail = article.thumbnailImageId;
+    const ids = thumbnail && !inContent.includes(thumbnail) ? [...inContent, thumbnail] : inContent;
     const images = await this.repository.lockForSave(ids);
     const refuse = (id: string): never => {
-      throw invalidField('content', 'image_unavailable', `The content shows image ${id}, which belongs to another article or member, or no longer exists. Upload the image again.`);
+      // SEC-9's not_allowed; the deprecated reason keeps the 3.0.0 field code until 4.0.0 (VER-10).
+      if (!inContent.includes(id)) {
+        throw invalidField('thumbnailImageId', 'not_allowed', `The thumbnail is image ${id}, which belongs to another article or member, or no longer exists. Choose or upload another.`, { reason: 'image_unavailable' });
+      }
+      throw invalidField('content', 'not_allowed', `The content shows image ${id}, which belongs to another article or member, or no longer exists. Upload the image again.`, { reason: 'image_unavailable' });
     };
     const found = new Set(images.map((image) => image.id));
     const missing = ids.filter((id) => !found.has(id));

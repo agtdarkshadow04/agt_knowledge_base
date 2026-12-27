@@ -64,10 +64,13 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
    * #74, UPL-2: after an article write, in the same data write. The images
    * the content shows must be the article's own or the member's unused
    * uploads (checked after the write, so a refused write answers as before);
-   * the article's new uses are recorded.
+   * the article's new uses are recorded. So must its thumbnail: the ID the
+   * request wrote, if it sent one, else the one the article keeps (a write
+   * that leaves it out, or one of the flag routes).
    */
-  async function saveImages<A extends { id: string; version: number; content: string }>(article: A, actor: Actor) {
-    const adding = await images.checkReferences(article, article.content, actor);
+  async function saveImages<A extends { id: string; version: number; content: string; thumbnail: string | null }>(article: A, actor: Actor, written?: string | null) {
+    const thumbnailImageId = written !== undefined ? written : article.thumbnail?.split('/').pop() ?? null;
+    const adding = await images.checkReferences({ ...article, thumbnailImageId }, article.content, actor);
     await images.afterSave(article.id, adding);
     return article;
   }
@@ -111,7 +114,7 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
       case 'POST /api/articles': {
         const input = parseArticleWrite(parseBody(request));
         const actor = requireActor(request);
-        return json(201, await saveImages(await service.create(input, actor), actor));
+        return json(201, await saveImages(await service.create(input, actor), actor, input.thumbnailImageId ?? null));
       }
       case 'POST /api/tags':
         return json(201, await tagService.create(parseTagWrite(parseBody(request)), requireActor(request)));
@@ -126,7 +129,7 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
         const id = articleId(request);
         const input = parseArticleWrite(parseBody(request));
         const actor = requireActor(request);
-        return json(200, await saveImages(await service.update(id, input, actor), actor));
+        return json(200, await saveImages(await service.update(id, input, actor), actor, input.thumbnailImageId));
       }
       case 'POST /api/articles/{id}/protection': {
         const input = parseProtectionWrite(parseBody(request));

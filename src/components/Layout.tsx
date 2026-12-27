@@ -1,10 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { COMMON_TRANSLATIONS, formatTranslation } from '../translations';
 import { routeHref } from '../lib/routes';
 import { useAppSettings } from './AppSettingsContext';
 import { useAuth } from './AuthContext';
 import { useI18n } from './I18n';
-import { BookOpenIcon, LogInIcon, LogOutIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TagsIcon, UserRoundIcon } from './Icons';
+import { BookOpenIcon, LogInIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TagsIcon, UserRoundIcon } from './Icons';
 import { MaintenanceNotice } from './MaintenanceNotice';
 import { Link, useNavigation } from './Navigation';
 import { loginHref } from './RequireAuth';
@@ -28,7 +28,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
   const main = useRef<HTMLElement>(null);
-  const { t, error: describe } = useI18n();
+  const { t, error: describe, preferences } = useI18n();
+  const { header, labelled } = useHeaderLabels(`${preferences.language} ${preferences.fontScale} ${user?.username ?? ''} ${user?.role ?? ''}`);
+  /** A header control: an icon button with its label as the name, or, where there is room, the label shown. */
+  const nav = (label: string) => labelled
+    ? { className: 'button button-secondary compact header-nav-button' }
+    : { className: 'button button-icon', 'aria-label': label, title: label };
 
   // Moving to another page announces it to screen readers by focusing the new content.
   const page = route.page === 'article' || route.page === 'history' || route.page === 'edit' ? `${route.page}:${route.id}` : route.page;
@@ -60,7 +65,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="app-shell">
       <a className="skip-link" href="#main-content">{t.common.skipToContent}</a>
       <header className="site-header">
-        <div className="header-inner">
+        <div className="header-inner" ref={header}>
           <Link to="/" className="brand" aria-label={formatTranslation(t.layout.homeLabel, { alliance: COMMON_TRANSLATIONS.alliance, product: settings.site.title })}>
             <img className="brand-logo" src="/AgtOfficialLogo.webp" alt="" aria-hidden="true" width="44" height="44" />
             <span className="brand-copy">
@@ -98,38 +103,33 @@ export function Layout({ children }: { children: ReactNode }) {
                 <UserRoundIcon />
               </button>
             )}
-            <Link to="/" className="button button-icon" aria-label={t.layout.browse} title={t.layout.browse} aria-current={route.page === 'home' ? 'page' : undefined}>
-              <BookOpenIcon />
+            <Link to="/" {...nav(t.layout.browse)} aria-current={route.page === 'home' ? 'page' : undefined}>
+              <BookOpenIcon />{labelled && t.layout.browse}
             </Link>
             {user && (
-              <Link to={routeHref({ page: 'new' })} className="button button-icon" aria-label={t.layout.newArticle} title={t.layout.newArticle} aria-current={route.page === 'new' ? 'page' : undefined}>
-                <PlusIcon />
+              <Link to={routeHref({ page: 'new' })} {...nav(t.layout.newArticle)} aria-current={route.page === 'new' ? 'page' : undefined}>
+                <PlusIcon />{labelled && t.layout.newArticle}
               </Link>
             )}
             {isModerator && (
-              <Link to={routeHref({ page: 'tags' })} className="button button-icon" aria-label={t.layout.manageTags} title={t.layout.manageTags} aria-current={route.page === 'tags' ? 'page' : undefined}>
-                <TagsIcon />
+              <Link to={routeHref({ page: 'tags' })} {...nav(t.layout.manageTags)} aria-current={route.page === 'tags' ? 'page' : undefined}>
+                <TagsIcon />{labelled && t.layout.manageTags}
               </Link>
             )}
-            {user ? (
-              <button className="button button-icon" type="button" onClick={() => void handleSignOut()} aria-label={t.layout.signOut} title={t.layout.signOut}>
-                <LogOutIcon />
-              </button>
-            ) : (
-              <Link to={route.page === 'login' ? routeHref(route) : loginHref()} className="button button-icon" aria-label={t.layout.signIn} title={t.layout.signIn} aria-current={route.page === 'login' ? 'page' : undefined}>
-                <LogInIcon />
+            {/* Signed in, Sign out is in the account dialog (MEM-8), so the header has no button of its own for it. */}
+            {!user && (
+              <Link to={route.page === 'login' ? routeHref(route) : loginHref()} {...nav(t.layout.signIn)} aria-current={route.page === 'login' ? 'page' : undefined}>
+                <LogInIcon />{labelled && t.layout.signIn}
               </Link>
             )}
             <button
-              className="button button-icon"
+              {...nav(t.layout.settings)}
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label={t.layout.settings}
-              title={t.layout.settings}
               aria-haspopup="dialog"
               aria-expanded={settingsOpen}
             >
-              <SettingsIcon />
+              <SettingsIcon />{labelled && t.layout.settings}
             </button>
           </nav>
         </div>
@@ -169,4 +169,39 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
     </div>
   );
+}
+
+/**
+ * 3.1.0: whether the header's controls show their labels. They do while the header fits on one line; where it would
+ * wrap, the controls are icon buttons until the window is wider than it was then. Measured before paint, so the
+ * labels never flash; `layout` (language, text size, account) changing tries the labels again.
+ */
+function useHeaderLabels(layout: string) {
+  const header = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 0 : window.innerWidth));
+  const [tooNarrowAt, setTooNarrowAt] = useState({ layout, width: 0 });
+  const labelled = tooNarrowAt.layout !== layout || width > tooNarrowAt.width;
+  // Re-checked when the header's size changes too: the web fonts load after the first check and widen the labels.
+  const [, setResized] = useState(0);
+  useEffect(() => {
+    const resize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', resize);
+    const nav = header.current?.querySelector('.header-actions');
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => setResized((count) => count + 1));
+    if (nav) observer?.observe(nav);
+    return () => {
+      window.removeEventListener('resize', resize);
+      observer?.disconnect();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const inner = header.current;
+    const nav = inner?.querySelector<HTMLElement>('.header-actions');
+    const brand = inner?.querySelector<HTMLElement>('.brand');
+    if (!labelled || !nav || !brand) return;
+    const tallest = Math.max(...[...nav.children].map((child) => (child as HTMLElement).offsetHeight));
+    const wraps = nav.offsetTop > brand.offsetTop + brand.offsetHeight / 2 || nav.offsetHeight > tallest * 1.5;
+    if (wraps) setTooNarrowAt({ layout, width });
+  });
+  return { header, labelled };
 }

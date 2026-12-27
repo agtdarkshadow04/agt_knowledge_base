@@ -7,7 +7,30 @@ import { fieldErrorsFromIssues, type FieldError } from './errors.js';
 // parsing never probes; it must be set before the first schema below.
 z.config({ jitless: true });
 
-const unsafeMdx = /(^|\n)\s*(import|export)\s|<\/?[A-Za-z][^>]*>/m;
+const mdxStatement = /(^|\n)\s*(import|export)\s/m;
+const htmlTag = /<\/?[A-Za-z][^>]*>/;
+
+/** What the API refuses in article content (SEC-12): raw HTML or JSX tags, and MDX `import`/`export` statements. */
+export interface UnsafeContent {
+  fieldCode: 'html_not_allowed' | 'mdx_not_allowed';
+  /** The tag (at most 60 characters) or the statement's keyword. */
+  text: string;
+  /** Its line, counted from 1. */
+  line: number;
+}
+
+/** The first construct in `content` the API refuses, or `null` (#121: the editor says what and where). */
+export function unsafeContent(content: string): UnsafeContent | null {
+  const mdx = mdxStatement.exec(content);
+  const html = htmlTag.exec(content);
+  const mdxIndex = mdx ? mdx.index + mdx[0].length - 1 - mdx[2].length : Infinity;
+  const htmlIndex = html ? html.index : Infinity;
+  if (!mdx && !html) return null;
+  const line = (index: number) => content.slice(0, index).split('\n').length;
+  if (mdxIndex < htmlIndex) return { fieldCode: 'mdx_not_allowed', text: mdx![2], line: line(mdxIndex) };
+  const tag = html![0];
+  return { fieldCode: 'html_not_allowed', text: tag.length > 60 ? `${tag.slice(0, 59)}…` : tag, line: line(htmlIndex) };
+}
 
 const uuidSchema = z.string().refine(isUuidV4, 'Invalid UUID');
 
@@ -35,11 +58,22 @@ export const backupLimits = {
 
 const articleSchema = z.object({
   title: z.string().trim().min(3).max(180),
-  content: z.string().min(20).max(250_000).refine((content) => !unsafeMdx.test(content), {
-    message: 'Executable MDX and raw HTML are not allowed.',
+  content: z.string().min(20).max(250_000).superRefine((content, context) => {
+    const found = unsafeContent(content);
+    if (!found) return;
+    // The message stays generic: what the content holds goes only in params, never into logs (LOG-9).
+    context.addIssue({
+      code: 'custom',
+      message: found.fieldCode === 'html_not_allowed' ? 'Raw HTML is not allowed.' : 'MDX import and export statements are not allowed.',
+      params: found.fieldCode === 'html_not_allowed'
+        ? { fieldCode: found.fieldCode, tag: found.text, line: found.line }
+        : { fieldCode: found.fieldCode, statement: found.text, line: found.line },
+    });
   }),
   tagIds: tagIdsSchema,
   visibility: visibilitySchema.optional(),
+  /** Step 2 of the 3.1.0 plan: an uploaded image of the article or the member, or `null` for none. Lowercase. */
+  thumbnailImageId: uuidSchema.transform((value) => value.toLowerCase()).nullable().optional(),
   version: z.number().int().positive().optional(),
 }).strict();
 

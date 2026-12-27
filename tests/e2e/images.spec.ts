@@ -156,6 +156,26 @@ test('keeps an image that another member\'s article uses, and explains why', asy
   await expect(item).toHaveCount(1);
 });
 
+test('explains a save the server refuses for another member\'s image, from the not_allowed reason (SEC-9, #120)', async ({ browser, page }) => {
+  const moderator = await browser.newContext({ storageState: auth.moderator });
+  const theirs = await upload(moderator.request, 'portal.png', 'image/png', png);
+  await createArticle(moderator.request, { title: `The Moderator's image ${Date.now()}`, content: `![The portal](${theirs.url})\n\nThe Moderator's notes.` });
+  await moderator.close();
+
+  await page.goto('/?view=new');
+  await page.getByLabel('Title').fill(`Copied image ${Date.now()}`);
+  await page.getByRole('textbox', { name: /markdown source/i }).fill(`![The portal](${theirs.url})\n\nAn address copied from another article.`);
+  await page.getByRole('button', { name: 'Save article' }).click();
+  const answer = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/articles');
+  await page.getByRole('button', { name: 'Confirm save' }).click();
+  const body = await (await answer).json() as { fields: Array<{ field: string; code: string; params?: object }> };
+  expect(body.fields.map(({ field, code, params }) => ({ field, code, params }))).toEqual([{ field: 'content', code: 'not_allowed', params: { reason: 'image_unavailable' } }]);
+  const message = 'Content shows an image from another article or member, or one that no longer exists. Upload the image again.';
+  await expect(page.locator('.error-summary')).toBeFocused();
+  await expect(page.locator('.error-summary').getByRole('link', { name: message })).toBeVisible();
+  await expect(page.locator('#content-error')).toHaveText(message);
+});
+
 test('has no link and a closed page while the Admin has switched My images off', async ({ browser, page }) => {
   await setMembersManage(browser, false);
   try {

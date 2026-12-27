@@ -234,8 +234,10 @@ Every error response has the same body (API-6):
 | `params` | Values the text needs: `retryAfterSeconds` (`rate_limited`), `maxBytes` (`file_too_large`), `key` (`unknown_setting`, `invalid_setting`, `defined_in_config`), `reason` (`archive_rejected`, below) |
 | `fields` | Field errors `{ field, code, message, params? }`; `field` is the request property, dotted for nested ones (`tagIds.2`) |
 
-Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`, `email_not_allowed` (AGT sign-in, spec IAM-5), `image_unavailable` (`content` shows an image
-of another article, or another member's unattached upload; [Images](#images)).
+Field codes: `required`, `too_long` (`params.max`), `too_short` (`params.min`), `out_of_range` (`params.min`/`max`), `too_many` (`params.max`), `invalid_format`, `invalid_url`, `not_allowed`, `duplicate`, `mismatch` (`params.other`), `same_as_setup_password`, `email_not_allowed` (AGT sign-in, spec IAM-5), `html_not_allowed` (`params.tag`, `params.line`: raw HTML or a JSX tag in `content`, the first one, at most 60 characters) and `mdx_not_allowed` (`params.statement`, `import` or `export`, and `params.line`). A field error's `params.reason`, where present, names a more specific
+reason a client may show instead: `not_allowed` on `content` has `reason: "image_unavailable"` ([Images](#images)).
+3.0.0 sent `image_unavailable` as the field code; since 3.1.0 it is only that reason, deprecated, and 4.0.0 removes
+it.
 
 `500 internal` never includes internal details; the server logs them with a request ID.
 
@@ -298,9 +300,19 @@ Members put images in articles (#74). An image is a file of its own, shown in Ma
 - **Saving:** an article's `content` may show its own images and the saving member's unused uploads. An image
   of another article, another member's upload, or an image that does not exist (for example one that expired in
   the meantime) answers `400 validation_failed` with the field error
-  `{ field: "content", code: "image_unavailable" }`: upload the image again instead of copying its address, so an
+  `{ field: "content", code: "not_allowed", params: { reason: "image_unavailable" } }` (SEC-9; 3.0.0 sent
+  `code: "image_unavailable"`): upload the image again instead of copying its address, so an
   image never becomes readable at a lower level than the article it came from. A path that an earlier version of
   the same article already showed is kept as it is, even if its image no longer exists.
+- **Thumbnails** (3.1.0): an article may name one image as its thumbnail with `thumbnailImageId` in the create and
+  update bodies (an upload ID, or `null` for none; an update that leaves it out keeps the current one). It follows
+  the rules of *Saving*: the article's own image or an unused upload of the saving member, refused otherwise with
+  `{ field: "thumbnailImageId", code: "not_allowed", params: { reason: "image_unavailable" } }`. It is a use of the
+  article, readable like its content's images, and every revision keeps its own. Member and public article
+  responses, list items and revisions carry `thumbnail`: the image's path (`/api/images/{id}`), or `null` without
+  one. Deleting the image keeps the article's version; `thumbnail` reads `null` from then on, and a save may still
+  send the deleted ID, which the article keeps without showing it. The editor crops and scales an uploaded
+  thumbnail to 640×360 WebP itself; the server stores what it is sent, checked like any image.
 - **Backups** include every image file (`uploads/<id>.<ext>`), and a restore puts them back with the database.
 - **My images** (spec UPL-5), with the member session (and `x-agt-request: 1` on the delete), while the dashboard
   setting `uploads.membersManage` is on (the default; `GET /api/settings/public` returns it as
@@ -314,7 +326,7 @@ Members put images in articles (#74). An image is a file of its own, shown in Ma
     change who created it. Those articles keep their Markdown and version, as with the Admin's delete. Otherwise the
     answer is `409 image_in_use`, and only the Admin can delete it. Anyone else's upload, or an unknown or malformed
     ID, is `404 not_found`. A save that starts to use the image at the same moment either finishes first (and the
-    delete answers `409`) or is refused with `image_unavailable` (UPL-2). The delete is audited like the Admin's.
+    delete answers `409`) or is refused with `not_allowed` (UPL-2). The delete is audited like the Admin's.
 - **The Admin's Images tab** (spec UPL-4) uses admin routes only, with the Admin session (and `x-agt-request: 1`
   on its writes):
   - `GET /api/admin/images` lists every upload, newest first, whatever its articles' levels: `{ items, nextCursor }`

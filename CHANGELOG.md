@@ -17,8 +17,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   files, but restoring it into 3.1.0 marks its unused images unused again from the restore, so they are deleted 24
   hours later unless their uploader shows them in an article by then. To keep one for good, download a backup before
   upgrading and copy its file out of the archive's `uploads/` folder.
-- Migrations `0024` and `0025` run at startup: they add the `upload_uses` table, the uploader and unused time of each
-  image, and the `uploads.membersManage` setting. Backups from 3.0.0 restore and are migrated as before.
+- Migrations `0024`, `0025` and `0026` run at startup: they add the `upload_uses` table, the uploader and unused time of each
+  image, the `uploads.membersManage` setting, and the article and revision thumbnail columns. Backups from 3.0.0 restore and are migrated as before.
 - **Members can delete their own images** from **My images** (`uploads.membersManage`, on by default). To keep
   deleting to the Admin, switch it off in **Settings** or set `uploads.membersManage: false` in `config.yaml`
   before members sign in.
@@ -27,6 +27,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- **Article thumbnails:** an article can have a thumbnail, shown on its card in lists (beside the title in the rows
+  layout on wide screens, above it otherwise). The editor's new **Thumbnail** field picks one of the images the
+  article shows, uploads a new one, which the browser crops to 16:9 and scales to 640×360 WebP first, or removes
+  it; the save review and the revision history show the change. Thumbnails follow the image rules (spec SEC-9,
+  UPL-2): only the article's own images or the member's own unused uploads, read by whoever may read the article.
+  The API adds `thumbnailImageId` to the article create and update bodies (left out, an update keeps the current
+  thumbnail) and `thumbnail` to article, list and revision responses.
+- **Contents toggle:** the article page's Contents box has a **Contents** button that opens and closes it in every
+  layout. Above the article on narrow screens it starts closed. As a sidebar it starts open, except on short
+  screens such as a phone in landscape, and closed it becomes a narrow strip so the article takes the full width;
+  the browser remembers that choice (FE-3, `contentsSidebar` in the settings object).
 - **Admin Images tab (spec UPL-4, UPL-6, UI-8):** a new **Images** tab, between Data and Members, lists every
   uploaded image with a preview, its type, size, upload time and uploader, and the articles that use it, or when it
   expires if unused. It shows how many images there are and how much space they take, filters to unused images,
@@ -45,6 +56,23 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **Site header:** **Browse articles**, **New article**, **Manage tags**, **Sign in** and **Settings** show their
+  labels wherever the header has room for them on one line, in the reader's language and text size, and are icon
+  buttons otherwise. The separate **Sign out** icon is gone: Sign out is in the account dialog (spec MEM-8).
+- **Fewer controls on the front page:** search, **Tag** and **Sort by** stay in view; the visibility, pin,
+  protection and verification filters move into a **Filters** disclosure whose label counts the ones set
+  (**Filters (2)**). It opens by itself when a filter is set, including from a link, and **Clear filters** resets
+  them, keeping the search and tag.
+- **Short screens:** on windows at most 500 px tall, such as a phone in landscape, the site header scrolls away
+  instead of staying on screen. Headings reached from Contents and the Contents sidebar sit near the top, and the
+  editor's Save bar and visual toolbar pin to the top of the window while writing.
+- **A shorter article header:** who created and last edited the article, and when, is one muted line instead of
+  four columns (four rows on a phone), and the status chips sit beside the tags under the title.
+- **Article actions in labelled groups:** the article page's buttons sit in three groups, **Article** (Share,
+  Revision history, Edit article), **Download** (Markdown, PDF) and **Moderation** (Moderators only), every one
+  still a visible, labelled button. Pin, Verify and Protect became the toggle buttons **Pinned**, **Verified** and
+  **Protected**, which keep their label and show a check mark while on (`aria-pressed`); Delete comes last. On
+  phones each group is two even columns of full-size buttons.
 - **Spec:** the app follows AGT Web Application Specification **8.1.0** (tag `v8.1.0`). 8.0.0 standardizes uploaded
   files (§7.4: the admin **Images** tab, members' **My images**, unused uploads expiring 24 hours after they were last
   used, and who may read an upload, SEC-9); the app does not meet it yet and lists it as a deviation that the rest of
@@ -57,15 +85,50 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   - Deleting an article no longer deletes its images at once: they become unused and, like any upload unused for
     more than 24 hours, are deleted by the hourly job, which also runs at startup. Its server log entry gives the
     bytes freed.
-  - Saving an article that shows an image that does not exist is refused (`image_unavailable`), unless an earlier
+  - Saving an article that shows an image that does not exist is refused, unless an earlier
     version of the article already showed it.
   - Deleting a member keeps their uploads, without an uploader.
   - The upgrade marks every unattached upload unused from the moment of the upgrade, so none is deleted sooner than
     24 hours after it (UPL-8). 3.0.0 backups still restore.
   - OpenAPI: the image route's mode is the spec's `viewer` (MEM-5), with the same `security` as before.
 
+- **Field code of a refused image (spec SEC-9):** saving an article that shows an image its writer may not use
+  (another article's image, another member's upload, or one that no longer exists) now answers the field code
+  `not_allowed`, as the spec asks, with `params.reason: "image_unavailable"`. The member UI shows a field error's
+  known `params.reason` in place of its code's text, so the image's explanation stays. A client that read `code`
+  should read `params.reason`.
+
+### Deprecated
+
+- `image_unavailable` as the reason of SEC-9's `not_allowed` on `content` (above). 4.0.0 removes it; read
+  `not_allowed` alone.
+
 ### Fixed
 
+- **Audit entries at shutdown:** stopping the server waits for audit entries still being written before it closes
+  the database, so the last requests' entries are kept (LOG-3, LOG-11).
+- **A refused save is now hard to miss
+  ([#120](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/120)):** the editor shows what stopped the
+  save in a summary at the top, which takes focus and links each problem to its field, in body-size text. The
+  server's own field errors now appear on their fields too: before, a save the server refused said only "Some fields
+  need attention.", without saying which field or why. A saved article's page announces "Article created." or
+  "Changes saved."
+- **Content errors say what and where
+  ([#121](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/121)):** content with raw HTML or a JSX tag
+  now answers the field code `html_not_allowed` with the first tag and its line (`params.tag`, `params.line`), and
+  an MDX `import` or `export` statement `mdx_not_allowed` (`params.statement`, `params.line`), instead of
+  `invalid_format`. The editor shows, for example, "Content contains raw HTML on line 3: <u>." What is refused is
+  unchanged.
+- **The Markdown guide stays in the editor
+  ([#122](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/122)):** the editor's Markdown guide button
+  now opens a dialog that shows what to write for headings, emphasis, links, images, lists, quotes, code and tables,
+  and what the server refuses. Before, it linked to an external page, which Chrome on Android opened in the same tab,
+  losing unsaved edits. The dialog works offline and links to the full guide for later.
+- **Underline in the visual editor ([#124](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/124)):**
+  Markdown has no underline, so underlined text was stored as `<u>` tags and the save was refused as raw HTML
+  (SEC-12). The toolbar now offers Bold and Italic only, and underlining is taken off text however it gets there
+  (Ctrl+U, or text pasted with formatting). The editor declares `lexical`, which MDXEditor already uses, as its own
+  dependency for this.
 - **Images:** an image whose address is written with uppercase letters is now read like any other, instead of only
   by its uploader.
 

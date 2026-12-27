@@ -57,6 +57,7 @@ class MemoryRepository implements ArticleRepository {
       revisedBy: record.modifiedBy,
       revisedByName: record.modifiedByName,
       version: record.version,
+      thumbnail: record.thumbnail,
     };
     const history = [revision, ...(this.revisions.get(record.id) ?? [])]
       .sort((left, right) => right.version - left.version);
@@ -124,6 +125,7 @@ class MemoryRepository implements ArticleRepository {
       visibility: input.visibility ?? 'Internal', isPinned: false, isProtected: false, isVerified: false,
       createdAt: now, createdBy: actor.sub, createdByName: actor.displayName,
       modifiedAt: now, modifiedBy: actor.sub, modifiedByName: actor.displayName, version: 1,
+      thumbnail: input.thumbnailImageId ? `/api/images/${input.thumbnailImageId}` : null,
     };
     this.records.set(id, record);
     this.recordRevision(record);
@@ -139,6 +141,7 @@ class MemoryRepository implements ArticleRepository {
       content: input.content,
       tags: tagsForIds(input.tagIds),
       visibility: input.visibility ?? 'Internal',
+      thumbnail: input.thumbnailImageId === undefined ? current.thumbnail : input.thumbnailImageId ? `/api/images/${input.thumbnailImageId}` : null,
       modifiedAt: this.time(),
       modifiedBy: actor.sub,
       modifiedByName: actor.displayName,
@@ -189,6 +192,7 @@ class MemoryRepository implements ArticleRepository {
       isPinned: revision.isPinned,
       isProtected: revision.isProtected,
       isVerified: revision.isVerified,
+      thumbnail: revision.thumbnail,
       modifiedAt: this.time(),
       modifiedBy: actor.sub,
       modifiedByName: actor.displayName,

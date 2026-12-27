@@ -7,6 +7,7 @@ import {
   parseAdminUserCreate,
   parseAdminUserUpdate,
   parseArticleWrite,
+  unsafeContent,
   parseCredentials,
   parseIamCredentials,
   parseListQuery,
@@ -77,6 +78,20 @@ describe('request validation', () => {
     assert.throws(() => parseArticleWrite({ title: 'Safe guide', tagIds: [], content: '# Safe\n\nPlain **Markdown** content.', visibility: 'private' }));
     assert.throws(() => parseArticleWrite({ title: 'Unsafe', tagIds: [], content: 'import Thing from "package"\n\nMore unsafe content.' }));
     assert.throws(() => parseArticleWrite({ title: 'Unsafe', tagIds: [], content: '<script>alert(1)</script> with enough content.' }));
+  });
+
+  it('names the first refused tag or statement and its line (#121)', () => {
+    assert.equal(unsafeContent('# Safe\n\nPlain **Markdown**, a < b and a <- arrow.'), null);
+    assert.deepEqual(unsafeContent('# Notes\n\nSome <u>underlined</u> text.'), { fieldCode: 'html_not_allowed', text: '<u>', line: 3 });
+    assert.deepEqual(unsafeContent('Intro line\n  export const x = 1\n<div>'), { fieldCode: 'mdx_not_allowed', text: 'export', line: 2 });
+    assert.deepEqual(unsafeContent('import Thing from "x"'), { fieldCode: 'mdx_not_allowed', text: 'import', line: 1 });
+    assert.deepEqual(unsafeContent(`One\n<a title="${'x'.repeat(80)}">`), { fieldCode: 'html_not_allowed', text: `<a title="${'x'.repeat(49)}…`, line: 2 });
+    // In code too: the rule is the API's, unchanged (SEC-12).
+    assert.deepEqual(unsafeContent('Use `<br>` for a break.'), { fieldCode: 'html_not_allowed', text: '<br>', line: 1 });
+
+    const checked = validate(parseArticleWrite, { title: 'Unsafe', tagIds: [], content: 'Line one\n\nLine <span class="x">three</span> here.' });
+    assert.equal(checked.ok, false);
+    if (!checked.ok) assert.deepEqual(checked.fields.map(({ field, code, params }) => ({ field, code, params })), [{ field: 'content', code: 'html_not_allowed', params: { tag: '<span class="x">', line: 3 } }]);
   });
 
   it('requires unique UUID tag IDs and canonical tag inputs', () => {

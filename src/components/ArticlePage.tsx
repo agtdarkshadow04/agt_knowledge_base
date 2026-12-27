@@ -10,11 +10,12 @@ import { TagChip } from './TagChip';
 import { VisibilityChip } from './VisibilityChip';
 import { deleteArticle, getArticle, setArticlePinned, setArticleProtection, setArticleVerified } from '../lib/memberApi';
 import type { Article } from '../lib/api';
-import { preferencesChangedEvent, readPreferences } from '../lib/preferences';
+import { contentsOpen, preferencesChangedEvent, readPreferences, writePreference, type ContentsSidebarState } from '../lib/preferences';
+import { useMediaQuery } from './useMediaQuery';
 import { routeHref } from '../lib/routes';
 import { formatTranslation } from '../translations';
 import { useI18n } from './I18n';
-import { ArrowUpIcon, BadgeCheckIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShareIcon, ShieldCheckIcon, TrashIcon, UnlockKeyholeIcon, UserRoundIcon } from './Icons';
+import { ArrowUpIcon, BadgeCheckIcon, CheckIcon, ChevronDownIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShareIcon, TrashIcon, UserRoundIcon } from './Icons';
 
 function downloadFilename(title: string, extension: 'md' | 'pdf') {
   const basename = title
@@ -90,7 +91,7 @@ function pdfPageSize() {
 }
 
 export function ArticlePage({ id }: { id: string }) {
-  const { navigate } = useNavigation();
+  const { navigate, takeNotice } = useNavigation();
   const { user } = useAuth();
   const { t, dateTime, error: describe } = useI18n();
   const viewerId = user?.id;
@@ -117,6 +118,17 @@ export function ArticlePage({ id }: { id: string }) {
   }, [describe, id, viewerId]);
 
   useEffect(() => { void load(); }, [load]);
+  // #120: the editor's "saved" notice, set once the article and its status region are shown, so it is announced.
+  const arrivalNotice = useRef('');
+  useEffect(() => {
+    const taken = takeNotice();
+    if (taken) arrivalNotice.current = taken;
+  }, [takeNotice]);
+  useEffect(() => {
+    if (!article || !arrivalNotice.current) return;
+    setNotice(arrivalNotice.current);
+    arrivalNotice.current = '';
+  }, [article]);
   useEffect(() => {
     const syncAllowDownloads = () => setAllowDownloads(readPreferences().allowDownloads);
     window.addEventListener(preferencesChangedEvent, syncAllowDownloads);
@@ -236,6 +248,22 @@ export function ArticlePage({ id }: { id: string }) {
     }
   }
 
+  // 48rem is where the Contents box stacks above the article (styles.css).
+  const stacked = useMediaQuery('(max-width: 48rem)');
+  const short = useMediaQuery('(max-height: 500px)');
+  const [stackedOpen, setStackedOpen] = useState(false);
+  const [sidebar, setSidebar] = useState<ContentsSidebarState>(() => readPreferences().contentsSidebar);
+  const tocOpen = contentsOpen({ stacked, short }, stackedOpen, sidebar);
+  function toggleContents() {
+    if (stacked) {
+      setStackedOpen(!tocOpen);
+      return;
+    }
+    const next = tocOpen ? 'closed' : 'open';
+    setSidebar(next);
+    writePreference('contentsSidebar', next);
+  }
+
   if (loading) return <LoadingState message={t.article.loading} />;
   if (!article) return <ErrorState message={error || t.article.notFound} onRetry={() => void load()} />;
 
@@ -250,62 +278,69 @@ export function ArticlePage({ id }: { id: string }) {
             <p className="eyebrow">{formatTranslation(t.article.eyebrow, { version: article.version })}</p>
             <h1 id={ARTICLE_TOP_ID} ref={titleRef} tabIndex={-1}>{article.title}</h1>
           </div>
+        </div>
+        {/* 3.1.0: the status chips and the tags share one row under the title. */}
+        <div className="article-meta-row">
           <div className="article-status">
             <VisibilityChip visibility={article.visibility} />
             {article.isVerified && <span className="status-chip verified"><BadgeCheckIcon />{t.status.verified}</span>}
             {article.isPinned && <span className="status-chip pinned"><PinIcon />{t.status.pinned}</span>}
             {article.isProtected && <span className="status-chip protected"><LockKeyholeIcon />{t.status.protected}</span>}
           </div>
+          {article.tags.length > 0 && <div className="tag-list">{article.tags.map((tag) => <TagChip key={tag.id} tag={tag} />)}</div>}
         </div>
-        <div className="tag-list">{article.tags.map((tag) => <TagChip key={tag.id} tag={tag} />)}</div>
-        <dl className="audit-grid">
-          <div><dt><UserRoundIcon />{t.article.createdBy}</dt><dd>{article.createdByName}</dd></div>
-          <div><dt><ClockIcon />{t.article.created}</dt><dd><time dateTime={article.createdAt}>{dateTime(article.createdAt)}</time></dd></div>
-          <div><dt><UserRoundIcon />{t.article.modifiedBy}</dt><dd>{article.modifiedByName}</dd></div>
-          <div><dt><ClockIcon />{t.article.modified}</dt><dd><time dateTime={article.modifiedAt}>{dateTime(article.modifiedAt)}</time></dd></div>
+        {/* 3.1.0: one muted line instead of four columns; the separator before each time is CSS. */}
+        <dl className="audit-line">
+          <div><dt><UserRoundIcon />{t.article.createdBy}</dt><dd>{article.createdByName}<time dateTime={article.createdAt}>{dateTime(article.createdAt)}</time></dd></div>
+          <div><dt><ClockIcon />{t.article.modifiedBy}</dt><dd>{article.modifiedByName}<time dateTime={article.modifiedAt}>{dateTime(article.modifiedAt)}</time></dd></div>
         </dl>
         <div className="article-actions">
-          {/* #78: for visitors too; a public article's link is worth sharing. */}
-          <button className="button button-secondary" type="button" aria-haspopup="dialog" aria-expanded={sharing} onClick={() => setSharing(true)}><ShareIcon />{t.article.share}</button>
-          {user && (<>
-            {allowDownloads && (
-              <>
-                <button className="button button-secondary" onClick={downloadMarkdown}>
-                  <DownloadIcon /> {t.article.downloadMarkdown}
+          {/* Labelled groups, every action a visible button (3.1.0): the article's, its downloads, and moderation. */}
+          <div className="action-group" role="group" aria-labelledby="actions-article">
+            <p className="eyebrow" id="actions-article">{t.article.actionsArticle}</p>
+            <div className="action-buttons">
+              {/* #78: for visitors too; a public article's link is worth sharing. */}
+              <button className="button button-secondary" type="button" aria-haspopup="dialog" aria-expanded={sharing} onClick={() => setSharing(true)}><ShareIcon />{t.article.share}</button>
+              {user && <Link className="button button-secondary" to={routeHref({ page: 'history', id: article.id })}><HistoryIcon />{t.article.history}</Link>}
+              {user && canEdit && <Link className="button button-primary" to={routeHref({ page: 'edit', id: article.id })}><EditIcon />{t.article.edit}</Link>}
+            </div>
+          </div>
+          {user && allowDownloads && (
+            <div className="action-group" role="group" aria-labelledby="actions-download">
+              <p className="eyebrow" id="actions-download">{t.article.actionsDownload}</p>
+              <div className="action-buttons">
+                <button className="button button-secondary" type="button" onClick={downloadMarkdown}><DownloadIcon />{t.article.markdown}</button>
+                <button className="button button-secondary" type="button" disabled={pdfBusy} onClick={() => void downloadPdf()}>
+                  <FileTextIcon />{pdfBusy ? t.article.creatingPdf : t.article.pdf}
                 </button>
-                <button className="button button-secondary" disabled={pdfBusy} onClick={() => void downloadPdf()}>
-                  <FileTextIcon />{pdfBusy ? t.article.creatingPdf : t.article.downloadPdf}
-                </button>
-              </>
-            )}
-            <Link className="button button-secondary" to={routeHref({ page: 'history', id: article.id })}><HistoryIcon />{t.article.history}</Link>
-            {canEdit && <Link className="button button-primary" to={routeHref({ page: 'edit', id: article.id })}><EditIcon />{t.article.edit}</Link>}
-            {isModerator && (
-              <button className="button button-secondary" disabled={actionBusy} onClick={() => void togglePinned()}>
-                <PinIcon />{article.isPinned ? t.article.unpin : t.article.pin}
-              </button>
-            )}
-            {isModerator && (
-              <button className="button button-secondary" disabled={actionBusy} onClick={() => void toggleVerified()}>
-                <BadgeCheckIcon />{article.isVerified ? t.article.unverify : t.article.verify}
-              </button>
-            )}
-            {isModerator && (
-              <button className="button button-secondary" disabled={actionBusy} onClick={() => void toggleProtection()}>
-                {article.isProtected ? <UnlockKeyholeIcon aria-hidden="true" /> : <ShieldCheckIcon aria-hidden="true" />}
-                {article.isProtected ? t.article.unprotect : t.article.protect}
-              </button>
-            )}
-            {isModerator && <button className="button button-danger" disabled={actionBusy} aria-haspopup="dialog" aria-expanded={confirmDelete} onClick={() => setConfirmDelete(true)}><TrashIcon />{t.article.delete}</button>}
-          </>)}
+              </div>
+            </div>
+          )}
+          {user && isModerator && (
+            <div className="action-group" role="group" aria-labelledby="actions-moderation">
+              <p className="eyebrow" id="actions-moderation">{t.article.actionsModeration}</p>
+              <div className="action-buttons">
+                {/* Toggles with a fixed label: aria-pressed says the state, and the pressed style adds a check mark. */}
+                <button className="button button-secondary toggle-button" type="button" aria-pressed={article.isPinned} disabled={actionBusy} onClick={() => void togglePinned()}><PinIcon />{t.status.pinned}{article.isPinned && <CheckIcon className="toggle-check" />}</button>
+                <button className="button button-secondary toggle-button" type="button" aria-pressed={article.isVerified} disabled={actionBusy} onClick={() => void toggleVerified()}><BadgeCheckIcon />{t.status.verified}{article.isVerified && <CheckIcon className="toggle-check" />}</button>
+                <button className="button button-secondary toggle-button" type="button" aria-pressed={article.isProtected} disabled={actionBusy} onClick={() => void toggleProtection()}><LockKeyholeIcon />{t.status.protected}{article.isProtected && <CheckIcon className="toggle-check" />}</button>
+                <button className="button button-danger action-delete" type="button" disabled={actionBusy} aria-haspopup="dialog" aria-expanded={confirmDelete} onClick={() => setConfirmDelete(true)}><TrashIcon />{t.article.delete}</button>
+              </div>
+            </div>
+          )}
         </div>
       </header>
 
-      <div className={`article-layout ${headings.length ? '' : 'without-toc'}`}>
+      <div className={`article-layout ${headings.length ? '' : 'without-toc'} ${headings.length && !tocOpen && !stacked ? 'toc-collapsed' : ''}`}>
         {headings.length > 0 && (
-          <aside className="toc" aria-labelledby="toc-title">
-            <h2 id="toc-title">{t.article.contents}</h2>
-            <ol>
+          <aside className={`toc ${tocOpen ? '' : 'collapsed'}`} aria-labelledby="toc-title">
+            {/* 3.1.0: one toggle in every layout; focus stays on it. The sidebar choice is remembered (FE-3). */}
+            <h2 id="toc-title">
+              <button className="toc-toggle" type="button" aria-expanded={tocOpen} aria-controls="toc-list" onClick={toggleContents}>
+                <ChevronDownIcon className="toc-chevron" />{t.article.contents}
+              </button>
+            </h2>
+            <ol id="toc-list" hidden={!tocOpen}>
               <li className="toc-top"><a href={`#${ARTICLE_TOP_ID}`} onClick={focusTitle}><ArrowUpIcon />{t.article.top}</a></li>
               {headings.map((heading) => <li className={`depth-${heading.depth}`} key={heading.id}><a href={`#${heading.id}`}>{heading.text}</a></li>)}
             </ol>

@@ -11,7 +11,8 @@ import { admin, auth } from './fixtures';
 test('shows visitors only the preferences: the account has its own dialog (MEM-8)', async ({ page }) => {
   await page.goto('/');
   const opener = page.getByRole('button', { name: 'Settings', exact: true });
-  await expect(opener).toHaveAttribute('title', 'Settings');
+  // A visitor's short header has room for the labels at this width (3.1.0); narrower, the icon keeps a tooltip.
+  await expect(opener).toHaveText('Settings');
   await opener.click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(dialog).toHaveAttribute('aria-modal', 'true');

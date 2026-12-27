@@ -27,6 +27,9 @@ export const FIELD_CODES = [
   'mismatch',
   'same_as_setup_password',
   'email_not_allowed',
+  'html_not_allowed',
+  'mdx_not_allowed',
+  // Since 3.1.0 only a `params.reason` of `not_allowed` (SEC-9), never a code; deprecated, removed in 4.0.0.
   'image_unavailable',
 ] as const;
 
@@ -93,10 +96,12 @@ export function fieldErrorsFromIssues(issues: readonly ValidationIssue[]): Field
       case 'custom': {
         const code = issue.params?.fieldCode;
         const known = typeof code === 'string' && (FIELD_CODES as readonly string[]).includes(code) ? code as FieldCode : 'invalid_format';
-        const other = issue.params?.other;
-        const max = issue.params?.max;
-        if (typeof max === 'number') return [fieldError(field, known, issue.message, { max })];
-        return [fieldError(field, known, issue.message, typeof other === 'string' ? { other } : undefined)];
+        // Everything else the rule names (`max`, `other`, `tag`, `line`, …) goes to the field error's params.
+        const params: FieldParams = {};
+        for (const [key, value] of Object.entries(issue.params ?? {})) {
+          if (key !== 'fieldCode' && (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')) params[key] = value;
+        }
+        return [fieldError(field, known, issue.message, Object.keys(params).length ? params : undefined)];
       }
       default:
         return [fieldError(field, 'invalid_format', issue.message)];
@@ -137,8 +142,13 @@ export function errorText(error: unknown, translations: ErrorTranslations): stri
   return template === undefined ? error.message : fill(template, error.params ?? {});
 }
 
-/** The reader's text for a field error, with the translated field `label` as `{{field}}`. */
+/**
+ * The reader's text for a field error, with the translated field `label` as `{{field}}`. A string
+ * `params.reason` names a more specific field code (e.g. `not_allowed` with `reason: 'image_unavailable'`,
+ * SEC-9): its text is used when this client has one.
+ */
 export function fieldErrorText(fieldError: FieldError, label: string, translations: ErrorTranslations): string {
-  const template = translations.fieldErrors[fieldError.code];
+  const reason = fieldError.params?.reason;
+  const template = (typeof reason === 'string' ? translations.fieldErrors[reason] : undefined) ?? translations.fieldErrors[fieldError.code];
   return template === undefined ? fieldError.message : fill(template, { ...fieldError.params, field: label });
 }

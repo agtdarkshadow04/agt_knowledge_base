@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser } from '@playwright/test';
-import { auth, createArticle, csrf, expectAccessible, expectDialogBehaviour, expectNoHorizontalScroll, preferences, type CreatedArticle } from './fixtures';
+import { auth, createArticle, createTag, csrf, expectAccessible, expectDialogBehaviour, expectNoHorizontalScroll, preferences, type CreatedArticle } from './fixtures';
 
 /**
  * The article page (TEST-6): the downloads the reader's preference allows,
@@ -24,14 +24,14 @@ test.describe('downloads', () => {
     const page = await context.newPage();
     await page.goto(`/?article=${article.id}`);
     await expect(page.getByText('Created by')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Download Markdown source' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Markdown', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'PDF', exact: true })).toHaveCount(0);
     // A preference change applies without reloading the article.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('combobox', { name: 'Article downloads' }).selectOption('true');
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Download Markdown source' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Markdown', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'PDF', exact: true })).toBeVisible();
     await context.close();
   });
 
@@ -40,8 +40,8 @@ test.describe('downloads', () => {
     await preferences(page, { allowDownloads: true });
     await page.goto(`/?article=${article.id}`);
     await expect(page.getByText('Created by')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Download Markdown source' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Markdown', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'PDF', exact: true })).toHaveCount(0);
   });
 
   test('download the unmodified Markdown source, and the PDF at 1× even with a larger text size', async ({ browser }) => {
@@ -52,20 +52,20 @@ test.describe('downloads', () => {
     await page.goto(`/?article=${article.id}`);
 
     const markdown = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download Markdown source' }).click();
+    await page.getByRole('button', { name: 'Markdown', exact: true }).click();
     const file = await markdown;
     expect(file.suggestedFilename()).toBe('Portal Guide Export.md');
     expect(readFileSync(await file.path(), 'utf8')).toBe(content);
 
     const pdf = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download PDF' }).click();
+    await page.getByRole('button', { name: 'PDF', exact: true }).click();
     const exported = await pdf;
     expect(exported.suggestedFilename()).toBe('Portal Guide Export.pdf');
     expect(readFileSync(await exported.path()).subarray(0, 5).toString()).toBe('%PDF-');
     // The PDF source is built off the page and removed again; the page keeps its own text size.
     await expect(page.locator('.pdf-export')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-font-scale', '2');
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'PDF', exact: true })).toBeEnabled();
     await context.close();
   });
 
@@ -81,7 +81,7 @@ test.describe('downloads', () => {
     await preferences(page, { allowDownloads: true });
     await page.goto(`/?article=${article.id}`);
     const pdf = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download PDF' }).click();
+    await page.getByRole('button', { name: 'PDF', exact: true }).click();
     const bytes = readFileSync(await (await pdf).path());
 
     // html2pdf puts each page in the PDF as one JPEG image of the page's text area.
@@ -123,15 +123,174 @@ test.describe('moderation', () => {
     const article = await newArticle(browser, 'Moderated Guide');
     await page.goto(`/?article=${article.id}`);
     await expect(page.locator('.article-header').getByText('Public')).toHaveClass(/visibility-public/);
-    await page.getByRole('button', { name: 'Pin', exact: true }).click();
-    await expect(page.getByText('Pinned', { exact: true })).toHaveClass(/pinned/);
-    await expect(page.getByRole('button', { name: 'Unpin' })).toBeVisible();
-    await page.getByRole('button', { name: 'Verify', exact: true }).click();
-    await expect(page.getByText('Verified', { exact: true })).toHaveClass(/verified/);
-    await expect(page.getByRole('button', { name: 'Unverify' })).toBeVisible();
+    const moderation = page.getByRole('group', { name: 'Moderation' });
+    const pinned = moderation.getByRole('button', { name: 'Pinned' });
+    await expect(pinned).toHaveAttribute('aria-pressed', 'false');
+    await pinned.click();
+    await expect(page.locator('.article-status').getByText('Pinned', { exact: true })).toHaveClass(/pinned/);
+    await expect(pinned).toHaveAttribute('aria-pressed', 'true');
+    const verified = moderation.getByRole('button', { name: 'Verified' });
+    await verified.click();
+    await expect(page.locator('.article-status').getByText('Verified', { exact: true })).toHaveClass(/verified/);
+    await expect(verified).toHaveAttribute('aria-pressed', 'true');
     // The changes are stored, with the version advanced each time (optimistic concurrency).
     const stored = await (await page.request.get(`/api/member/articles/${article.id}`)).json() as { isPinned: boolean; isVerified: boolean; version: number };
     expect(stored).toMatchObject({ isPinned: true, isVerified: true, version: article.version + 2 });
+    // A second press undoes it, and the label stays the same.
+    await pinned.click();
+    await expect(pinned).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.article-status').getByText('Pinned', { exact: true })).toHaveCount(0);
+  });
+
+  test('groups the actions under labels, every one visible, in two even columns on a phone (3.1.0)', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Grouped actions guide');
+    await preferences(page, { allowDownloads: true });
+    await page.goto(`/?article=${article.id}`);
+    const groups = page.locator('.article-actions [role="group"]');
+    await expect(groups).toHaveCount(3);
+    // Each group is named by its eyebrow heading.
+    await expect(page.locator('.article-actions .action-group > .eyebrow')).toHaveText(['Article', 'Download', 'Moderation']);
+    for (const id of ['actions-article', 'actions-download', 'actions-moderation']) await expect(page.locator(`[aria-labelledby="${id}"]`)).toHaveAttribute('role', 'group');
+    await expect(page.getByRole('group', { name: 'Article' }).getByRole('link')).toHaveText(['Revision history', 'Edit article']);
+    await expect(page.getByRole('group', { name: 'Download' }).getByRole('button')).toHaveText(['Markdown', 'PDF']);
+    await expect(page.getByRole('group', { name: 'Moderation' }).getByRole('button')).toHaveText(['Pinned', 'Verified', 'Protected', 'Delete']);
+    await expectAccessible(page, 'article actions');
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const buttons = page.getByRole('group', { name: 'Moderation' }).getByRole('button');
+    const boxes = await Promise.all((await buttons.all()).map((button) => button.boundingBox()));
+    for (const box of boxes) expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(boxes[0]!.width - boxes[1]!.width)).toBeLessThan(1);
+    expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(1);
+    expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y);
+    await expectNoHorizontalScroll(page, 'article actions at 375 px');
+  });
+});
+
+test.describe('header (3.1.0)', () => {
+  test.use({ storageState: auth.moderator });
+
+  test('shows who wrote and edited it on one line, and the status beside the tags', async ({ browser, page }) => {
+    const tag = await createTag(page.request, `Header tag ${Date.now()}`);
+    const context = await browser.newContext({ storageState: auth.moderator });
+    const article = await createArticle(context.request, { title: 'Header layout guide', tagIds: [tag.id] });
+    await context.close();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/?article=${article.id}`);
+    const audit = page.locator('dl.audit-line');
+    await expect(audit.locator('dt')).toHaveText(['Created by', 'Last edited by']);
+    await expect(audit.locator('time')).toHaveCount(2);
+    await expect(audit.locator('time').first()).toHaveAttribute('datetime', article.createdAt);
+    const line = (await audit.boundingBox())!;
+    const text = (await audit.locator('dd').first().boundingBox())!;
+    expect(line.height, 'one line on a wide screen').toBeLessThan(text.height * 1.8);
+
+    const chip = (await page.locator('.article-status .status-chip').first().boundingBox())!;
+    const tagChip = (await page.locator('.article-meta-row .tag-list > *').first().boundingBox())!;
+    expect(Math.abs((chip.y + chip.height / 2) - (tagChip.y + tagChip.height / 2)), 'chips and tags share a row').toBeLessThan(4);
+
+    await page.setViewportSize({ width: 300, height: 800 });
+    await preferences(page, { fontScale: '2' });
+    await page.reload();
+    await expect(audit.locator('time')).toHaveCount(2);
+    await expectNoHorizontalScroll(page, 'article header at 300 px and 2× text');
+    await page.request.delete(`/api/tags/${tag.id}`, { headers: csrf });
+  });
+});
+
+test.describe('the Contents toggle (3.1.0)', () => {
+  test.use({ storageState: auth.moderator });
+
+  const body = `## First steps\n\n${'A paragraph of the guide. '.repeat(40)}\n\n## Last steps\n\n${'Another paragraph. '.repeat(40)}`;
+
+  async function open(page: import('@playwright/test').Page, id: string) {
+    await page.goto(`/?article=${id}`);
+    const toggle = page.getByRole('complementary', { name: 'Contents' }).getByRole('button', { name: 'Contents' });
+    await expect(toggle).toBeVisible();
+    return toggle;
+  }
+
+  test('closes the sidebar into a strip, gives the article the width, keeps focus and remembers it', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Contents sidebar guide', body);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const toggle = await open(page, article.id);
+    const list = page.locator('#toc-list');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toHaveAttribute('aria-controls', 'toc-list');
+    await expect(list.getByRole('link', { name: 'First steps' })).toBeVisible();
+    const before = (await page.locator('.article-body').boundingBox())!.width;
+
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(list).toBeHidden();
+    await expect(toggle).toBeFocused();
+    const after = (await page.locator('.article-body').boundingBox())!.width;
+    expect(after - before, 'the article takes the sidebar\'s width').toBeGreaterThan(150);
+    await expectAccessible(page, 'closed Contents sidebar');
+
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(list.getByRole('link', { name: 'Last steps' })).toBeVisible();
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('starts closed above the article on a portrait phone, and is not remembered there', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Contents phone guide', body);
+    await page.setViewportSize({ width: 375, height: 800 });
+    const toggle = await open(page, article.id);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#toc-list')).toBeHidden();
+    await toggle.click();
+    await expect(page.locator('#toc-list').getByRole('link', { name: 'First steps' })).toBeVisible();
+    const box = (await page.getByRole('complementary', { name: 'Contents' }).boundingBox())!;
+    const article_ = (await page.locator('.article-body').boundingBox())!;
+    expect(box.y, 'above the article').toBeLessThan(article_.y);
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expectNoHorizontalScroll(page, 'Contents on a phone');
+  });
+
+  test('lets the site header scroll away on a short screen, with headings and the sidebar at the top (3.1.0)', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Short screen guide', body);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const toggle = await open(page, article.id);
+    await expect(page.locator('.site-header')).toHaveCSS('position', 'static');
+    await toggle.click();
+    await page.locator('#toc-list').getByRole('link', { name: 'Last steps' }).click();
+    const heading = page.getByRole('heading', { level: 2, name: 'Last steps' });
+    await expect(heading).toBeInViewport();
+    expect((await heading.boundingBox())!.y, 'only a small margin above the heading').toBeLessThan(40);
+    await expect(page.locator('.site-header')).not.toBeInViewport();
+    const sidebar = (await page.getByRole('complementary', { name: 'Contents' }).boundingBox())!;
+    expect(sidebar.y, 'the sidebar sticks at the top').toBeLessThan(40);
+
+    // A taller window keeps the sticky header.
+    await page.setViewportSize({ width: 844, height: 800 });
+    await expect(page.locator('.site-header')).toHaveCSS('position', 'sticky');
+  });
+
+  test('keeps the opened Contents list at full height above the article on a short, narrow phone (#131 review)', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Contents short phone guide', body);
+    await page.setViewportSize({ width: 667, height: 375 });
+    const toggle = await open(page, article.id);
+    await toggle.click();
+    const box = page.getByRole('complementary', { name: 'Contents' });
+    await expect(box).toHaveCSS('max-height', 'none');
+    expect(await box.evaluate((element) => element.scrollHeight <= element.clientHeight + 1), 'no scroll box inside the page').toBe(true);
+  });
+
+  test('starts closed as a sidebar on a short landscape screen', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Contents landscape guide', body);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const toggle = await open(page, article.id);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.article-layout')).toHaveClass(/toc-collapsed/);
+    await toggle.click();
+    await expect(page.locator('#toc-list').getByRole('link', { name: 'First steps' })).toBeVisible();
+    await expectNoHorizontalScroll(page, 'Contents sidebar on a short screen');
   });
 });
 
