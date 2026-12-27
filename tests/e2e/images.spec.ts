@@ -13,7 +13,7 @@ const gif = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAE
 test.use({ storageState: auth.editor });
 
 async function upload(request: APIRequestContext, name: string, mimeType: string, buffer: Buffer) {
-  const response = await request.post('/api/images', { headers: csrf, multipart: { image: { name, mimeType, buffer } } });
+  const response = await request.post('/api/member/images', { headers: csrf, multipart: { image: { name, mimeType, buffer } } });
   expect(response.status(), await response.text()).toBe(201);
   return response.json() as Promise<{ id: string; url: string }>;
 }
@@ -142,7 +142,7 @@ test('keeps an image that another member\'s article uses, and explains why', asy
   await moderator.close();
   const image = await upload(page.request, 'portal.png', 'image/png', png);
   // The Editor adds their image to the Moderator's article.
-  const saved = await page.request.put(`/api/articles/${theirs.id}`, {
+  const saved = await page.request.put(`/api/member/articles/${theirs.id}`, {
     headers: csrf,
     data: { title: theirs.title, content: `![The portal](${image.url})\n\nAdded by the Editor.`, tagIds: [], visibility: 'Public', version: theirs.version },
   });
@@ -166,7 +166,7 @@ test('explains a save the server refuses for another member\'s image, from the n
   await page.getByLabel('Title').fill(`Copied image ${Date.now()}`);
   await page.getByRole('textbox', { name: /markdown source/i }).fill(`![The portal](${theirs.url})\n\nAn address copied from another article.`);
   await page.getByRole('button', { name: 'Save article' }).click();
-  const answer = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/articles');
+  const answer = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/member/articles');
   await page.getByRole('button', { name: 'Confirm save' }).click();
   const body = await (await answer).json() as { fields: Array<{ field: string; code: string; params?: object }> };
   expect(body.fields.map(({ field, code, params }) => ({ field, code, params }))).toEqual([{ field: 'content', code: 'not_allowed', params: { reason: 'image_unavailable' } }]);

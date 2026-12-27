@@ -44,6 +44,7 @@ const targetParameters: Record<string, string> = { tagId: 'tag', userId: 'member
 
 /** The kind of resource a route's path is about. */
 function resourceType(path: string) {
+  path = path.replace(/^\/api\/member\//, '/api/');
   if (path.startsWith('/api/articles')) return 'article';
   if (path.startsWith('/api/tags')) return 'tag';
   if (path.startsWith('/api/admin/users')) return 'member';
@@ -83,7 +84,7 @@ export function auditHook(logs: Pick<LogSink, 'audit' | 'ipHash'>) {
       actor,
       ipHash: logs.ipHash(request.ip),
       client: request.headers['x-agt-client'] === 'web' ? 'web' : 'api',
-      action: route.operationId,
+      action: route.auditAction ?? route.operationId,
       method: route.method,
       route: request.routeOptions.url ?? route.path,
       targetType: target.targetType ?? null,

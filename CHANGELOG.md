@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   before members sign in.
 - A deleted image stays in every backup made before the delete. To remove an image for good, delete it in the
   **Images** tab and then the archives that hold it (README, *Content safety*, UPL-7).
+- **API clients:** the member routes have moved under `/api/member/` (spec MEM-6); the old paths still work, with
+  the same requests and answers, until 4.0.0. Move scripts and integrations to the new paths (*Deprecated* below).
 
 ### Added
 
@@ -64,6 +66,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **Member routes under `/api/member/`** (spec MEM-6): creating, replacing and deleting articles, restoring a
+  revision, protection, pinning and verification, removing an orphan tag, uploading an image, and managing tags now
+  have paths under `/api/member/`, for example `POST /api/member/articles` and `POST /api/member/images`. They behave
+  exactly as before, with the same session, CSRF header, rate limits and answers; the member UI uses them. The
+  OpenAPI document gives them new operation IDs (`createMemberArticle`, `uploadMemberImage`, …), and the old paths
+  keep theirs. The audit log keeps one action per operation: both paths log the old name (`createArticle`,
+  `uploadImage`, …), and the entry's `route` shows which path was called.
 - **Site header:** **Browse articles**, **New article**, **Manage tags**, **Sign in** and **Settings** show their
   labels wherever the header has room for them on one line, in the reader's language and text size, and are icon
   buttons otherwise. The separate **Sign out** icon is gone: Sign out is in the account dialog (spec MEM-8).
@@ -110,6 +119,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - `image_unavailable` as the reason of SEC-9's `not_allowed` on `content` (above). 4.0.0 removes it; read
   `not_allowed` alone.
+- The member routes outside `/api/member/` (spec MEM-6), each replaced by the same route under `/api/member/`
+  (*Changed* above) and removed in 4.0.0: `POST /api/articles`, `PUT` and `DELETE /api/articles/{id}`,
+  `POST /api/articles/{id}/revisions/{version}/restore`, `POST /api/articles/{id}/protection`, `/pinning` and
+  `/verification`, `DELETE /api/articles/{id}/orphan-tags/{tagId}`, `POST /api/images`, `POST /api/tags`,
+  `GET /api/tags/orphans`, and `PUT` and `DELETE /api/tags/{tagId}`. A deprecated path shares its replacement's
+  rate-limit counter. The public reads (`GET /api/articles`, `GET /api/articles/{id}`, `GET /api/tags`,
+  `GET /api/images/{id}`) stay where they are.
+- The `PATCH` flag routes, deprecated since 3.0.0, now name `POST /api/member/articles/{id}/protection`,
+  `/pinning` and `/verification` as their replacements. They are still removed in 4.0.0.
 
 ### Fixed
 

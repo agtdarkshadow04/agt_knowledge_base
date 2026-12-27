@@ -194,7 +194,7 @@ test.describe('header (3.1.0)', () => {
     await page.reload();
     await expect(audit.locator('time')).toHaveCount(2);
     await expectNoHorizontalScroll(page, 'article header at 300 px and 2× text');
-    await page.request.delete(`/api/tags/${tag.id}`, { headers: csrf });
+    await page.request.delete(`/api/member/tags/${tag.id}`, { headers: csrf });
   });
 });
 
@@ -385,7 +385,7 @@ test.describe('Share (#78)', () => {
     await expect(opener).toBeFocused();
 
     // A new title, new content and a new visibility (Editors read Internal): the link still opens the same article.
-    const response = await context.request.put(`/api/articles/${article.id}`, {
+    const response = await context.request.put(`/api/member/articles/${article.id}`, {
       headers: csrf,
       data: { title: 'Renamed Portal Guide', content: 'Renamed guidance for every traveller of the Alliance.', tagIds: [], visibility: 'Internal', version: article.version },
     });

@@ -89,8 +89,8 @@ function gate() {
   return { opened, open, arrived, reached };
 }
 
-/** A request dispatcher that holds `routeKey` (by default `POST /api/articles`) at `held` until the test opens it. */
-function holdingHandlers(held: ReturnType<typeof gate>, routeKey = 'POST /api/articles') {
+/** A request dispatcher that holds `routeKey` (by default `POST /api/member/articles`) at `held` until the test opens it. */
+function holdingHandlers(held: ReturnType<typeof gate>, routeKey = 'POST /api/member/articles') {
   return (context: TestServer['context']) => {
     const handle = createRequestHandler(context);
     return async (request: ApiRequest) => {

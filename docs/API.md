@@ -34,7 +34,7 @@ Every route has one of three authentication modes, declared once in `server/rout
 | Mode | Credential | Routes |
 | --- | --- | --- |
 | Public (`none`) | None | `GET /api/health`, `GET /api/settings/public`, `GET /api/articles`, `GET /api/articles/{id}`, `GET /api/tags`, `GET /api/setup/status`, and sign-in: `POST /api/member/login`, `POST /api/member/iam/login`, `POST /api/setup`, `POST /api/admin/login` |
-| Member (`member`) | The `agt_knowledge_base_member_session` cookie | Article and tag writes, revisions, `/api/tags/orphans`, `/api/member/*` |
+| Member (`member`) | The `agt_knowledge_base_member_session` cookie | `/api/member/*` (spec MEM-6): article, tag and image writes, revisions, orphan tags, feedback; and their deprecated paths |
 | Admin (`admin`) | The `agt_knowledge_base_session` cookie | Every other `/api/admin/*` route |
 
 Both are cookie sessions (AUTH-8): a random 32-byte token in an `HttpOnly`, `SameSite=Strict`, `Path=/` cookie, marked `Secure` on HTTPS (`session.secureCookie`). The server stores only the token's SHA-256, and a session lasts `session.ttlHours` (12 hours by default). Scripts in the page can never read a token (FE-3). The two cookies never cross: the member cookie is ignored on admin routes and the Admin cookie on member routes, so a member account cannot use the admin API, and the Admin cannot write articles. Bearer tokens are not accepted anywhere.
@@ -52,7 +52,7 @@ curl -sS -c member.cookies -X POST "$SITE/api/member/login" \
   -H 'content-type: application/json' -H 'x-agt-request: 1' \
   -d '{"username":"atlas","password":"Correct-horse-1"}'
 curl -sS -b member.cookies "$SITE/api/member/articles?search=portal"
-curl -sS -b member.cookies -X POST "$SITE/api/articles" -H 'x-agt-request: 1' -H 'content-type: application/json' -d @article.json
+curl -sS -b member.cookies -X POST "$SITE/api/member/articles" -H 'x-agt-request: 1' -H 'content-type: application/json' -d @article.json
 ```
 
 - `POST /api/member/login` answers `{ id, username, displayName, email, role, securityLevel, authSource }` (spec MEM-6; `sub`, the same as `id`, is deprecated since 2.2.0 and removed in 4.0.0) and sets the member cookie. Wrong credentials and inactive accounts both answer `401 invalid_credentials`. It is rate-limited per client address (`rateLimits.login`, see [Limits and caching](#limits-and-caching)). An optional `rememberMe: true` asks for a remembered session (**Keep me signed in on this device**, spec MEM-11): while `session.rememberMe` is on, the session lasts at least `session.rememberMeDays` and the cookie's `Max-Age` matches it; while it is off, `rememberMe` is ignored. A remembered local session is renewed on use: once less than `rememberMeDays` minus one day (half of `rememberMeDays` at 1) remains, an authenticated member request sends the same cookie again with a later expiry. `POST /api/admin/login` has no `rememberMe`.
@@ -102,13 +102,26 @@ curl -sS -b admin.cookies "$SITE/api/admin/stats"
 
 ## Deprecated paths
 
-These paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. They are removed in 4.0.0, after a 3.x minor release has listed them as deprecated (VER-10): the 2.x member routes, deprecated in 2.2.0, which was never released, and the `PATCH` article flag routes and the array form of an article's revisions, deprecated in 3.0.0. The 1.x paths deprecated in 2.0.0 (`/api/admin/setup/status`, `/api/admin/setup`, `/api/admin/auth/*`, `GET /api/settings` and `POST /api/admin/backup/restore`) were removed in 3.0.0 and answer `404`.
+These paths still work, with the same request and response as before, and are marked `deprecated: true` in the OpenAPI document. They are removed in 4.0.0, after a 3.x minor release has listed them as deprecated (VER-10): the 2.x member routes, deprecated in 2.2.0, which was never released, and the `PATCH` article flag routes and the array form of an article's revisions, deprecated in 3.0.0, and the member routes outside `/api/member/`, deprecated in 3.1.0 (spec MEM-6). A deprecated path shares its replacement's rate-limit counter. The 1.x paths deprecated in 2.0.0 (`/api/admin/setup/status`, `/api/admin/setup`, `/api/admin/auth/*`, `GET /api/settings` and `POST /api/admin/backup/restore`) were removed in 3.0.0 and answer `404`.
 
 | Deprecated | Use instead | Removed in |
 | --- | --- | --- |
-| `PATCH /api/articles/{id}/protection` (since 3.0.0) | `POST /api/articles/{id}/protection`, with the same body and answer | 4.0.0 |
-| `PATCH /api/articles/{id}/pinning` (since 3.0.0) | `POST /api/articles/{id}/pinning`, with the same body and answer | 4.0.0 |
-| `PATCH /api/articles/{id}/verification` (since 3.0.0) | `POST /api/articles/{id}/verification`, with the same body and answer | 4.0.0 |
+| `POST /api/articles` (since 3.1.0) | `POST /api/member/articles`, with the same request and answer | 4.0.0 |
+| `PUT /api/articles/{id}` (since 3.1.0) | `PUT /api/member/articles/{id}`, with the same request and answer | 4.0.0 |
+| `DELETE /api/articles/{id}` (since 3.1.0) | `DELETE /api/member/articles/{id}`, with the same request and answer | 4.0.0 |
+| `POST /api/articles/{id}/revisions/{version}/restore` (since 3.1.0) | `POST /api/member/articles/{id}/revisions/{version}/restore`, with the same request and answer | 4.0.0 |
+| `POST /api/articles/{id}/protection` (since 3.1.0) | `POST /api/member/articles/{id}/protection`, with the same request and answer | 4.0.0 |
+| `POST /api/articles/{id}/pinning` (since 3.1.0) | `POST /api/member/articles/{id}/pinning`, with the same request and answer | 4.0.0 |
+| `POST /api/articles/{id}/verification` (since 3.1.0) | `POST /api/member/articles/{id}/verification`, with the same request and answer | 4.0.0 |
+| `DELETE /api/articles/{id}/orphan-tags/{tagId}` (since 3.1.0) | `DELETE /api/member/articles/{id}/orphan-tags/{tagId}`, with the same request and answer | 4.0.0 |
+| `POST /api/images` (since 3.1.0) | `POST /api/member/images`, with the same request and answer | 4.0.0 |
+| `POST /api/tags` (since 3.1.0) | `POST /api/member/tags`, with the same request and answer | 4.0.0 |
+| `GET /api/tags/orphans` (since 3.1.0) | `GET /api/member/tags/orphans`, with the same request and answer | 4.0.0 |
+| `PUT /api/tags/{tagId}` (since 3.1.0) | `PUT /api/member/tags/{tagId}`, with the same request and answer | 4.0.0 |
+| `DELETE /api/tags/{tagId}` (since 3.1.0) | `DELETE /api/member/tags/{tagId}`, with the same request and answer | 4.0.0 |
+| `PATCH /api/articles/{id}/protection` (since 3.0.0) | `POST /api/member/articles/{id}/protection`, with the same body and answer | 4.0.0 |
+| `PATCH /api/articles/{id}/pinning` (since 3.0.0) | `POST /api/member/articles/{id}/pinning`, with the same body and answer | 4.0.0 |
+| `PATCH /api/articles/{id}/verification` (since 3.0.0) | `POST /api/member/articles/{id}/verification`, with the same body and answer | 4.0.0 |
 | `GET /api/admin/users` (since 2.2.0) | `GET /api/admin/members`, which pages with `limit` and `cursor` | 4.0.0 |
 | `POST /api/admin/users` (since 2.2.0) | `POST /api/admin/members`, which answers `201 { member, notices }` | 4.0.0 |
 | `PUT /api/admin/users/{userId}` (since 2.2.0) | `PUT /api/admin/members/{id}`, which answers `200 { member, notices }` | 4.0.0 |
@@ -166,11 +179,11 @@ Every article has a `version` that increases with each change. Writes must say w
 
 | Operation | Where the version goes |
 | --- | --- |
-| `PUT /api/articles/{id}` | `version` in the body (required on update) |
-| `POST /api/articles/{id}/protection`, `/pinning`, `/verification` | `version` in the body |
-| `POST /api/articles/{id}/revisions/{version}/restore` | `currentVersion` in the body; the path `version` is the revision to restore |
-| `DELETE /api/articles/{id}` | `?version=` in the query string |
-| `DELETE /api/articles/{id}/orphan-tags/{tagId}` | `?version=` in the query string |
+| `PUT /api/member/articles/{id}` | `version` in the body (required on update) |
+| `POST /api/member/articles/{id}/protection`, `/pinning`, `/verification` | `version` in the body |
+| `POST /api/member/articles/{id}/revisions/{version}/restore` | `currentVersion` in the body; the path `version` is the revision to restore |
+| `DELETE /api/member/articles/{id}` | `?version=` in the query string |
+| `DELETE /api/member/articles/{id}/orphan-tags/{tagId}` | `?version=` in the query string |
 | `PUT /api/admin/settings` | The settings `version` in the body |
 
 On a conflict, reload the resource, reapply the change, and retry with the new version. An update that changes nothing answers `400 no_changes`.
@@ -268,7 +281,7 @@ it.
 | 410 | `setup_complete` | An Admin already exists, so setup is closed (even while the setup password is still set). |
 | 413 | `file_too_large` | A backup upload exceeds `backup.maxZipBytes`, or an image `uploads.maxImageBytes` (`params.maxBytes`). |
 | 413 | `body_too_large` | A JSON body exceeds 1 MB. |
-| 415 | `multipart_required` | `POST /api/admin/restore` or `POST /api/images` was not sent as `multipart/form-data`. |
+| 415 | `multipart_required` | `POST /api/admin/restore` or `POST /api/member/images` was not sent as `multipart/form-data`. |
 | 415 | `image_rejected` | The uploaded file is not a PNG, JPEG, WebP or GIF image by its contents, or its declared type or file extension names another type (SEC-9). |
 | 422 | `archive_rejected` | The backup archive failed a check (layout, manifest, checksums, limits, the dump's contents, a newer format or schema, or a 1.x backup); the message says why, `params.reason` gives the check as a code clients translate, and nothing changed. |
 | 429 | `rate_limited` | Too many attempts; wait `params.retryAfterSeconds` (also sent as `Retry-After`). |
@@ -299,7 +312,7 @@ The two writes share the `rateLimits.votes` bucket. Deleting an article or a mem
 Members put images in articles (#74). An image is a file of its own, shown in Markdown by its path:
 `![Alt text](/api/images/{id})`.
 
-- **Upload:** `POST /api/images` (a member session and `x-agt-request: 1`), `multipart/form-data` with one file
+- **Upload:** `POST /api/member/images` (a member session and `x-agt-request: 1`), `multipart/form-data` with one file
   named `image`. Only PNG, JPEG, WebP and GIF, recognised by the file's contents; a declared type or a file
   extension that names another type is refused, and so is SVG (`415 image_rejected`, SEC-9). At most
   `uploads.maxImageBytes` (`413 file_too_large`). The answer is `201` with `{ id, url, mimeType, size }`.
@@ -377,7 +390,7 @@ Members put images in articles (#74). An image is a file of its own, shown in Ma
 | `POST /api/admin/password` | `rateLimits.login`, on its own counter | 10 per 15 minutes |
 | `POST /api/setup` | `rateLimits.setup` | 10 per 15 minutes |
 | `POST /api/admin/restore` | `rateLimits.adminUploads` | 120 per 15 minutes |
-| `POST /api/images` | `rateLimits.imageUploads` | 120 per 15 minutes |
+| `POST /api/member/images` | `rateLimits.imageUploads` | 120 per 15 minutes |
 
 Each route has its own counter, so member sign-in attempts never use up the Admin's.
 
@@ -439,7 +452,7 @@ The Admin reads the server log and the audit log through these routes (LOG-18). 
 | `GET /api/admin/logs/audit` | `{ items, nextCursor }` of `{ id, at, lastAt, count, actorType, actor, ipHash, client, action, method, route, targetType, targetId, outcome, statusCode, requestId, details }`; filters `actorType` (`admin`, `member`, `anonymous`), `action` (an `operationId`), `outcome` (`success`, `denied`, `rate_limited`, `failure`), `targetType`, `targetId`, `from`, `to`, `q` |
 | `GET /api/admin/logs/audit/export` | The same filters plus `format=jsonl\|csv`; a streamed download |
 
-No route edits or deletes audit entries. Every request that changes something, backup downloads, log exports, denied admin requests and rate-limited requests are audited automatically, with the route's `operationId` as `action`. Send `x-agt-client: web` from the app's own UI so entries record `client: web`; the header is informational and never affects authorization. Exports are named `agt-knowledge-base-<server|audit>-log-<timestamp>.<jsonl|csv>`, and CSV cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`.
+No route edits or deletes audit entries. Every request that changes something, backup downloads, log exports, denied admin requests and rate-limited requests are audited automatically, with the route's `operationId` as `action`. A route that moved under `/api/member/` in 3.1.0 (MEM-6) logs the `operationId` of its old path on both paths (`createArticle`, not `createMemberArticle`), so one filter finds the operation before and after the move; `route` shows the path that was called. Send `x-agt-client: web` from the app's own UI so entries record `client: web`; the header is informational and never affects authorization. Exports are named `agt-knowledge-base-<server|audit>-log-<timestamp>.<jsonl|csv>`, and CSV cells that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`.
 
 ```bash
 curl -sS -b admin.cookies "$SITE/api/admin/logs/audit?outcome=denied&limit=20"

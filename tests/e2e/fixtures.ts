@@ -77,7 +77,7 @@ export interface CreatedArticle {
 
 /** Creates an article through the API with the signed-in member's cookie. */
 export async function createArticle(request: APIRequestContext, input: { title: string; content?: string; visibility?: string | number; tagIds?: string[] }): Promise<CreatedArticle> {
-  const response = await request.post('/api/articles', {
+  const response = await request.post('/api/member/articles', {
     headers: csrf,
     data: {
       title: input.title,
@@ -91,7 +91,7 @@ export async function createArticle(request: APIRequestContext, input: { title: 
 }
 
 export async function createTag(request: APIRequestContext, name: string, color = '#B5C3B7') {
-  const response = await request.post('/api/tags', { headers: csrf, data: { name, color } });
+  const response = await request.post('/api/member/tags', { headers: csrf, data: { name, color } });
   expect(response.status(), await response.text()).toBe(201);
   return response.json() as Promise<{ id: string; name: string; color: string }>;
 }

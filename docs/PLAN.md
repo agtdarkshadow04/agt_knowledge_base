@@ -183,7 +183,7 @@ separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
   the member delete never fails on them and counts never include votes from no one. Both have tests.
 - Strings in all 10 locales. Details in #88.
 
-### Step 5: member routes under `/api/member/` (MEM-6)
+### Step 5: member routes under `/api/member/` (MEM-6) (done)
 
 Spec MEM-6: "Member routes live under `/api/member/`". These member-only routes are outside it today; each gets a new
 path under `/api/member/` that behaves exactly the same, and the old path stays as a `replacedBy` entry, marked

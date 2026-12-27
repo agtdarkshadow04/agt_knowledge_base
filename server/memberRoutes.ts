@@ -137,46 +137,46 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
         // UPL-6, LOG-14: the upload's ID, type, size and use count, never its contents.
         return { ...noContent(), audit: { targetType: 'image', targetId: image.id, details: { mimeType: image.mimeType, sizeBytes: image.sizeBytes, useCount: image.useCount } } };
       }
-      case 'POST /api/images': {
+      case 'POST /api/member/images': {
         const actor = requireActor(request);
         if (!request.upload) throw new HttpError(400, 'file_required', 'Upload an image as the image file.');
         const maxBytes = (await settings.values())['uploads.maxImageBytes'];
         const image = await images.upload(request.upload, actor, maxBytes);
         return { ...json(201, image), audit: { targetType: 'image', targetId: image.id, details: { mimeType: image.mimeType, size: image.size } } };
       }
-      case 'POST /api/articles': {
+      case 'POST /api/member/articles': {
         const input = parseArticleWrite(parseBody(request));
         const actor = requireActor(request);
         return json(201, await saveImages(await service.create(input, actor), actor, input.thumbnailImageId ?? null));
       }
-      case 'POST /api/tags':
+      case 'POST /api/member/tags':
         return json(201, await tagService.create(parseTagWrite(parseBody(request)), requireActor(request)));
-      case 'PUT /api/tags/{tagId}':
+      case 'PUT /api/member/tags/{tagId}':
         return json(200, await tagService.update(tagId(request), parseTagWrite(parseBody(request)), requireActor(request)));
-      case 'DELETE /api/tags/{tagId}':
+      case 'DELETE /api/member/tags/{tagId}':
         await tagService.delete(tagId(request), requireActor(request));
         return noContent();
-      case 'GET /api/tags/orphans':
+      case 'GET /api/member/tags/orphans':
         return json(200, await tagService.listOrphans(requireActor(request)));
-      case 'PUT /api/articles/{id}': {
+      case 'PUT /api/member/articles/{id}': {
         const id = articleId(request);
         const input = parseArticleWrite(parseBody(request));
         const actor = requireActor(request);
         return json(200, await saveImages(await service.update(id, input, actor), actor, input.thumbnailImageId));
       }
-      case 'POST /api/articles/{id}/protection': {
+      case 'POST /api/member/articles/{id}/protection': {
         const input = parseProtectionWrite(parseBody(request));
         return json(200, await saveImages(await service.setProtection(articleId(request), input.isProtected, input.version, requireActor(request)), requireActor(request)));
       }
-      case 'POST /api/articles/{id}/pinning': {
+      case 'POST /api/member/articles/{id}/pinning': {
         const input = parsePinWrite(parseBody(request));
         return json(200, await saveImages(await service.setPinned(articleId(request), input.isPinned, input.version, requireActor(request)), requireActor(request)));
       }
-      case 'POST /api/articles/{id}/verification': {
+      case 'POST /api/member/articles/{id}/verification': {
         const input = parseVerificationWrite(parseBody(request));
         return json(200, await saveImages(await service.setVerified(articleId(request), input.isVerified, input.version, requireActor(request)), requireActor(request)));
       }
-      case 'POST /api/articles/{id}/revisions/{version}/restore': {
+      case 'POST /api/member/articles/{id}/revisions/{version}/restore': {
         const input = parseRestoreWrite(parseBody(request));
         return json(200, await saveImages(await service.restore(
           articleId(request),
@@ -185,7 +185,7 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
           requireActor(request),
         ), requireActor(request)));
       }
-      case 'DELETE /api/articles/{id}/orphan-tags/{tagId}': {
+      case 'DELETE /api/member/articles/{id}/orphan-tags/{tagId}': {
         const version = Number(request.query.version);
         if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.');
         return json(200, await saveImages(await service.removeOrphanTag(
@@ -195,7 +195,7 @@ export function createMemberRequestHandler(context: Pick<AppContext, 'config' | 
           requireActor(request),
         ), requireActor(request)));
       }
-      case 'DELETE /api/articles/{id}': {
+      case 'DELETE /api/member/articles/{id}': {
         const version = Number(request.query.version);
         if (!Number.isSafeInteger(version) || version < 1) throw invalidField('version', 'invalid_format', 'A valid version is required.');
         const id = articleId(request);

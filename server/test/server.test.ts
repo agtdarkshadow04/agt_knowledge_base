@@ -179,11 +179,11 @@ describe('session separation', () => {
   });
 
   it('passes the signed-in member as the actor to member handlers', async () => {
-    const reply = await send('POST', '/api/articles', { headers: moderatorToken, body: JSON.stringify(article) });
+    const reply = await send('POST', '/api/member/articles', { headers: moderatorToken, body: JSON.stringify(article) });
     assert.equal(reply.status, 200);
     assertCalledWith(mocks.memberSession, 'member-token');
     assertMatches(callArgs(mocks.handleRequest)[0], {
-      routeKey: 'POST /api/articles',
+      routeKey: 'POST /api/member/articles',
       actor: { sub: 'moderator-sub', role: 'Moderator', displayName: 'Moderator', securityLevel: 5 },
       body: article,
     });
@@ -517,6 +517,14 @@ describe('rate limits (SEC-7)', () => {
     assert.equal((await upload()).status, 429);
   });
 
+  it('counts a deprecated path against its replacement\'s limit, so it adds no uploads (MEM-6, SEC-7)', async () => {
+    await start('rateLimits:\n  imageUploads:\n    max: 1\n');
+    const form = multipart({});
+    const upload = (path: string) => send('POST', path, { headers: { ...moderatorToken, 'content-type': form.type }, body: form.body });
+    assert.notEqual((await upload('/api/member/images')).status, 429);
+    assert.equal((await upload('/api/images')).status, 429);
+  });
+
   it('limits Admin sign-in with rateLimits.login, on its own counter, before checking credentials', async () => {
     await start('rateLimits:\n  login:\n    max: 1\n');
     mocks.login.mock.mockImplementation(async () => { throw new Error('x'); });
@@ -735,6 +743,16 @@ describe('audit log (LOG-10, LOG-11, LOG-14)', () => {
     });
     assert.match(logs.written[0].requestId!, /^[0-9a-f]{8}-[0-9a-f]{4}-4/);
     assert.doesNotMatch(JSON.stringify(logs.written[0]), /Enough Markdown content/);
+  });
+
+  it('audits a moved member route with the action its deprecated path logs, and the path it was called on (MEM-6)', async () => {
+    for (const path of ['/api/member/articles', '/api/articles']) {
+      mocks.handleRequest.mock.mockImplementationOnce(async () => ({ statusCode: 201, headers: {}, body: '{}' }));
+      await send('POST', path, { headers: moderatorToken, body: JSON.stringify(article) });
+    }
+    await eventually(() => logs.written.length === 2);
+    assertMatches(logs.written[0], { action: 'createArticle', route: '/api/member/articles', outcome: 'success' });
+    assertMatches(logs.written[1], { action: 'createArticle', route: '/api/articles', outcome: 'success' });
   });
 
   it('audits failures with the error code and failed field names, never the values', async () => {

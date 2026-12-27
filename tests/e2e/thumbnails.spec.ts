@@ -9,7 +9,7 @@ import { auth, createArticle, csrf, expectAccessible, expectDialogBehaviour, exp
 test.use({ storageState: auth.editor });
 
 async function upload(request: APIRequestContext, name: string, mimeType: string, buffer: Buffer) {
-  const response = await request.post('/api/images', { headers: csrf, multipart: { image: { name, mimeType, buffer } } });
+  const response = await request.post('/api/member/images', { headers: csrf, multipart: { image: { name, mimeType, buffer } } });
   expect(response.status(), await response.text()).toBe(201);
   return response.json() as Promise<{ id: string; url: string }>;
 }
@@ -50,7 +50,7 @@ test('uploads a thumbnail cropped to 640×360 WebP, saves it, and shows it on th
   await expect(field.getByRole('button', { name: 'Choose from this article’s images' })).toHaveAccessibleDescription('Add an image to the content first, or upload one.');
 
   const square = await drawnPng(page, 900, 900);
-  const sent = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/images');
+  const sent = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/member/images');
   const chooser = page.waitForEvent('filechooser');
   await field.getByRole('button', { name: 'Upload' }).click();
   await (await chooser).setFiles({ name: 'square.png', mimeType: 'image/png', buffer: square });
@@ -91,7 +91,7 @@ test('uploads a thumbnail cropped to 640×360 WebP, saves it, and shows it on th
 
 test('places a card\'s thumbnail beside its title in rows on wide screens and above it on phones (3.1.0)', async ({ page }) => {
   const image = await upload(page.request, 'portal.png', 'image/png', await drawnPng(page, 640, 360));
-  const created = await page.request.post('/api/articles', {
+  const created = await page.request.post('/api/member/articles', {
     headers: csrf,
     data: { title: `Thumbnail layout ${Date.now()}`, content: 'Field notes from a portal with a thumbnail.', tagIds: [], visibility: 'Public', thumbnailImageId: image.id },
   });
@@ -138,7 +138,7 @@ test('chooses a thumbnail from the article\'s images in a dialog, and removes it
   await expect(dialog.getByRole('button', { name: 'Image 2' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
 
-  const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === `/api/articles/${article.id}`);
+  const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === `/api/member/articles/${article.id}`);
   await page.getByRole('button', { name: 'Save article' }).click();
   await page.getByRole('button', { name: 'Confirm save' }).click();
   expect((await (await saved).json() as { thumbnail: string }).thumbnail).toBe(second.url);
@@ -147,7 +147,7 @@ test('chooses a thumbnail from the article\'s images in a dialog, and removes it
   await field.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Thumbnail removed.' })).toBeVisible();
   await expect(field.getByText('No thumbnail')).toBeVisible();
-  const removed = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === `/api/articles/${article.id}`);
+  const removed = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === `/api/member/articles/${article.id}`);
   await page.getByRole('button', { name: 'Save article' }).click();
   await page.getByRole('button', { name: 'Confirm save' }).click();
   expect((await (await removed).json() as { thumbnail: string | null }).thumbnail).toBeNull();
@@ -170,7 +170,7 @@ test.describe('review fixes (#131)', () => {
     const article = await createArticle(page.request, { title: `Thumbnail held save ${Date.now()}` });
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
-    await page.route('**/api/images', async (route) => {
+    await page.route('**/api/member/images', async (route) => {
       if (route.request().method() !== 'POST') return route.continue();
       await held;
       await route.continue();
@@ -215,7 +215,7 @@ test.describe('review fixes (#131)', () => {
   test('sends the error summary\'s Thumbnail link to Upload when there is no image to choose (#120)', async ({ page }) => {
     await page.goto('/?view=new');
     const field = page.getByRole('group', { name: 'Thumbnail' });
-    const sent = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/images');
+    const sent = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/member/images');
     const chooser = page.waitForEvent('filechooser');
     await field.getByRole('button', { name: 'Upload' }).click();
     await (await chooser).setFiles({ name: 'wide.png', mimeType: 'image/png', buffer: await drawnPng(page, 1280, 720) });
