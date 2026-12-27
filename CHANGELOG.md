@@ -89,6 +89,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- **Audit entries at shutdown:** stopping the server waits for audit entries still being written before it closes
+  the database, so the last requests' entries are kept (LOG-3, LOG-11).
 - **A refused save is now hard to miss
   ([#120](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/120)):** the editor shows what stopped the
   save in a summary at the top, which takes focus and links each problem to its field, in body-size text. The

@@ -75,6 +75,8 @@ export class LogStore {
   private buffer: ServerEntry[] = [];
   private ready = false;
   private flushing: Promise<void> | null = null;
+  /** Audit writes still running: the audit hook runs after the response, so `flush()` waits for them too. */
+  private readonly auditing = new Set<Promise<void>>();
   private ipKey: Buffer | null = null;
   private failureReported = false;
   private readonly report: FailureReporter;
@@ -118,7 +120,7 @@ export class LogStore {
     if (this.ready && !this.flushing) this.flushing = new Promise<void>((resolve) => setImmediate(resolve)).then(() => this.flush());
   }
 
-  /** Writes the queued entries; resolves when the queue is empty. */
+  /** Writes the queued entries; resolves when the queue is empty and every audit write started before has finished. */
   async flush(): Promise<void> {
     while (this.ready && this.buffer.length) {
       const batch = this.buffer.splice(0, 100);
@@ -129,6 +131,7 @@ export class LogStore {
       }
     }
     this.flushing = null;
+    await Promise.all(this.auditing);
   }
 
   /** LOG-12: the first 16 hex characters of HMAC-SHA256(key, address). */
@@ -139,6 +142,16 @@ export class LogStore {
 
   /** Writes an audit entry, coalescing repeated failures (LOG-11). Never throws (LOG-3). */
   async audit(entry: Omit<AuditEntry, 'id' | 'at' | 'lastAt' | 'count'>) {
+    const write = this.writeAudit(entry);
+    this.auditing.add(write);
+    try {
+      await write;
+    } finally {
+      this.auditing.delete(write);
+    }
+  }
+
+  private async writeAudit(entry: Omit<AuditEntry, 'id' | 'at' | 'lastAt' | 'count'>) {
     const at = this.now();
     const full: AuditEntry = { ...entry, id: randomUUID(), at, lastAt: at, count: 1 };
     try {

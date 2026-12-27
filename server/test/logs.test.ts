@@ -122,6 +122,30 @@ describe('the log store (LOG-1..LOG-4, LOG-11, LOG-12)', () => {
     assert.match(report.mock.calls[0].arguments[0], /could not write the server log/);
   });
 
+  it('waits in flush() for audit writes still running, as the audit hook runs after the response', async () => {
+    const { pool, statements } = fakePool();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const query = pool.query;
+    const gated = { query: async (sql: string, values?: unknown[]) => {
+      if (sql.startsWith('INSERT INTO logs.audit_log')) await held;
+      return query(sql, values);
+    } };
+    const store = new LogStore(fakeDatabase(gated as never));
+    await store.open();
+    void store.audit({
+      actorType: 'anonymous', actor: null, ipHash: null, client: 'api', action: 'cleanUpAdminImages', method: 'POST',
+      route: '/api/admin/images/cleanup', targetType: null, targetId: null, statusCode: 200, requestId: 'r', details: {}, outcome: 'success',
+    });
+    let flushed = false;
+    const flushing = store.flush().then(() => { flushed = true; });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(flushed, false);
+    release();
+    await flushing;
+    assert.ok(statements.some(({ sql }) => sql.startsWith('INSERT INTO logs.audit_log')));
+  });
+
   it('hashes addresses with the stored key, the /64 of IPv6 and the IPv4 of a mapped address', async () => {
     const store = new LogStore(fakeDatabase(fakePool().pool));
     assert.equal(store.ipHash('203.0.113.7'), null);
