@@ -113,6 +113,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- **Restoring a backup from an older version:** a backup made by 2.x or 3.0.0 passed the preview but its restore
+  failed and was rolled back, because the current database has tables the backup lacks (`article_images`,
+  `upload_uses`, and now `article_votes`), whose foreign keys blocked the restore. The restore now drops those
+  tables first and the migrations create them again, so older backups restore and are migrated as the upgrade notes
+  say (BAK-4, BAK-7).
 - **Audit entries at shutdown:** stopping the server waits for audit entries still being written before it closes
   the database, so the last requests' entries are kept (LOG-3, LOG-11).
 - **A refused save is now hard to miss

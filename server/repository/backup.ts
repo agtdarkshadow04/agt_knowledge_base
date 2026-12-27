@@ -24,6 +24,16 @@ export async function publicTables(sql: Sql) {
   return new Set(result.rows.map((row) => row.table_name));
 }
 
+/**
+ * Drops some of the app's own tables, with the foreign keys that point at them; `tables` come from
+ * `EXPECTED_TABLES`, never from input. Before the live restore of an older dump (BAK-4 step 4, BAK-7).
+ */
+export async function dropTables(sql: Sql, tables: readonly string[]) {
+  if (!tables.length) return;
+  for (const table of tables) if (!/^[a-z_]+$/.test(table)) throw new Error(`Not a table name: ${table}`);
+  await sql.query(`DROP TABLE IF EXISTS ${tables.join(', ')} CASCADE`);
+}
+
 /** Rows in one of the app's own tables; `table` comes from `EXPECTED_TABLES`, never from input. */
 export async function rowCount(sql: Sql, table: string) {
   if (!/^[a-z_]+$/.test(table)) throw new Error(`Not a table name: ${table}`);
