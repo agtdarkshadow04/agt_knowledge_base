@@ -179,11 +179,11 @@ describe('session separation', () => {
   });
 
   it('passes the signed-in member as the actor to member handlers', async () => {
-    const reply = await send('POST', '/api/articles', { headers: moderatorToken, body: JSON.stringify(article) });
+    const reply = await send('POST', '/api/member/articles', { headers: moderatorToken, body: JSON.stringify(article) });
     assert.equal(reply.status, 200);
     assertCalledWith(mocks.memberSession, 'member-token');
     assertMatches(callArgs(mocks.handleRequest)[0], {
-      routeKey: 'POST /api/articles',
+      routeKey: 'POST /api/member/articles',
       actor: { sub: 'moderator-sub', role: 'Moderator', displayName: 'Moderator', securityLevel: 5 },
       body: article,
     });
@@ -515,6 +515,14 @@ describe('rate limits (SEC-7)', () => {
     const upload = () => send('POST', '/api/admin/restore', { headers: { ...adminCookie, ...csrf, 'content-type': form.type }, body: form.body });
     assert.equal((await upload()).status, 200);
     assert.equal((await upload()).status, 429);
+  });
+
+  it('counts a deprecated path against its replacement\'s limit, so it adds no uploads (MEM-6, SEC-7)', async () => {
+    await start('rateLimits:\n  imageUploads:\n    max: 1\n');
+    const form = multipart({});
+    const upload = (path: string) => send('POST', path, { headers: { ...moderatorToken, 'content-type': form.type }, body: form.body });
+    assert.notEqual((await upload('/api/member/images')).status, 429);
+    assert.equal((await upload('/api/images')).status, 429);
   });
 
   it('limits Admin sign-in with rateLimits.login, on its own counter, before checking credentials', async () => {

@@ -78,6 +78,15 @@ describe('route table', () => {
       routeKey: 'DELETE /api/articles/{id}/orphan-tags/{tagId}',
       params: { id: articleId, tagId },
     });
+    // MEM-6: the member routes under /api/member/, and their deprecated paths, which keep their own route keys.
+    assertMatches(await route('POST', `/api/member/articles/${articleId}/revisions/4/restore`), {
+      routeKey: 'POST /api/member/articles/{id}/revisions/{version}/restore',
+      params: { id: articleId, version: '4' },
+    });
+    assertMatches(await route('DELETE', `/api/member/articles/${articleId}/orphan-tags/${tagId}`), {
+      routeKey: 'DELETE /api/member/articles/{id}/orphan-tags/{tagId}',
+      params: { id: articleId, tagId },
+    });
     assertMatches(await route('PUT', '/api/admin/users/abc/password'), {
       routeKey: 'PUT /api/admin/users/{userId}/password',
       params: { userId: 'abc' },
@@ -87,6 +96,8 @@ describe('route table', () => {
   it('prefers literal paths over parameterized ones', async () => {
     assertMatches(await route('GET', '/api/tags/orphans'), { routeKey: 'GET /api/tags/orphans', params: {} });
     assertMatches(await route('PUT', '/api/tags/orphans'), { routeKey: 'PUT /api/tags/{tagId}', params: { tagId: 'orphans' } });
+    assertMatches(await route('GET', '/api/member/tags/orphans'), { routeKey: 'GET /api/member/tags/orphans', params: {} });
+    assertMatches(await route('PUT', '/api/member/tags/orphans'), { routeKey: 'PUT /api/member/tags/{tagId}', params: { tagId: 'orphans' } });
   });
 
   it('keeps public reads public and requires authentication everywhere else', async () => {
@@ -155,6 +166,7 @@ describe('route table', () => {
     assert.equal(rateLimit('POST /api/admin/password'), 'adminPassword');
     assert.equal(rateLimit('POST /api/admin/restore'), 'adminUploads');
     // Members' image uploads count separately from the Admin's (#74).
+    assert.equal(rateLimit('POST /api/member/images'), 'imageUploads');
     assert.equal(rateLimit('POST /api/images'), 'imageUploads');
     // "Was this helpful?" answers have their own counter (#88).
     assert.equal(rateLimit('PUT /api/member/articles/{id}/vote'), 'votes');
@@ -166,6 +178,7 @@ describe('route table', () => {
       'POST /api/admin/restore',
       'POST /api/images',
       'POST /api/member/iam/login',
+      'POST /api/member/images',
       'POST /api/member/login',
       'POST /api/member/password',
       'POST /api/setup',
@@ -175,11 +188,12 @@ describe('route table', () => {
 
   it('takes the restore body limit from the effective backup.maxZipBytes setting', () => {
     const restore = apiRoutes.find((entry) => entry.routeKey === 'POST /api/admin/restore');
-    const image = apiRoutes.find((entry) => entry.routeKey === 'POST /api/images');
+    // An image upload's limit is the effective uploads.maxImageBytes (#74, SEC-9), on its deprecated path too (MEM-6).
+    const images = apiRoutes.filter((entry) => entry.routeKey === 'POST /api/member/images' || entry.routeKey === 'POST /api/images');
     assertMatches(restore, { maxBodyBytes: 'backup', multipart: 'backup', writesData: false });
-    // An image upload's limit is the effective uploads.maxImageBytes (#74, SEC-9).
-    assertMatches(image, { maxBodyBytes: 'image', multipart: 'image', writesData: true });
-    for (const entry of apiRoutes.filter((candidate) => candidate !== restore && candidate !== image)) {
+    assert.equal(images.length, 2);
+    for (const image of images) assertMatches(image, { maxBodyBytes: 'image', multipart: 'image', writesData: true });
+    for (const entry of apiRoutes.filter((candidate) => candidate !== restore && !images.includes(candidate))) {
       assert.equal(entry.maxBodyBytes, undefined, entry.routeKey);
     }
   });
@@ -194,6 +208,25 @@ describe('route table', () => {
       ['GET', '/admin/stats'],
     ]) {
       assertMatches(await route(method, path), { status: 404, body: { error: 'not_found', message: 'Route not found.' } });
+    }
+  });
+
+  it('keeps every member route under /api/member/, except deprecated paths that name their replacement there (MEM-6)', () => {
+    const outside = apiRoutes.filter((entry) => entry.auth === 'member' && !entry.path.startsWith('/api/member/'));
+    assert.ok(outside.length > 0);
+    for (const entry of outside) {
+      assert.ok(entry.replacedBy?.split(' ')[1]?.startsWith('/api/member/'), `${entry.routeKey} is a member route outside /api/member/`);
+    }
+  });
+
+  it('serves each deprecated member path exactly as its replacement: auth, data writes, limits and schemas (MEM-6, VER-10)', () => {
+    const moved = apiRoutes.filter((entry) => entry.replacedBy && !entry.ownHandler && entry.auth === 'member' && entry.method === entry.replacedBy.split(' ')[0]);
+    assert.equal(moved.length, 13);
+    for (const entry of moved) {
+      const replacement = apiRoutes.find((candidate) => candidate.routeKey === entry.replacedBy)!;
+      for (const key of ['auth', 'writesData', 'rateLimit', 'maxBodyBytes', 'multipart', 'csrf', 'tag', 'params', 'querystring', 'body', 'response'] as const) {
+        assert.deepEqual(entry[key], replacement[key], `${entry.routeKey}: ${key}`);
+      }
     }
   });
 

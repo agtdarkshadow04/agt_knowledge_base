@@ -178,10 +178,12 @@ describe('the admin panel\'s API reference', () => {
     assertMatches(find('PUT', '/api/admin/settings'), { auth: 'admin', csrfHeader: true, deprecated: false });
     assertMatches(find('POST', '/api/admin/login'), { auth: 'none', csrfHeader: true });
     assertMatches(find('GET', '/api/articles'), { auth: 'none', csrfHeader: false });
-    assertMatches(find('POST', '/api/articles'), { auth: 'member', csrfHeader: true });
+    assertMatches(find('POST', '/api/member/articles'), { auth: 'member', csrfHeader: true, deprecated: false });
     assertMatches(find('PATCH', '/api/articles/{id}/pinning'), { deprecated: true });
-    assertMatches(find('POST', '/api/articles/{id}/pinning'), { auth: 'member', csrfHeader: true, deprecated: false });
-    const body = find('POST', '/api/articles').requestBody!;
+    // MEM-6: the member routes outside /api/member/ are deprecated paths of the routes under it.
+    assertMatches(find('POST', '/api/articles/{id}/pinning'), { auth: 'member', csrfHeader: true, deprecated: true });
+    assertMatches(find('POST', '/api/member/articles/{id}/pinning'), { auth: 'member', csrfHeader: true, deprecated: false });
+    const body = find('POST', '/api/member/articles').requestBody!;
     assert.deepEqual(body.fields.map((field) => field.name), ['title', 'content', 'tagIds', 'visibility', 'thumbnailImageId', 'version']);
     assert.ok(find('GET', '/api/articles').parameters.some((parameter) => parameter.name === 'cursor' && parameter.location === 'query'));
   });

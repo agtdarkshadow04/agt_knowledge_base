@@ -23,7 +23,7 @@ test.describe('the Tags page', () => {
     await expect(page.getByRole('region', { name: 'Manage tags' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Orphaned references' })).toBeVisible();
     let created = false;
-    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tags') created = true; });
+    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/member/tags') created = true; });
     await page.getByLabel('Name').fill('PORTAL');
     await page.getByRole('button', { name: 'Create tag' }).click();
     await expect(page.getByText(/unique, whatever their capitalization/i)).toBeVisible();
@@ -51,12 +51,12 @@ test.describe('the Tags page', () => {
     await page.goto('/?view=tags');
     await page.getByLabel('Name').fill(`  Expedition ${stamp}  `);
     await page.getByLabel('Color').fill('#abcdef');
-    const create = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === '/api/tags');
+    const create = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === '/api/member/tags');
     await page.getByRole('button', { name: 'Create tag' }).click();
     expect((await create).postDataJSON()).toEqual({ name: `Expedition ${stamp}`, color: '#ABCDEF' });
     await page.getByRole('button', { name: `Edit Expedition ${stamp}` }).click();
     await page.getByLabel('Name').fill(`Gateway ${stamp}`);
-    const update = page.waitForRequest((request) => request.method() === 'PUT' && new URL(request.url()).pathname.startsWith('/api/tags/'));
+    const update = page.waitForRequest((request) => request.method() === 'PUT' && new URL(request.url()).pathname.startsWith('/api/member/tags/'));
     await page.getByRole('button', { name: 'Save tag' }).click();
     expect((await update).postDataJSON()).toEqual({ name: `Gateway ${stamp}`, color: pastel(`Gateway ${stamp}`).toUpperCase() });
     await expect(page.getByText(`Gateway ${stamp}`).first()).toBeVisible();
@@ -89,7 +89,7 @@ test.describe('the Tags page', () => {
     const removal = page.waitForRequest((request) => request.method() === 'DELETE' && request.url().includes('/orphan-tags/'));
     await orphan.getByRole('button', { name: 'Remove reference' }).click();
     const url = new URL((await removal).url());
-    expect(url.pathname).toBe(`/api/articles/${article.id}/orphan-tags/${tag.id}`);
+    expect(url.pathname).toBe(`/api/member/articles/${article.id}/orphan-tags/${tag.id}`);
     expect(url.searchParams.get('version')).toBe(String(article.version));
     await expect(page.locator('li', { hasText: tag.id })).toHaveCount(0);
   });
@@ -210,7 +210,7 @@ test.describe('creating a tag from the editor (#87)', () => {
     const input = page.getByRole('combobox', { name: 'Tags' });
     // Over 40 characters: refused before any request.
     let posted = false;
-    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tags') posted = true; });
+    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/member/tags') posted = true; });
     await input.fill('x'.repeat(41));
     await page.getByRole('option', { name: /Create tag/ }).click();
     await expect(page.locator('.tag-picker').getByRole('alert')).toContainText('40');
@@ -218,14 +218,14 @@ test.describe('creating a tag from the editor (#87)', () => {
     await expect(input).toHaveAttribute('aria-invalid', 'true');
 
     // A refusal from the server (a name taken since the list was loaded) shows under the field.
-    await page.route('**/api/tags', (route) => route.request().method() === 'POST'
+    await page.route('**/api/member/tags', (route) => route.request().method() === 'POST'
       ? route.fulfill({ status: 400, json: { error: 'validation_failed', message: 'The request is invalid.', fields: [{ field: 'name', code: 'duplicate', message: 'A tag with this name already exists.' }] } })
       : route.fallback());
     await input.fill('Taken meanwhile');
     await page.getByRole('option', { name: 'Create tag “Taken meanwhile”' }).click();
     await expect(page.locator('.tag-picker').getByRole('alert')).toBeVisible();
     await expect(page.getByText('Tags selected: 0 of 12.')).toBeVisible();
-    await page.unroute('**/api/tags');
+    await page.unroute('**/api/member/tags');
 
     const name = `Clicked ${Date.now()}`;
     await input.fill(name);
@@ -250,7 +250,7 @@ test.describe('creating a tag from the editor (#87)', () => {
     await expect(editorPage.getByText('No matching tags.')).toBeVisible();
     await expect(editorPage.getByRole('option', { name: /Create tag/ })).toHaveCount(0);
     // The server refuses Editors in any case (UI hiding is never access control).
-    const refused = await context.request.post('/api/tags', { headers: csrf, data: { name: 'Brand new tag', color: '#B5C3B7' } });
+    const refused = await context.request.post('/api/member/tags', { headers: csrf, data: { name: 'Brand new tag', color: '#B5C3B7' } });
     expect(refused.status()).toBe(403);
     await context.close();
   });
@@ -260,7 +260,7 @@ test('the stored tag colors and the API agree', async ({ browser }) => {
   const context = await browser.newContext({ storageState: auth.moderator });
   const tag = await createTag(context.request, `Colored ${Date.now()}`, '#B5C3B7');
   expect(tag.color).toBe('#B5C3B7');
-  const removed = await context.request.delete(`/api/tags/${tag.id}`, { headers: csrf });
+  const removed = await context.request.delete(`/api/member/tags/${tag.id}`, { headers: csrf });
   expect(removed.status()).toBe(204);
   await context.close();
 });

@@ -63,7 +63,7 @@ test('the moderator writes the sample content', async ({ playwright }) => {
   });
   let version = portal.version;
   for (const [flag, body] of [['pinning', { isPinned: true }], ['protection', { isProtected: true }], ['verification', { isVerified: true }]] as const) {
-    const response = await request.patch(`/api/articles/${portal.id}/${flag}`, { headers: csrf, data: { ...body, version } });
+    const response = await request.post(`/api/member/articles/${portal.id}/${flag}`, { headers: csrf, data: { ...body, version } });
     expect(response.status(), await response.text()).toBe(200);
     version = (await response.json() as { version: number }).version;
   }

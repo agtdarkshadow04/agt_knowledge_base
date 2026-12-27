@@ -212,9 +212,9 @@ test.describe('as an editor', () => {
   test('labels and compares the latest and previous revisions, without a restore action', async ({ browser, page }) => {
     const moderatorContext = await browser.newContext({ storageState: auth.moderator });
     const article = await createArticle(moderatorContext.request, { title: 'History Guide', content: '# History Guide\n\nEarlier instructions.', visibility: 'Public' });
-    const pinned = await moderatorContext.request.patch(`/api/articles/${article.id}/pinning`, { headers: csrf, data: { isPinned: true, version: article.version } });
+    const pinned = await moderatorContext.request.post(`/api/member/articles/${article.id}/pinning`, { headers: csrf, data: { isPinned: true, version: article.version } });
     const pinnedVersion = (await pinned.json() as { version: number }).version;
-    const updated = await moderatorContext.request.put(`/api/articles/${article.id}`, {
+    const updated = await moderatorContext.request.put(`/api/member/articles/${article.id}`, {
       headers: csrf, data: { title: 'History Guide', content: '# History Guide\n\nLatest instructions.', tagIds: [], visibility: 'Internal', version: pinnedVersion },
     });
     expect(updated.status(), await updated.text()).toBe(200);
@@ -251,7 +251,7 @@ test.describe('as a moderator', () => {
     await page.getByRole('option', { name: new RegExp(guide) }).click();
     await page.getByRole('textbox', { name: /markdown source/i }).fill('# Confirmed Guide\n\nSafe instructions for travellers.');
     let created = false;
-    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/articles') created = true; });
+    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/member/articles') created = true; });
     await page.getByRole('button', { name: 'Save article' }).click();
     const dialog = page.getByRole('dialog', { name: 'Review changes before saving' });
     await expect(dialog.getByRole('heading', { name: 'Current content' })).toBeVisible();
@@ -261,7 +261,7 @@ test.describe('as a moderator', () => {
     await dialog.getByRole('button', { name: 'Keep editing' }).click();
     expect(created).toBe(false);
     await page.getByRole('button', { name: 'Save article' }).click();
-    const request = page.waitForRequest((candidate) => candidate.method() === 'POST' && new URL(candidate.url()).pathname === '/api/articles');
+    const request = page.waitForRequest((candidate) => candidate.method() === 'POST' && new URL(candidate.url()).pathname === '/api/member/articles');
     await page.getByRole('button', { name: 'Confirm save' }).click();
     const body = (await request).postDataJSON() as { title: string; tagIds: string[]; visibility: string };
     expect(body.title).toBe('Confirmed Guide');
@@ -290,7 +290,7 @@ test.describe('as a moderator', () => {
 
   test('restores a selected revision as a new latest copy after confirmation', async ({ page }) => {
     const article = await createArticle(page.request, { title: 'Restored Guide', content: '# Restored Guide\n\nEarlier instructions.' });
-    const updated = await page.request.put(`/api/articles/${article.id}`, {
+    const updated = await page.request.put(`/api/member/articles/${article.id}`, {
       headers: csrf, data: { title: 'Restored Guide', content: '# Restored Guide\n\nLatest instructions.', tagIds: [], visibility: 'Public', version: article.version },
     });
     expect(updated.status()).toBe(200);
@@ -307,7 +307,7 @@ test.describe('as a moderator', () => {
   test('pages through the complete history with Load more and compares revisions from different pages (#86)', async ({ page }) => {
     let article = await createArticle(page.request, { title: 'Long History Guide', content: '# Long History Guide\n\nEdit 1 of the instructions.', visibility: 'Public' });
     for (let edit = 2; edit <= 23; edit += 1) {
-      const updated = await page.request.put(`/api/articles/${article.id}`, {
+      const updated = await page.request.put(`/api/member/articles/${article.id}`, {
         headers: csrf, data: { title: 'Long History Guide', content: `# Long History Guide\n\nEdit ${edit} of the instructions.`, tagIds: [], visibility: 'Public', version: article.version },
       });
       expect(updated.status(), await updated.text()).toBe(200);
@@ -391,7 +391,7 @@ test.describe('as a moderator', () => {
 
     // FE-6: nothing is uploaded until a file and alt text are given.
     let uploads = 0;
-    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/images') uploads += 1; });
+    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/member/images') uploads += 1; });
     await dialog.getByRole('button', { name: 'Insert image' }).click();
     await expect(dialog.getByText('Image file is required.')).toBeVisible();
     await expect(dialog.getByText('Alt text is required.')).toBeVisible();
@@ -402,7 +402,7 @@ test.describe('as a moderator', () => {
     expect(uploads).toBe(0);
 
     await dialog.getByLabel('Alt text').fill('The portal at dawn');
-    const uploaded = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/images');
+    const uploaded = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/member/images');
     await dialog.getByRole('button', { name: 'Insert image' }).click();
     const image = await (await uploaded).json() as { id: string; url: string };
     expect(image.url).toBe(`/api/images/${image.id}`);
@@ -443,7 +443,7 @@ test.describe('as a moderator', () => {
     await page.getByRole('button', { name: 'Insert image' }).click();
     const dialog = page.getByRole('dialog', { name: 'Insert an image' });
     let uploads = 0;
-    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/images') uploads += 1; });
+    page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/member/images') uploads += 1; });
 
     const large = Buffer.concat([png, Buffer.alloc(10 * 1024 * 1024)]);
     await dialog.getByLabel('Image file').setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: large });
@@ -495,7 +495,7 @@ test.describe('as a moderator', () => {
         await expect(list).toBeHidden();
       }
     } finally {
-      for (const tag of tags) await page.request.delete(`/api/tags/${tag.id}`, { headers: csrf });
+      for (const tag of tags) await page.request.delete(`/api/member/tags/${tag.id}`, { headers: csrf });
     }
   });
 });

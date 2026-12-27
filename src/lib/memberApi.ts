@@ -84,22 +84,22 @@ export function listTags(search = '', signal?: AbortSignal, member = false) {
 }
 
 export function createTag(input: TagWrite) {
-  return request<CanonicalTag>('/tags', { method: 'POST', body: input });
+  return request<CanonicalTag>('/member/tags', { method: 'POST', body: input });
 }
 
 export function updateTag(id: string, input: TagWrite) {
   return request<CanonicalTag>(
-    `/tags/${encodeURIComponent(id)}`,
+    `/member/tags/${encodeURIComponent(id)}`,
     { method: 'PUT', body: input },
   );
 }
 
 export function deleteTag(id: string) {
-  return request<void>(`/tags/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return request<void>(`/member/tags/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export function listOrphanTagReferences(signal?: AbortSignal) {
-  return request<OrphanTagReference[]>('/tags/orphans', { signal });
+  return request<OrphanTagReference[]>('/member/tags/orphans', { signal });
 }
 
 export function removeOrphanTagReference(
@@ -108,7 +108,7 @@ export function removeOrphanTagReference(
   version: number,
 ) {
   return request<Article>(
-    `/articles/${encodeURIComponent(articleId)}/orphan-tags/${encodeURIComponent(tagId)}?version=${version}`,
+    `/member/articles/${encodeURIComponent(articleId)}/orphan-tags/${encodeURIComponent(tagId)}?version=${version}`,
     { method: 'DELETE' },
   );
 }
@@ -121,47 +121,47 @@ export function listArticleRevisions(id: string, cursor = '', signal?: AbortSign
 }
 
 export function createArticle(input: ArticleWrite) {
-  return request<Article>('/articles', { method: 'POST', body: input });
+  return request<Article>('/member/articles', { method: 'POST', body: input });
 }
 
 export function updateArticle(id: string, input: ArticleWrite) {
   return request<Article>(
-    `/articles/${encodeURIComponent(id)}`,
+    `/member/articles/${encodeURIComponent(id)}`,
     { method: 'PUT', body: input },
   );
 }
 
 export function deleteArticle(id: string, version: number) {
   return request<void>(
-    `/articles/${encodeURIComponent(id)}?version=${version}`,
+    `/member/articles/${encodeURIComponent(id)}?version=${version}`,
     { method: 'DELETE' },
   );
 }
 
 export function setArticleProtection(id: string, isProtected: boolean, version: number) {
   return request<Article>(
-    `/articles/${encodeURIComponent(id)}/protection`,
+    `/member/articles/${encodeURIComponent(id)}/protection`,
     { method: 'POST', body: { isProtected, version } },
   );
 }
 
 export function setArticlePinned(id: string, isPinned: boolean, version: number) {
   return request<Article>(
-    `/articles/${encodeURIComponent(id)}/pinning`,
+    `/member/articles/${encodeURIComponent(id)}/pinning`,
     { method: 'POST', body: { isPinned, version } },
   );
 }
 
 export function setArticleVerified(id: string, isVerified: boolean, version: number) {
   return request<Article>(
-    `/articles/${encodeURIComponent(id)}/verification`,
+    `/member/articles/${encodeURIComponent(id)}/verification`,
     { method: 'POST', body: { isVerified, version } },
   );
 }
 
 export function restoreArticleRevision(id: string, revisionVersion: number, currentVersion: number) {
   return request<Article>(
-    `/articles/${encodeURIComponent(id)}/revisions/${revisionVersion}/restore`,
+    `/member/articles/${encodeURIComponent(id)}/revisions/${revisionVersion}/restore`,
     { method: 'POST', body: { currentVersion } },
   );
 }
@@ -174,7 +174,7 @@ export function restoreArticleRevision(id: string, revisionVersion: number, curr
 export function uploadImage(file: File, signal?: AbortSignal) {
   const form = new FormData();
   form.append('image', file, file.name);
-  return request<UploadedImage>('/images', { method: 'POST', body: form, signal });
+  return request<UploadedImage>('/member/images', { method: 'POST', body: form, signal });
 }
 
 /** My images (spec UPL-5): the member's own uploads, newest first, one page at a time (API-8). */

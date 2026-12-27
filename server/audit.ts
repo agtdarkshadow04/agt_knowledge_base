@@ -44,6 +44,7 @@ const targetParameters: Record<string, string> = { tagId: 'tag', userId: 'member
 
 /** The kind of resource a route's path is about. */
 function resourceType(path: string) {
+  path = path.replace(/^\/api\/member\//, '/api/');
   if (path.startsWith('/api/articles')) return 'article';
   if (path.startsWith('/api/tags')) return 'tag';
   if (path.startsWith('/api/admin/users')) return 'member';

@@ -16,7 +16,7 @@ function apiRequest(input: Partial<ApiRequest> & Pick<ApiRequest, 'routeKey'>): 
 describe('article request validation', () => {
   it('includes the validation reason in the error message', async () => {
     const request = apiRequest({
-      routeKey: 'POST /api/articles',
+      routeKey: 'POST /api/member/articles',
       body: {
         title: 'Portal Guide',
         content: '<script>unsafe</script> content is rejected by the API.',
@@ -49,7 +49,7 @@ describe('article request validation', () => {
 
   it('rejects revision restoration by Editors before accessing persistence', async () => {
     const request = apiRequest({
-      routeKey: 'POST /api/articles/{id}/revisions/{version}/restore',
+      routeKey: 'POST /api/member/articles/{id}/revisions/{version}/restore',
       pathParameters: { id: '00000000-0000-4000-8000-000000000001', version: '1' },
       body: { currentVersion: 2 },
       requestId: 'request-3',
@@ -63,7 +63,7 @@ describe('article request validation', () => {
 
   it('rejects pin changes by Editors before accessing persistence', async () => {
     const request = apiRequest({
-      routeKey: 'POST /api/articles/{id}/pinning',
+      routeKey: 'POST /api/member/articles/{id}/pinning',
       pathParameters: { id: '00000000-0000-4000-8000-000000000001' },
       body: { isPinned: true, version: 1 },
       requestId: 'request-4',
@@ -77,7 +77,7 @@ describe('article request validation', () => {
 
   it('rejects verification changes by Editors before accessing persistence', async () => {
     const request = apiRequest({
-      routeKey: 'POST /api/articles/{id}/verification',
+      routeKey: 'POST /api/member/articles/{id}/verification',
       pathParameters: { id: '00000000-0000-4000-8000-000000000001' },
       body: { isVerified: true, version: 1 },
       requestId: 'request-5',
@@ -91,7 +91,7 @@ describe('article request validation', () => {
 
   it('rejects restricted AGT visibility assignments by Editors before accessing persistence', async () => {
     const request = apiRequest({
-      routeKey: 'POST /api/articles',
+      routeKey: 'POST /api/member/articles',
       body: {
         title: 'Restricted Guide',
         content: 'Restricted guidance with enough content for validation.',
@@ -109,7 +109,7 @@ describe('article request validation', () => {
 
   it('rejects tag management by Editors before accessing persistence', async () => {
     const request = apiRequest({
-      routeKey: 'POST /api/tags',
+      routeKey: 'POST /api/member/tags',
       body: { name: 'Portal', color: '#B5C3B7' },
       requestId: 'request-7',
       actor: editorActor,
@@ -122,7 +122,7 @@ describe('article request validation', () => {
 
   it('rejects orphan cleanup by Editors before accessing persistence', async () => {
     const request = apiRequest({
-      routeKey: 'DELETE /api/articles/{id}/orphan-tags/{tagId}',
+      routeKey: 'DELETE /api/member/articles/{id}/orphan-tags/{tagId}',
       pathParameters: {
         id: '00000000-0000-4000-8000-000000000001',
         tagId: '10000000-0000-4000-8000-000000000099',

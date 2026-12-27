@@ -262,7 +262,7 @@ test.describe('images (UPL-4)', () => {
   async function uploads(browser: Browser, title: string) {
     const context = await browser.newContext({ storageState: auth.editor });
     const upload = async (name: string, mimeType: string, buffer: Buffer) => {
-      const response = await context.request.post('/api/images', { headers: csrf, multipart: { image: { name, mimeType, buffer } } });
+      const response = await context.request.post('/api/member/images', { headers: csrf, multipart: { image: { name, mimeType, buffer } } });
       expect(response.status(), await response.text()).toBe(201);
       return response.json() as Promise<{ id: string; url: string }>;
     };
