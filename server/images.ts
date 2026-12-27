@@ -222,7 +222,7 @@ export class ImageService {
    * version): every image the content shows must be one the article already
    * uses, or an unused upload of the member saving it (SEC-9; stricter than
    * the spec, so an image never moves to another article, and so never to a
-   * lower level). Anything else answers `400` with `image_unavailable` on
+   * lower level). Anything else answers `400` with `not_allowed` (reason `image_unavailable`) on
    * `content`: another article's image, another member's upload, and an image
    * that does not exist (or was deleted in the meantime, UPL-2) unless an
    * earlier version of this article showed it, since deleting an image keeps
@@ -233,7 +233,8 @@ export class ImageService {
     const ids = imageReferences(content);
     const images = await this.repository.lockForSave(ids);
     const refuse = (id: string): never => {
-      throw invalidField('content', 'image_unavailable', `The content shows image ${id}, which belongs to another article or member, or no longer exists. Upload the image again.`);
+      // SEC-9's not_allowed; the deprecated reason keeps the 3.0.0 field code until 4.0.0 (VER-10).
+      throw invalidField('content', 'not_allowed', `The content shows image ${id}, which belongs to another article or member, or no longer exists. Upload the image again.`, { reason: 'image_unavailable' });
     };
     const found = new Set(images.map((image) => image.id));
     const missing = ids.filter((id) => !found.has(id));

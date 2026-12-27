@@ -76,6 +76,7 @@ PRs, in order:
 4. **My images** and `uploads.membersManage` (UPL-5, MEM-8, CFG-10). Done.
 5. **Docs and checks** (DOC-1, UPL-7, UPL-8, TEST-4, §23): README *Content safety* and *Backup & restore*, the 3.1.0
    upgrade notes, the uploaded-files checklist in `docs/RELEASING.md`, and the remaining TEST-4 tests. Done.
+6. **SEC-9 field code** (`not_allowed` with the deprecated reason, open question 1). Done.
 
 ### Step 2: article thumbnails
 
@@ -145,8 +146,11 @@ separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
   (`html_not_allowed`, `mdx_not_allowed`) with `params` naming the first offending tag or statement and its line,
   instead of the generic `invalid_format`; the editor says what to remove and where. Additive (new field codes and
   params), in all 10 locales.
-- **#120 Save feedback:** a refused save shows an error summary at the top of the editor (`role="alert"`, focused),
-  listing each error with a link to its field, next to the field errors; a successful save announces itself in the
+- **#120 Save feedback:** the server's field errors appear on their fields: today `confirmSave()` shows only
+  "Some fields need attention." for a refused save, and never says which field or why (the "not in the right format"
+  of #120 came from the browser's own check). A refused save shows an error summary at the top of the editor
+  (`role="alert"`, focused), listing each error with a link to its field, next to the field errors; a browser test
+  saves another member's image and sees SEC-9's text from `params.reason`; a successful save announces itself in the
   status region before the article opens. The Save button shows that it is busy and never fails silently.
 - **#122 Markdown guide:** the toolbar's guide opens in an in-app **Markdown help** dialog (A11Y-2) instead of an
   external page, so following it can never leave the editor (on Android Chrome the external link opened in the same

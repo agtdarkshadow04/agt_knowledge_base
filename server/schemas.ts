@@ -38,7 +38,7 @@ export const errorCodes = [
 
 const fieldCodes = [
   'required', 'too_long', 'too_short', 'out_of_range', 'too_many', 'invalid_format', 'invalid_url', 'not_allowed',
-  'duplicate', 'mismatch', 'same_as_setup_password', 'email_not_allowed', 'image_unavailable',
+  'duplicate', 'mismatch', 'same_as_setup_password', 'email_not_allowed',
 ];
 
 const Params = Type.Record(Type.String(), Type.Union([Type.String(), Type.Number(), Type.Boolean()]), {
@@ -47,7 +47,7 @@ const Params = Type.Record(Type.String(), Type.Union([Type.String(), Type.Number
 
 export const FieldErrorSchema = Type.Object({
   field: Type.String({ description: 'The request property, dotted for nested ones (e.g. `tagIds.2`).' }),
-  code: Type.String({ description: `One of: ${fieldCodes.map((code) => `\`${code}\``).join(', ')}.` }),
+  code: Type.String({ description: `One of: ${fieldCodes.map((code) => `\`${code}\``).join(', ')}. \`not_allowed\` for \`content\` showing an image the writer may not use has \`params.reason: 'image_unavailable'\` (deprecated, removed in 4.0.0).` }),
   message: Type.String(),
   params: Type.Optional(Params),
 }, { $id: 'FieldError' });

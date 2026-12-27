@@ -27,6 +27,7 @@ export const FIELD_CODES = [
   'mismatch',
   'same_as_setup_password',
   'email_not_allowed',
+  // Since 3.1.0 only a `params.reason` of `not_allowed` (SEC-9), never a code; deprecated, removed in 4.0.0.
   'image_unavailable',
 ] as const;
 
@@ -137,8 +138,13 @@ export function errorText(error: unknown, translations: ErrorTranslations): stri
   return template === undefined ? error.message : fill(template, error.params ?? {});
 }
 
-/** The reader's text for a field error, with the translated field `label` as `{{field}}`. */
+/**
+ * The reader's text for a field error, with the translated field `label` as `{{field}}`. A string
+ * `params.reason` names a more specific field code (e.g. `not_allowed` with `reason: 'image_unavailable'`,
+ * SEC-9): its text is used when this client has one.
+ */
 export function fieldErrorText(fieldError: FieldError, label: string, translations: ErrorTranslations): string {
-  const template = translations.fieldErrors[fieldError.code];
+  const reason = fieldError.params?.reason;
+  const template = (typeof reason === 'string' ? translations.fieldErrors[reason] : undefined) ?? translations.fieldErrors[fieldError.code];
   return template === undefined ? fieldError.message : fill(template, { ...fieldError.params, field: label });
 }

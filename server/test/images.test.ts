@@ -236,7 +236,7 @@ describe('uploading and reading images (#74)', () => {
     for (const author of [scribe, other]) {
       const copied = await writeArticle(target, author, showing(secret.url));
       assert.equal(copied.statusCode, 400, copied.body);
-      assert.deepEqual(JSON.parse(copied.body).fields.map((field: { field: string; code: string }) => [field.field, field.code]), [['content', 'image_unavailable']]);
+      assert.deepEqual(JSON.parse(copied.body).fields.map((field: { field: string; code: string; params?: object }) => [field.field, field.code, field.params]), [['content', 'not_allowed', { reason: 'image_unavailable' }]]);
     }
     const pending = await uploaded(target, scribe);
     const stolen = await writeArticle(target, other, showing(pending.url));
@@ -247,7 +247,7 @@ describe('uploading and reading images (#74)', () => {
     // An image that does not exist (or expired in the meantime, UPL-2) cannot be added either.
     const unknown = await writeArticle(target, other, showing('/api/images/0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71'));
     assert.equal(unknown.statusCode, 400, unknown.body);
-    assert.deepEqual(JSON.parse(unknown.body).fields.map((field: { code: string }) => field.code), ['image_unavailable']);
+    assert.deepEqual(JSON.parse(unknown.body).fields.map((field: { code: string; params?: object }) => [field.code, field.params]), [['not_allowed', { reason: 'image_unavailable' }]]);
   });
 
   it('lets an article keep showing an image that no longer exists, but not add one (UPL-2, UPL-4)', async () => {

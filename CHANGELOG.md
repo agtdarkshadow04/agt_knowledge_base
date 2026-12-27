@@ -57,12 +57,23 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   - Deleting an article no longer deletes its images at once: they become unused and, like any upload unused for
     more than 24 hours, are deleted by the hourly job, which also runs at startup. Its server log entry gives the
     bytes freed.
-  - Saving an article that shows an image that does not exist is refused (`image_unavailable`), unless an earlier
+  - Saving an article that shows an image that does not exist is refused, unless an earlier
     version of the article already showed it.
   - Deleting a member keeps their uploads, without an uploader.
   - The upgrade marks every unattached upload unused from the moment of the upgrade, so none is deleted sooner than
     24 hours after it (UPL-8). 3.0.0 backups still restore.
   - OpenAPI: the image route's mode is the spec's `viewer` (MEM-5), with the same `security` as before.
+
+- **Field code of a refused image (spec SEC-9):** saving an article that shows an image its writer may not use
+  (another article's image, another member's upload, or one that no longer exists) now answers the field code
+  `not_allowed`, as the spec asks, with `params.reason: "image_unavailable"`. The member UI shows a field error's
+  known `params.reason` in place of its code's text, so the image's explanation stays. A client that read `code`
+  should read `params.reason`.
+
+### Deprecated
+
+- `image_unavailable` as the reason of SEC-9's `not_allowed` on `content` (above). 4.0.0 removes it; read
+  `not_allowed` alone.
 
 ### Fixed
 

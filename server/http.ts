@@ -1,6 +1,6 @@
 import { ZodError } from 'zod';
 import type { ArchiveRejectionReason } from './backupCodes.js';
-import { fieldError, fieldErrorsFromIssues, type FieldCode, type FieldError } from '../src/lib/errors.js';
+import { fieldError, fieldErrorsFromIssues, type FieldCode, type FieldError, type FieldParams } from '../src/lib/errors.js';
 
 export type ErrorParams = Record<string, string | number | boolean>;
 
@@ -29,8 +29,8 @@ export class HttpError extends Error {
 }
 
 /** A `400 validation_failed` for one field. */
-export function invalidField(field: string, code: FieldCode, message: string) {
-  return new HttpError(400, 'validation_failed', message, { fields: [fieldError(field, code, message)] });
+export function invalidField(field: string, code: FieldCode, message: string, params?: FieldParams) {
+  return new HttpError(400, 'validation_failed', message, { fields: [fieldError(field, code, message, params)] });
 }
 
 export interface ErrorReply {
