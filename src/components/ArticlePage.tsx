@@ -261,19 +261,21 @@ export function ArticlePage({ id }: { id: string }) {
             <p className="eyebrow">{formatTranslation(t.article.eyebrow, { version: article.version })}</p>
             <h1 id={ARTICLE_TOP_ID} ref={titleRef} tabIndex={-1}>{article.title}</h1>
           </div>
+        </div>
+        {/* 3.1.0: the status chips and the tags share one row under the title. */}
+        <div className="article-meta-row">
           <div className="article-status">
             <VisibilityChip visibility={article.visibility} />
             {article.isVerified && <span className="status-chip verified"><BadgeCheckIcon />{t.status.verified}</span>}
             {article.isPinned && <span className="status-chip pinned"><PinIcon />{t.status.pinned}</span>}
             {article.isProtected && <span className="status-chip protected"><LockKeyholeIcon />{t.status.protected}</span>}
           </div>
+          {article.tags.length > 0 && <div className="tag-list">{article.tags.map((tag) => <TagChip key={tag.id} tag={tag} />)}</div>}
         </div>
-        <div className="tag-list">{article.tags.map((tag) => <TagChip key={tag.id} tag={tag} />)}</div>
-        <dl className="audit-grid">
-          <div><dt><UserRoundIcon />{t.article.createdBy}</dt><dd>{article.createdByName}</dd></div>
-          <div><dt><ClockIcon />{t.article.created}</dt><dd><time dateTime={article.createdAt}>{dateTime(article.createdAt)}</time></dd></div>
-          <div><dt><UserRoundIcon />{t.article.modifiedBy}</dt><dd>{article.modifiedByName}</dd></div>
-          <div><dt><ClockIcon />{t.article.modified}</dt><dd><time dateTime={article.modifiedAt}>{dateTime(article.modifiedAt)}</time></dd></div>
+        {/* 3.1.0: one muted line instead of four columns; the separator before each time is CSS. */}
+        <dl className="audit-line">
+          <div><dt><UserRoundIcon />{t.article.createdBy}</dt><dd>{article.createdByName}<time dateTime={article.createdAt}>{dateTime(article.createdAt)}</time></dd></div>
+          <div><dt><ClockIcon />{t.article.modifiedBy}</dt><dd>{article.modifiedByName}<time dateTime={article.modifiedAt}>{dateTime(article.modifiedAt)}</time></dd></div>
         </dl>
         <div className="article-actions">
           {/* Labelled groups, every action a visible button (3.1.0): the article's, its downloads, and moderation. */}

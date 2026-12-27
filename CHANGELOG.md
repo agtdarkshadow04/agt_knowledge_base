@@ -52,6 +52,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **A shorter article header:** who created and last edited the article, and when, is one muted line instead of
+  four columns (four rows on a phone), and the status chips sit beside the tags under the title.
 - **Article actions in labelled groups:** the article page's buttons sit in three groups, **Article** (Share,
   Revision history, Edit article), **Download** (Markdown, PDF) and **Moderation** (Moderators only), every one
   still a visible, labelled button. Pin, Verify and Protect became the toggle buttons **Pinned**, **Verified** and

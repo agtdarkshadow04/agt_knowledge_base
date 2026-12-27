@@ -115,7 +115,7 @@ source, Download PDF, Revision history, Edit, Pin/Unpin, Verify/Unverify, Protec
 - At ≤520 px each group is an equal-width two-column grid of full-size buttons (≥2.75rem targets), not a ragged wrap.
 - The status chips (Public, Verified, Pinned, Protected) stay: readers need them.
 
-**Article page: header.**
+**Article page: header (done).**
 
 - The four audit fields (created by, created, last edited by, last modified) become one muted line, keeping the
   `<time>` elements. Today they take a row of four columns, or four rows on a phone.

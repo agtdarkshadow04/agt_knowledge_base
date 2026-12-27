@@ -72,6 +72,7 @@ export interface CreatedArticle {
   id: string;
   title: string;
   version: number;
+  createdAt: string;
 }
 
 /** Creates an article through the API with the signed-in member's cookie. */

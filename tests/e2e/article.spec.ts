@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser } from '@playwright/test';
-import { auth, createArticle, csrf, expectAccessible, expectDialogBehaviour, expectNoHorizontalScroll, preferences, type CreatedArticle } from './fixtures';
+import { auth, createArticle, createTag, csrf, expectAccessible, expectDialogBehaviour, expectNoHorizontalScroll, preferences, type CreatedArticle } from './fixtures';
 
 /**
  * The article page (TEST-6): the downloads the reader's preference allows,
@@ -163,6 +163,37 @@ test.describe('moderation', () => {
     expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(1);
     expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y);
     await expectNoHorizontalScroll(page, 'article actions at 375 px');
+  });
+});
+
+test.describe('header (3.1.0)', () => {
+  test.use({ storageState: auth.moderator });
+
+  test('shows who wrote and edited it on one line, and the status beside the tags', async ({ browser, page }) => {
+    const tag = await createTag(page.request, `Header tag ${Date.now()}`);
+    const context = await browser.newContext({ storageState: auth.moderator });
+    const article = await createArticle(context.request, { title: 'Header layout guide', tagIds: [tag.id] });
+    await context.close();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/?article=${article.id}`);
+    const audit = page.locator('dl.audit-line');
+    await expect(audit.locator('dt')).toHaveText(['Created by', 'Last edited by']);
+    await expect(audit.locator('time')).toHaveCount(2);
+    await expect(audit.locator('time').first()).toHaveAttribute('datetime', article.createdAt);
+    const line = (await audit.boundingBox())!;
+    const text = (await audit.locator('dd').first().boundingBox())!;
+    expect(line.height, 'one line on a wide screen').toBeLessThan(text.height * 1.8);
+
+    const chip = (await page.locator('.article-status .status-chip').first().boundingBox())!;
+    const tagChip = (await page.locator('.article-meta-row .tag-list > *').first().boundingBox())!;
+    expect(Math.abs((chip.y + chip.height / 2) - (tagChip.y + tagChip.height / 2)), 'chips and tags share a row').toBeLessThan(4);
+
+    await page.setViewportSize({ width: 300, height: 800 });
+    await preferences(page, { fontScale: '2' });
+    await page.reload();
+    await expect(audit.locator('time')).toHaveCount(2);
+    await expectNoHorizontalScroll(page, 'article header at 300 px and 2× text');
+    await page.request.delete(`/api/tags/${tag.id}`, { headers: csrf });
   });
 });
 
