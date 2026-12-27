@@ -19,14 +19,18 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   upgrading and copy its file out of the archive's `uploads/` folder.
 - Migrations `0024` to `0027` run at startup: they add the `upload_uses` table, the uploader and unused time of each
   image, the `uploads.membersManage` setting, the article and revision thumbnail columns, and the `article_votes`
-  table of article feedback. Backups from 3.0.0 restore and are migrated as before.
+  table of article feedback. Backups from 2.x and 3.0.0 restore and are migrated to the new schema; before 3.1.0
+  their restore failed over a newer schema and was rolled back (*Fixed* below).
 - **Members can delete their own images** from **My images** (`uploads.membersManage`, on by default). To keep
   deleting to the Admin, switch it off in **Settings** or set `uploads.membersManage: false` in `config.yaml`
   before members sign in.
 - A deleted image stays in every backup made before the delete. To remove an image for good, delete it in the
   **Images** tab and then the archives that hold it (README, *Content safety*, UPL-7).
 - **API clients:** the member routes have moved under `/api/member/` (spec MEM-6); the old paths still work, with
-  the same requests and answers, until 4.0.0. Move scripts and integrations to the new paths (*Deprecated* below).
+  the same requests and answers, until 4.0.0. Move scripts and integrations to the new paths before upgrading to
+  4.0.0, along with everything else under *Deprecated* below.
+- **Article feedback** adds the `rateLimits.votes` bucket (120 answers per 15 minutes per address) and the
+  Moderators' **Feedback** page; nothing to configure.
 
 ### Added
 
@@ -90,11 +94,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   still a visible, labelled button. Pin, Verify and Protect became the toggle buttons **Pinned**, **Verified** and
   **Protected**, which keep their label and show a check mark while on (`aria-pressed`); Delete comes last. On
   phones each group is two even columns of full-size buttons.
-- **Spec:** the app follows AGT Web Application Specification **8.1.0** (tag `v8.1.0`). 8.0.0 standardizes uploaded
-  files (§7.4: the admin **Images** tab, members' **My images**, unused uploads expiring 24 hours after they were last
-  used, and who may read an upload, SEC-9); the app does not meet it yet and lists it as a deviation that the rest of
-  3.1.0 fixes ([#118](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/118)). 8.1.0 adds optional Discord
-  webhooks, fetched lists and embeds, which the app does not offer.
+- **Spec:** the app follows AGT Web Application Specification **8.1.0** (tag `v8.1.0`; 3.0.0 followed 7.1.0). 8.0.0
+  standardizes uploaded files (§7.4: the admin **Images** tab, members' **My images**, unused uploads expiring 24
+  hours after they were last used, and who may read an upload, SEC-9), which 3.1.0 meets (*Added* and the images
+  entry below). 8.1.0 adds optional Discord webhooks, fetched lists and embeds, which the app does not offer. The
+  deviations left are the permanent STACK-3 one (the rich editor) and the deprecated paths 4.0.0 removes (MEM-6,
+  API-2, API-3, API-8; `AGENTS.md`).
 - **Images (spec §7.4, UPL-1, UPL-2, UPL-3, SEC-9):** the server records which article uses each uploaded image
   (migration `0024`, the new `upload_uses` table) instead of matching image addresses in every article when an
   image is read. Each upload records who uploaded it and since when it is unused.
@@ -117,17 +122,33 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Deprecated
 
-- `image_unavailable` as the reason of SEC-9's `not_allowed` on `content` (above). 4.0.0 removes it; read
-  `not_allowed` alone.
-- The member routes outside `/api/member/` (spec MEM-6), each replaced by the same route under `/api/member/`
-  (*Changed* above) and removed in 4.0.0: `POST /api/articles`, `PUT` and `DELETE /api/articles/{id}`,
-  `POST /api/articles/{id}/revisions/{version}/restore`, `POST /api/articles/{id}/protection`, `/pinning` and
-  `/verification`, `DELETE /api/articles/{id}/orphan-tags/{tagId}`, `POST /api/images`, `POST /api/tags`,
-  `GET /api/tags/orphans`, and `PUT` and `DELETE /api/tags/{tagId}`. A deprecated path shares its replacement's
-  rate-limit counter. The public reads (`GET /api/articles`, `GET /api/articles/{id}`, `GET /api/tags`,
-  `GET /api/images/{id}`) stay where they are.
-- The `PATCH` flag routes, deprecated since 3.0.0, now name `POST /api/member/articles/{id}/protection`,
-  `/pinning` and `/verification` as their replacements. They are still removed in 4.0.0.
+Everything below still works in 3.1.0 and is removed in **4.0.0** (VER-10). 3.1.0 is the 3.x minor release that
+lists the 2.x and 3.0.0 deprecations again, so 4.0.0 may remove them; each is `deprecated: true` in the OpenAPI
+document, and `docs/API.md` (*Deprecated paths*) lists the paths with their replacements.
+
+- **New in 3.1.0:**
+  - The member routes outside `/api/member/` (spec MEM-6), each replaced by the same route under `/api/member/`
+    (*Changed* above): `POST /api/articles`, `PUT` and `DELETE /api/articles/{id}`,
+    `POST /api/articles/{id}/revisions/{version}/restore`, `POST /api/articles/{id}/protection`, `/pinning` and
+    `/verification`, `DELETE /api/articles/{id}/orphan-tags/{tagId}`, `POST /api/images`, `POST /api/tags`,
+    `GET /api/tags/orphans`, and `PUT` and `DELETE /api/tags/{tagId}`. A deprecated path shares its replacement's
+    rate-limit counter and audit action. The public reads (`GET /api/articles`, `GET /api/articles/{id}`,
+    `GET /api/tags`, `GET /api/images/{id}`) stay where they are.
+  - `image_unavailable` as the reason of SEC-9's `not_allowed` on `content` (*Changed* above): read `not_allowed`
+    alone.
+- **Since 3.0.0, listed again:**
+  - `PATCH /api/articles/{id}/protection`, `/pinning` and `/verification`: use
+    `POST /api/member/articles/{id}/protection`, `/pinning` and `/verification` (API-2, MEM-6).
+  - `GET /api/articles/{id}/revisions`, which answers the five newest revisions as an array: use the paged
+    `GET /api/member/articles/{id}/revisions` (API-8, #86).
+  - `createdBy` and `modifiedBy` in the public article responses (`GET /api/articles`, `GET /api/articles/{id}`):
+    show `createdByName` and `modifiedByName` (API-3). The member user IDs leave public responses.
+- **Since 2.2.0, listed again:**
+  - The 2.x member routes, replaced by the `/api/admin/members` routes (spec MEM-7): `GET /api/admin/users` (with
+    `page` and `pageSize`), `POST /api/admin/users`, `PUT /api/admin/users/{userId}`,
+    `PUT /api/admin/users/{userId}/password` and `DELETE /api/admin/users/{userId}`. They keep their 2.1 requests
+    and answers.
+  - `sub` on the member in the member routes' answers: read `id` instead.
 
 ### Fixed
 
@@ -162,6 +183,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   dependency for this.
 - **Images:** an image whose address is written with uppercase letters is now read like any other, instead of only
   by its uploader.
+
+### Security
+
+- **Dependencies:** `minimatch` (used by `@fastify/static` through `glob`) is updated from 11.0.8 to 11.0.28, with
+  `brace-expansion` 5.1.6 and `@isaacs/nonrecursive-glob-match` 1.1.13, within their existing ranges: 11.0.8 had a
+  low-severity advisory ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)), which 3.0.0 had
+  too. `npm audit --omit=dev` reports nothing (STACK-6).
 
 ## [3.0.0] - 2026-12-04
 
