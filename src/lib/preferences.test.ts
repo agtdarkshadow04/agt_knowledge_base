@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { defaultPreferences, migrateLegacyPreferences, readPreferences, settingsKey, writePreference } from './preferences.js';
+import { contentsOpen, defaultPreferences, migrateLegacyPreferences, readPreferences, settingsKey, writePreference } from './preferences.js';
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
@@ -15,10 +15,10 @@ function memoryStorage(initial: Record<string, string> = {}) {
 describe('preferences (FE-3, I18N-4)', () => {
   it('gives the defaults without storage, with invalid JSON and with unknown values', () => {
     assert.deepEqual(readPreferences(null), defaultPreferences);
-    assert.deepEqual(defaultPreferences, { language: 'en', fontScale: '1', timeZone: 'auto', searchResults: 'cards', allowDownloads: false });
+    assert.deepEqual(defaultPreferences, { language: 'en', fontScale: '1', timeZone: 'auto', searchResults: 'cards', allowDownloads: false, contentsSidebar: 'auto' });
     assert.deepEqual(readPreferences(memoryStorage({ [settingsKey]: '{not json' })), defaultPreferences);
     assert.deepEqual(readPreferences(memoryStorage({ [settingsKey]: '[1,2]' })), defaultPreferences);
-    const odd = memoryStorage({ [settingsKey]: JSON.stringify({ language: 'xx', fontScale: '3', timeZone: 'Mars/Olympus', searchResults: 'grid', allowDownloads: 'yes' }) });
+    const odd = memoryStorage({ [settingsKey]: JSON.stringify({ language: 'xx', fontScale: '3', timeZone: 'Mars/Olympus', searchResults: 'grid', allowDownloads: 'yes', contentsSidebar: 'hidden' }) });
     assert.deepEqual(readPreferences(odd), defaultPreferences);
     const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
     assert.deepEqual(readPreferences(throwing), defaultPreferences);
@@ -38,9 +38,10 @@ describe('preferences (FE-3, I18N-4)', () => {
     writePreference('fontScale', '1.5', storage);
     writePreference('searchResults', 'rows', storage);
     writePreference('allowDownloads', true, storage);
+    writePreference('contentsSidebar', 'closed', storage);
     assert.deepEqual([...storage.values.keys()], [settingsKey]);
-    assert.deepEqual(JSON.parse(storage.values.get(settingsKey)!), { language: 'pt', fontScale: '1.5', timeZone: '+05:30', searchResults: 'rows', allowDownloads: true });
-    assert.deepEqual(readPreferences(storage), { language: 'pt', fontScale: '1.5', timeZone: '+05:30', searchResults: 'rows', allowDownloads: true });
+    assert.deepEqual(JSON.parse(storage.values.get(settingsKey)!), { language: 'pt', fontScale: '1.5', timeZone: '+05:30', searchResults: 'rows', allowDownloads: true, contentsSidebar: 'closed' });
+    assert.deepEqual(readPreferences(storage), { language: 'pt', fontScale: '1.5', timeZone: '+05:30', searchResults: 'rows', allowDownloads: true, contentsSidebar: 'closed' });
   });
 
   it('moves the 1.x agt-* keys into the settings object once and deletes them', () => {
@@ -61,5 +62,21 @@ describe('preferences (FE-3, I18N-4)', () => {
     migrateLegacyPreferences(storage);
     assert.equal(readPreferences(storage).searchResults, 'cards');
     assert.equal(storage.values.has('agt-search-results'), false);
+  });
+});
+
+describe('contentsOpen (3.1.0)', () => {
+  it('starts closed when stacked, whatever the stored choice, and follows the toggle there', () => {
+    for (const sidebar of ['auto', 'open', 'closed'] as const) {
+      assert.equal(contentsOpen({ stacked: true, short: false }, false, sidebar), false);
+      assert.equal(contentsOpen({ stacked: true, short: true }, true, sidebar), true);
+    }
+  });
+
+  it('opens the sidebar except on short screens, unless the reader chose', () => {
+    assert.equal(contentsOpen({ stacked: false, short: false }, false, 'auto'), true);
+    assert.equal(contentsOpen({ stacked: false, short: true }, false, 'auto'), false);
+    assert.equal(contentsOpen({ stacked: false, short: true }, false, 'open'), true);
+    assert.equal(contentsOpen({ stacked: false, short: false }, true, 'closed'), false);
   });
 });

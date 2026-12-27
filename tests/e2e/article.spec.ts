@@ -197,6 +197,73 @@ test.describe('header (3.1.0)', () => {
   });
 });
 
+test.describe('the Contents toggle (3.1.0)', () => {
+  test.use({ storageState: auth.moderator });
+
+  const body = `## First steps\n\n${'A paragraph of the guide. '.repeat(40)}\n\n## Last steps\n\n${'Another paragraph. '.repeat(40)}`;
+
+  async function open(page: import('@playwright/test').Page, id: string) {
+    await page.goto(`/?article=${id}`);
+    const toggle = page.getByRole('complementary', { name: 'Contents' }).getByRole('button', { name: 'Contents' });
+    await expect(toggle).toBeVisible();
+    return toggle;
+  }
+
+  test('closes the sidebar into a strip, gives the article the width, keeps focus and remembers it', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Contents sidebar guide', body);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const toggle = await open(page, article.id);
+    const list = page.locator('#toc-list');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toHaveAttribute('aria-controls', 'toc-list');
+    await expect(list.getByRole('link', { name: 'First steps' })).toBeVisible();
+    const before = (await page.locator('.article-body').boundingBox())!.width;
+
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(list).toBeHidden();
+    await expect(toggle).toBeFocused();
+    const after = (await page.locator('.article-body').boundingBox())!.width;
+    expect(after - before, 'the article takes the sidebar\'s width').toBeGreaterThan(150);
+    await expectAccessible(page, 'closed Contents sidebar');
+
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(list.getByRole('link', { name: 'Last steps' })).toBeVisible();
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('starts closed above the article on a portrait phone, and is not remembered there', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Contents phone guide', body);
+    await page.setViewportSize({ width: 375, height: 800 });
+    const toggle = await open(page, article.id);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#toc-list')).toBeHidden();
+    await toggle.click();
+    await expect(page.locator('#toc-list').getByRole('link', { name: 'First steps' })).toBeVisible();
+    const box = (await page.getByRole('complementary', { name: 'Contents' }).boundingBox())!;
+    const article_ = (await page.locator('.article-body').boundingBox())!;
+    expect(box.y, 'above the article').toBeLessThan(article_.y);
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expectNoHorizontalScroll(page, 'Contents on a phone');
+  });
+
+  test('starts closed as a sidebar on a short landscape screen', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Contents landscape guide', body);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const toggle = await open(page, article.id);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.article-layout')).toHaveClass(/toc-collapsed/);
+    await toggle.click();
+    await expect(page.locator('#toc-list').getByRole('link', { name: 'First steps' })).toBeVisible();
+    await expectNoHorizontalScroll(page, 'Contents sidebar on a short screen');
+  });
+});
+
 test.describe('Top and Back to top (#85)', () => {
   test.use({ storageState: auth.moderator });
 

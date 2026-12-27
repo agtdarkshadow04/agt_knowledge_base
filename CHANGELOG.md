@@ -34,6 +34,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   UPL-2): only the article's own images or the member's own unused uploads, read by whoever may read the article.
   The API adds `thumbnailImageId` to the article create and update bodies (left out, an update keeps the current
   thumbnail) and `thumbnail` to article, list and revision responses.
+- **Contents toggle:** the article page's Contents box has a **Contents** button that opens and closes it in every
+  layout. Above the article on narrow screens it starts closed. As a sidebar it starts open, except on short
+  screens such as a phone in landscape, and closed it becomes a narrow strip so the article takes the full width;
+  the browser remembers that choice (FE-3, `contentsSidebar` in the settings object).
 - **Admin Images tab (spec UPL-4, UPL-6, UI-8):** a new **Images** tab, between Data and Members, lists every
   uploaded image with a preview, its type, size, upload time and uploader, and the articles that use it, or when it
   expires if unused. It shows how many images there are and how much space they take, filters to unused images,

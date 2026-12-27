@@ -13,9 +13,12 @@ export const settingsKey = 'agt_knowledge_base_settings';
 /** The font scale (A11Y-6): every size is in `rem`, so this scales all text. */
 export const fontScales = ['1', '1.25', '1.5', '1.75', '2'] as const;
 export const searchResultsViews = ['cards', 'rows'] as const;
+/** The article page's Contents sidebar: `auto` follows the screen (closed on short screens), or the reader's choice. */
+export const contentsSidebarStates = ['auto', 'open', 'closed'] as const;
 
 export type FontScale = typeof fontScales[number];
 export type SearchResultsView = typeof searchResultsViews[number];
+export type ContentsSidebarState = typeof contentsSidebarStates[number];
 
 export interface Preferences {
   /** I18N-1; English unless the reader chooses another (no auto-detection, I18N-4). */
@@ -26,9 +29,10 @@ export interface Preferences {
   searchResults: SearchResultsView;
   /** Whether the article page offers the PDF and Markdown downloads (members only). */
   allowDownloads: boolean;
+  contentsSidebar: ContentsSidebarState;
 }
 
-export const defaultPreferences: Preferences = { language: 'en', fontScale: '1', timeZone: 'auto', searchResults: 'cards', allowDownloads: false };
+export const defaultPreferences: Preferences = { language: 'en', fontScale: '1', timeZone: 'auto', searchResults: 'cards', allowDownloads: false, contentsSidebar: 'auto' };
 
 /** Sent on `window` when a preference changes, so open pages can follow it. */
 export const preferencesChangedEvent = 'agt_knowledge_base_preferences_changed';
@@ -65,7 +69,18 @@ export function readPreferences(storage = browserStorage()): Preferences {
     timeZone: isTimeZoneSetting(stored.timeZone) ? stored.timeZone : defaultPreferences.timeZone,
     searchResults: oneOf(searchResultsViews, stored.searchResults, defaultPreferences.searchResults),
     allowDownloads: typeof stored.allowDownloads === 'boolean' ? stored.allowDownloads : defaultPreferences.allowDownloads,
+    contentsSidebar: oneOf(contentsSidebarStates, stored.contentsSidebar, defaultPreferences.contentsSidebar),
   };
+}
+
+/**
+ * Whether the article page's Contents list is open (3.1.0). Stacked above the
+ * article (narrow screens) it starts closed and is not remembered; as a sidebar
+ * it follows the stored choice, and without one is open except on short screens.
+ */
+export function contentsOpen(layout: { stacked: boolean; short: boolean }, stackedOpen: boolean, sidebar: ContentsSidebarState) {
+  if (layout.stacked) return stackedOpen;
+  return sidebar === 'auto' ? !layout.short : sidebar === 'open';
 }
 
 /** Stores one preference; a store that refuses the write only loses the preference. */

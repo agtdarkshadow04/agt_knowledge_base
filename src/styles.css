@@ -163,7 +163,18 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .article-layout.without-toc { grid-template-columns: minmax(0, 1fr); }
 .toc { position: sticky; top: 7rem; max-height: calc(100vh - 9rem); overflow: auto; padding: 1.1rem; border: 1px solid rgba(255, 5, 0, 0.2); border-radius: 0.7rem; background: #111; }
 .toc h2 { margin-bottom: 0.85rem; font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase; }
+.toc h2 .toc-toggle { display: flex; align-items: center; gap: 0.45rem; width: 100%; min-height: 2.25rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; text-transform: inherit; cursor: pointer; }
+.toc-toggle:hover { color: var(--agt-orange); }
+.toc-toggle:focus-visible { outline: 2px solid var(--agt-orange); outline-offset: 3px; border-radius: 0.2rem; }
+.toc-chevron { flex: none; width: 1rem; height: 1rem; transition: transform 150ms ease; }
+.toc.collapsed .toc-chevron { transform: rotate(-90deg); }
+.toc.collapsed h2 { margin-bottom: 0; }
+/* 3.1.0: a closed sidebar is a narrow strip with the toggle, and the article takes the rest of the width. */
+.article-layout.toc-collapsed { grid-template-columns: auto minmax(0, 1fr); }
+.article-layout.toc-collapsed .toc { padding: 0.6rem 0.45rem; }
+.article-layout.toc-collapsed .toc-toggle { writing-mode: vertical-rl; width: auto; min-height: 0; min-width: 2.25rem; padding-block: 0.4rem; }
 .toc ol { display: grid; gap: 0.55rem; margin: 0; padding: 0; list-style: none; }
+.toc ol[hidden] { display: none; }
 .toc li { font-size: 0.72rem; line-height: 1.35; }
 .toc li.depth-3 { padding-left: 0.75rem; }
 .toc li.depth-4 { padding-left: 1.5rem; }

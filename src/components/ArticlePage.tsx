@@ -10,11 +10,12 @@ import { TagChip } from './TagChip';
 import { VisibilityChip } from './VisibilityChip';
 import { deleteArticle, getArticle, setArticlePinned, setArticleProtection, setArticleVerified } from '../lib/memberApi';
 import type { Article } from '../lib/api';
-import { preferencesChangedEvent, readPreferences } from '../lib/preferences';
+import { contentsOpen, preferencesChangedEvent, readPreferences, writePreference, type ContentsSidebarState } from '../lib/preferences';
+import { useMediaQuery } from './useMediaQuery';
 import { routeHref } from '../lib/routes';
 import { formatTranslation } from '../translations';
 import { useI18n } from './I18n';
-import { ArrowUpIcon, BadgeCheckIcon, CheckIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShareIcon, TrashIcon, UserRoundIcon } from './Icons';
+import { ArrowUpIcon, BadgeCheckIcon, CheckIcon, ChevronDownIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShareIcon, TrashIcon, UserRoundIcon } from './Icons';
 
 function downloadFilename(title: string, extension: 'md' | 'pdf') {
   const basename = title
@@ -247,6 +248,22 @@ export function ArticlePage({ id }: { id: string }) {
     }
   }
 
+  // 48rem is where the Contents box stacks above the article (styles.css).
+  const stacked = useMediaQuery('(max-width: 48rem)');
+  const short = useMediaQuery('(max-height: 500px)');
+  const [stackedOpen, setStackedOpen] = useState(false);
+  const [sidebar, setSidebar] = useState<ContentsSidebarState>(() => readPreferences().contentsSidebar);
+  const tocOpen = contentsOpen({ stacked, short }, stackedOpen, sidebar);
+  function toggleContents() {
+    if (stacked) {
+      setStackedOpen(!tocOpen);
+      return;
+    }
+    const next = tocOpen ? 'closed' : 'open';
+    setSidebar(next);
+    writePreference('contentsSidebar', next);
+  }
+
   if (loading) return <LoadingState message={t.article.loading} />;
   if (!article) return <ErrorState message={error || t.article.notFound} onRetry={() => void load()} />;
 
@@ -314,11 +331,16 @@ export function ArticlePage({ id }: { id: string }) {
         </div>
       </header>
 
-      <div className={`article-layout ${headings.length ? '' : 'without-toc'}`}>
+      <div className={`article-layout ${headings.length ? '' : 'without-toc'} ${headings.length && !tocOpen && !stacked ? 'toc-collapsed' : ''}`}>
         {headings.length > 0 && (
-          <aside className="toc" aria-labelledby="toc-title">
-            <h2 id="toc-title">{t.article.contents}</h2>
-            <ol>
+          <aside className={`toc ${tocOpen ? '' : 'collapsed'}`} aria-labelledby="toc-title">
+            {/* 3.1.0: one toggle in every layout; focus stays on it. The sidebar choice is remembered (FE-3). */}
+            <h2 id="toc-title">
+              <button className="toc-toggle" type="button" aria-expanded={tocOpen} aria-controls="toc-list" onClick={toggleContents}>
+                <ChevronDownIcon className="toc-chevron" />{t.article.contents}
+              </button>
+            </h2>
+            <ol id="toc-list" hidden={!tocOpen}>
               <li className="toc-top"><a href={`#${ARTICLE_TOP_ID}`} onClick={focusTitle}><ArrowUpIcon />{t.article.top}</a></li>
               {headings.map((heading) => <li className={`depth-${heading.depth}`} key={heading.id}><a href={`#${heading.id}`}>{heading.text}</a></li>)}
             </ol>

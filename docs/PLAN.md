@@ -121,12 +121,12 @@ source, Download PDF, Revision history, Edit, Pin/Unpin, Verify/Unverify, Protec
   `<time>` elements. Today they take a row of four columns, or four rows on a phone.
 - The status chips and the tags share one row under the title.
 
-**Article page: Contents box.** One **Contents** toggle button (`aria-expanded`, `aria-controls`) in the box's
+**Article page: Contents box (done).** One **Contents** toggle button (`aria-expanded`, `aria-controls`) in the box's
 heading, in every layout:
 
 | Layout | Expanded | Collapsed | Default |
 | --- | --- | --- | --- |
-| Stacked (≤760 px, portrait phones) | The list above the article, as now | Only the button | Collapsed |
+| Stacked (≤48rem, portrait phones) | The list above the article, as now | Only the button | Collapsed |
 | Sidebar (wider, landscape phones included) | The sticky sidebar | A narrow strip with the button; the article takes the full width | Expanded, but collapsed on short screens (`max-height: 500px`) |
 
 The sidebar choice is remembered in `src/lib/preferences.ts` (FE-3). Focus stays on the toggle. The PDF is unaffected.
