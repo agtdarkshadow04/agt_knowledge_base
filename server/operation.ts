@@ -149,7 +149,11 @@ export class PostgresOperations implements Operations {
    */
   async start(migrationLog: { info(message: string): void } = this.log) {
     const client = await this.connect();
-    await migrateAtStartup(client, { log: migrationLog, restoreFailedMarker: restoreFailedMarker(this.context) });
+    await migrateAtStartup(client, {
+      log: migrationLog,
+      restoreFailedMarker: restoreFailedMarker(this.context),
+      resolveDeadOwner: () => this.resolveDeadOwner(client),
+    });
     await this.serial(async (control) => this.apply(await this.read(control)));
     this.poller = setInterval(() => void this.follow(), this.options.pollMilliseconds ?? 1000);
     this.poller.unref();
@@ -244,12 +248,8 @@ export class PostgresOperations implements Operations {
     try {
       if (!this.client) await this.connect();
       await this.serial(async (client) => {
-        const row = await this.read(client);
-        if (!this.owning && (row.state === 'backup' || row.state === 'restore') && !await this.ownerAlive(client)) {
-          await this.ownerFailed(client, row);
-          return this.apply(await this.read(client));
-        }
-        return this.apply(row);
+        if (!this.owning) await this.resolveDeadOwner(client);
+        return this.apply(await this.read(client));
       });
     } catch (error) {
       if (!(error instanceof MaintenanceError)) this.log.warn(`Reading the operation state failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -260,6 +260,16 @@ export class PostgresOperations implements Operations {
 
   private async ownerAlive(client: pg.Client) {
     return control.operationLockHeld(client);
+  }
+
+  /**
+   * Ends an operation whose owner died, so nobody holds the operation lock.
+   * Followers call it every second, and startup while it waits: a process
+   * killed during a backup or restore leaves its state behind.
+   */
+  private async resolveDeadOwner(client: pg.Client) {
+    const row = await this.read(client);
+    if ((row.state === 'backup' || row.state === 'restore') && !await this.ownerAlive(client)) await this.ownerFailed(client, row);
   }
 
   /**

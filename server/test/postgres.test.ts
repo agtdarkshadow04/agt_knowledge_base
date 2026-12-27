@@ -576,6 +576,128 @@ async function craftedArchive(backup: Buffer, sql: string, options: { wholeDatab
   }
 }
 
+describe('starting after a process was killed during a backup or restore (BAK-11, BAK-12)', () => {
+  const markerOf = (dataDir: string) => join(dataDir, 'restore-failed.json');
+  /** The row a killed owner leaves behind: the state stays, and nobody holds the operation lock. */
+  const leave = (database: string, state: 'backup' | 'restore', preRestoreBackup: string | null) => query(
+    database,
+    `UPDATE control.operation SET state = '${state}', generation = generation + 1, owner = gen_random_uuid(), started_at = now(),
+       pre_restore_backup = ${preRestoreBackup ? `'${preRestoreBackup}'` : 'NULL'} WHERE id = 1`,
+  );
+  /** A database and data directory whose only process has stopped. */
+  async function stopped() {
+    const database = await createTestDatabase();
+    const dataDir = mkdtempSync(join(tmpdir(), 'agt-kb-test-'));
+    const first = await createTestServer({ database: database.name, dataDir });
+    const { member } = await setUp(first);
+    assert.equal((await createArticle(first, member, 'Still here')).statusCode, 201);
+    await first.close();
+    return {
+      database: database.name,
+      dataDir,
+      async remove() {
+        rmSync(dataDir, { recursive: true, force: true });
+        await database.drop();
+      },
+    };
+  }
+
+  it('returns a dead backup to idle and starts, with the data and writes working', async () => {
+    const left = await stopped();
+    try {
+      await leave(left.database, 'backup', null);
+      const again = await createTestServer(left);
+      try {
+        assert.equal(await operationState(left.database), 'idle');
+        assert.deepEqual(await titles(again), ['Still here']);
+        assert.equal((await createArticle(again, await signInMember(again), 'Written after the restart')).statusCode, 201);
+        assert.equal(existsSync(markerOf(left.dataDir)), false);
+      } finally {
+        await again.close();
+      }
+    } finally {
+      await left.remove();
+    }
+  });
+
+  it('turns a dead restore into restore_failed with the marker, and refuses to start, now and later', async () => {
+    const left = await stopped();
+    try {
+      await leave(left.database, 'restore', 'pre-restore-backup-x.zip');
+      for (let start = 0; start < 2; start += 1) {
+        await assert.rejects(createTestServer(left), /interrupted.*pre-restore-backup-x\.zip/);
+        assert.equal(await operationState(left.database), 'restore_failed');
+        assert.equal(JSON.parse(readFileSync(markerOf(left.dataDir), 'utf8')).preRestoreBackup, 'pre-restore-backup-x.zip');
+      }
+    } finally {
+      await left.remove();
+    }
+  });
+
+  it('says so when the dead restore had no pre-restore backup yet', async () => {
+    const left = await stopped();
+    try {
+      await leave(left.database, 'restore', null);
+      await assert.rejects(createTestServer(left), /No pre-restore backup is recorded/);
+      assert.equal(JSON.parse(readFileSync(markerOf(left.dataDir), 'utf8')).preRestoreBackup, null);
+    } finally {
+      await left.remove();
+    }
+  });
+
+  it('returns a dead recovery restore, whose marker is still there, to restore_failed', async () => {
+    const left = await stopped();
+    try {
+      await leave(left.database, 'restore', 'pre-restore-backup-x.zip');
+      writeFileSync(markerOf(left.dataDir), '{}');
+      await assert.rejects(createTestServer(left), /interrupted.*pre-restore-backup-x\.zip/);
+      assert.equal(await operationState(left.database), 'restore_failed');
+    } finally {
+      await left.remove();
+    }
+  });
+
+  for (const kind of ['backup', 'restore'] as const) {
+    it(`notices that the owner of a ${kind} dies while a second process waits to start`, async () => {
+      const paused = gate();
+      let pausing = kind === 'backup';
+      const a = await server({ operations: { hooks: { afterStateUpdate: async () => { if (pausing) { paused.reached(); await paused.opened; } } } } });
+      const { admin } = await setUp(a);
+      let work: Promise<unknown>;
+      if (kind === 'backup') {
+        work = Promise.resolve(backupArchive(a, admin));
+      } else {
+        const archive = (await backupArchive(a, admin)).rawPayload;
+        pausing = true;
+        work = Promise.resolve(restore(a, admin, 'restore', archive));
+      }
+      await paused.arrived;
+      const starting = createTestServer({ database: a.database, dataDir: a.dataDir });
+      const outcome = starting.then((started) => ({ started, error: undefined }), (error: Error) => ({ started: undefined, error }));
+      try {
+        assert.equal(await stillPending(outcome, 1500), true, 'the second process waits while the owner lives');
+        assert.equal(await operationState(a.database), kind);
+        // As a kill does: the connection and its locks go, and the owner updates nothing.
+        await a.operations.stop();
+        const { started, error } = await outcome;
+        if (kind === 'backup') {
+          assert.equal(error, undefined);
+          servers.push(started!);
+          assert.equal(await operationState(a.database), 'idle');
+          assert.equal((await started!.app.inject({ method: 'GET', url: '/api/articles' })).statusCode, 200);
+        } else {
+          assert.match(String(error), /interrupted/);
+          assert.equal(await operationState(a.database), 'restore_failed');
+          assert.ok(existsSync(markerOf(a.dataDir)));
+        }
+      } finally {
+        paused.open();
+        await work;
+      }
+    });
+  }
+});
+
 describe('restore previews on PostgreSQL (BAK-3)', () => {
   it('rejects, after restoring into the preview database, a newer schema, a missing table and an Admin hash that could never sign in', async () => {
     const a = await server();

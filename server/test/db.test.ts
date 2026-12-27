@@ -243,6 +243,21 @@ describe('the BAK-12 startup steps', () => {
     assert.equal(sql.filter((statement) => statement === `SELECT pg_advisory_unlock_shared${lockKey('writes')}`).length, 3);
   });
 
+  it('looks for a dead owner before the first refusal and after every wait (BAK-12)', async () => {
+    const server = fakeServer({ controlApplied: [1], applied: MIGRATIONS.map((migration) => migration.version), states: ['backup', 'backup', 'idle'] });
+    const resolveDeadOwner = mock.fn(async () => undefined);
+    await runMigrations(server.db, { sleep: async () => undefined, resolveDeadOwner });
+    assert.equal(resolveDeadOwner.mock.callCount(), 3);
+  });
+
+  it('refuses instead of waiting forever when the restore it waits for fails (BAK-11)', async () => {
+    const server = fakeServer({ controlApplied: [1], applied: MIGRATIONS.map((migration) => migration.version), states: ['restore', 'restore_failed'] });
+    let sleeps = 0;
+    const sleep = async () => { sleeps += 1; if (sleeps > 5) throw new Error('still waiting'); };
+    await rejectsMatching(runMigrations(server.db, { sleep }), { name: 'StartupCheckError', message: match.stringMatching(/restore_failed.*pre-restore-backup-x\.zip/) });
+    assert.equal(server.statements().at(-1), "SELECT pg_advisory_unlock(0, hashtext('agt_knowledge_base_migrations'))");
+  });
+
   it('refuses to start after a failed restore, naming what is missing (BAK-11)', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'agt-marker-'));
     const marker = join(directory, 'restore-failed.json');

@@ -703,29 +703,97 @@ Look at the **Server log** tab first: startup problems, warnings and every unexp
 
 ### Recovering from a failed restore
 
-If a restore fails and its rollback fails too (for example because the database became unreachable), or the process running a restore dies, the data may be half restored. The app then stays in maintenance in every process: every API request answers `503`, and the server writes `storage.dataDir/restore-failed.json` naming the pre-restore backup and records `restore_failed` in the `control.operation` row. It refuses to start while either is present (BAK-11).
+If a restore fails and its rollback fails too (for example because the database became unreachable), or the process running a restore is killed, the data may be half restored. The app then stays in maintenance in every process: every API request answers `503`, and the server writes `storage.dataDir/restore-failed.json` naming the pre-restore backup and records `restore_failed` in the `control.operation` row. It refuses to start while either is present (BAK-11). A process killed during a **backup** needs no recovery: nothing had changed, and the next start continues by itself.
 
-Until the session expires, the Admin who started the restore can still sign in to the admin panel with that session and run another restore from **Backup & restore** (for example of the pre-restore backup). If it succeeds, the app returns to normal by itself. Otherwise, restore the pre-restore backup by hand:
+**While the app is still running,** and until the session expires, the Admin who started the restore can still use the admin panel with that session and run another restore from **Backup & restore** (for example of the pre-restore backup). If it succeeds, the app returns to normal by itself. Otherwise, or when the app refuses to start, restore the pre-restore backup by hand. Do both halves, the database and the images: a restore replaces both, and they must come from the same backup.
 
-1. Stop the app: `docker compose stop knowledge-base` (local: `sudo systemctl stop agt-knowledge-base`).
-2. Copy the pre-restore backup and its `.list` file out of the data directory (`docker compose cp knowledge-base:/app/data/backups/. ./backups` with Docker), unzip the backup, and restore its dump with the list, as the app role:
+If `preRestoreBackup` in `restore-failed.json` is `null`, the restore stopped before its pre-restore backup was complete, so it had not changed anything: do steps 1, 4 and 5 only. The exception is when another restore was tried from the admin panel after that; then restore a backup of your own in steps 2 and 3.
 
-   ```bash
-   unzip pre-restore-backup-<timestamp>.zip database.dump
-   pg_restore -h <host> -U agt_knowledge_base -d agt_knowledge_base --clean --if-exists --single-transaction \
-     --no-owner --no-privileges --exit-on-error --use-list=pre-restore-backup-<timestamp>.list database.dump
-   ```
+1. Stop the app, and copy the pre-restore backup named in `restore-failed.json` out of the data directory.
 
-3. Clear the failed state: delete `restore-failed.json` from the data directory, and run as the app role:
+   - **Docker Compose:**
 
-   ```sql
-   UPDATE control.operation SET state = 'idle', pre_restore_backup = NULL, admin_session_hash = NULL,
-     admin_username = NULL, admin_session_expires_at = NULL WHERE id = 1 AND state = 'restore_failed';
-   ```
+     ```bash
+     docker compose stop knowledge-base
+     docker compose cp knowledge-base:/app/data/restore-failed.json .
+     docker compose cp knowledge-base:/app/data/backups/pre-restore-backup-<timestamp>.zip .
+     mkdir recovery && unzip pre-restore-backup-<timestamp>.zip -d recovery && mkdir -p recovery/uploads
+     ```
 
-4. Start the app: `docker compose up -d` (local: `sudo systemctl start agt-knowledge-base`).
+   - **Local installation:**
 
-The app never clears the failed state by itself because a file is missing: if only one of the two is present (for example after the container was recreated), the start-up error names the missing one; check the data before clearing both. A restore replaces the data inside PostgreSQL and sets no files aside, so there are no `*.restore-old-*` paths to clean up.
+     ```bash
+     sudo systemctl stop agt-knowledge-base
+     sudo cat /var/lib/agt-knowledge-base/restore-failed.json
+     sudo cp /var/lib/agt-knowledge-base/backups/pre-restore-backup-<timestamp>.zip .
+     sudo chown "$USER" pre-restore-backup-<timestamp>.zip
+     mkdir recovery && unzip pre-restore-backup-<timestamp>.zip -d recovery && mkdir -p recovery/uploads
+     ```
+
+2. Restore the database. `DROP SCHEMA public CASCADE` deletes the app's half-restored tables; the backup creates them again.
+
+   - **Docker Compose:**
+
+     ```bash
+     docker compose exec -T db psql -U postgres -d agt_knowledge_base -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE'
+     docker compose exec -T db pg_restore -U postgres -d agt_knowledge_base --no-owner --role=agt_knowledge_base \
+       --exit-on-error --single-transaction < recovery/database.dump
+     ```
+
+   - **Local installation:**
+
+     ```bash
+     sudo -u postgres psql -d agt_knowledge_base -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE'
+     sudo -u postgres pg_restore -d agt_knowledge_base --no-owner --role=agt_knowledge_base \
+       --exit-on-error --single-transaction < recovery/database.dump
+     ```
+
+3. Put back the images from the same backup. The current folder is kept as `uploads.before-recovery`. If you set `storage.uploadsDir`, use that folder instead of `uploads` in the data directory.
+
+   - **Docker Compose:**
+
+     ```bash
+     tar -C recovery -cf - uploads | docker compose run --rm -T --no-deps knowledge-base sh -c \
+       'cd /app/data && if [ -d uploads ]; then mv uploads uploads.before-recovery; fi && tar -xf -'
+     ```
+
+   - **Local installation:**
+
+     ```bash
+     sudo sh -c 'cd /var/lib/agt-knowledge-base && if [ -d uploads ]; then mv uploads uploads.before-recovery; fi'
+     sudo cp -r recovery/uploads /var/lib/agt-knowledge-base/uploads
+     sudo chown -R agt-knowledge-base:agt-knowledge-base /var/lib/agt-knowledge-base/uploads
+     ```
+
+4. Clear the failed state: the row, then the marker file. The state is `restore` instead of `restore_failed` when version 3.1.0 or older was killed during a restore and has not been started as 3.1.1 since.
+
+   - **Docker Compose:**
+
+     ```bash
+     docker compose exec -T db psql -U postgres -d agt_knowledge_base -v ON_ERROR_STOP=1 -c \
+       "UPDATE control.operation SET state = 'idle', owner = NULL, started_at = NULL, pre_restore_backup = NULL,
+          admin_session_hash = NULL, admin_username = NULL, admin_session_expires_at = NULL
+        WHERE id = 1 AND state IN ('restore', 'restore_failed')"
+     docker compose run --rm --no-deps knowledge-base rm -f /app/data/restore-failed.json
+     ```
+
+   - **Local installation:**
+
+     ```bash
+     sudo -u postgres psql -d agt_knowledge_base -v ON_ERROR_STOP=1 -c \
+       "UPDATE control.operation SET state = 'idle', owner = NULL, started_at = NULL, pre_restore_backup = NULL,
+          admin_session_hash = NULL, admin_username = NULL, admin_session_expires_at = NULL
+        WHERE id = 1 AND state IN ('restore', 'restore_failed')"
+     sudo rm -f /var/lib/agt-knowledge-base/restore-failed.json
+     ```
+
+5. Start the app: `docker compose up -d` (local: `sudo systemctl start agt-knowledge-base`). Everyone signs in again.
+
+Once the articles and images are right, delete `uploads.before-recovery` and any `uploads.restore-new-*`, `uploads.restore-old-*` and `uploads.restore-failed-*` folders the interrupted restore left in the data directory. While the app is stopped, you can also empty `backups/tmp`, where a killed backup or restore leaves its temporary files.
+
+The app never clears the failed state by itself because a file is missing: if only one of the two is present (for example after the container was recreated), the start-up error names the missing one; check the data before clearing both.
+
+**3.1.0 and older never finish starting** after being killed during a backup or restore: they wait without a message. Upgrade to 3.1.1: after a backup it starts normally, and after a restore it refuses to start and names the pre-restore backup, as above.
 
 ## Credits
 

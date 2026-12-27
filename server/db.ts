@@ -344,6 +344,11 @@ export interface StartupOptions {
   log?: { info(message: string): void };
   /** `<dataDir>/restore-failed.json`, the BAK-11 marker file. */
   restoreFailedMarker?: string;
+  /**
+   * Resolves a backup or restore whose owner died (BAK-12, "Owner failure"): a backup returns to `idle`, a restore
+   * becomes `restore_failed`. Without it, a state a killed process left behind would be waited for forever.
+   */
+  resolveDeadOwner?: () => Promise<void>;
   /** Waits between attempts while a backup or restore runs (tests pass a fast one). */
   sleep?: (milliseconds: number) => Promise<void>;
 }
@@ -353,8 +358,9 @@ const wait = (milliseconds: number) => new Promise<void>((resolve) => setTimeout
 /**
  * The BAK-12 startup steps, on the process's control connection, before it
  * listens: refuse a superuser role (DATA-11); take the migration lock; set up
- * and migrate the `control` schema; refuse to start after a failed restore
- * (BAK-11); set up and migrate the `logs` schema (LOG-1); apply the app's migrations while holding the write lock shared
+ * and migrate the `control` schema; resolve an operation whose owner died;
+ * refuse to start after a failed restore (BAK-11), also one that fails while
+ * startup waits for it; set up and migrate the `logs` schema (LOG-1); apply the app's migrations while holding the write lock shared
  * with the operation state `idle`, so they never run during a backup or
  * restore; release the migration lock. A newer schema stops the server (SRV-8).
  */
@@ -372,6 +378,8 @@ export async function migrateAtStartup(client: Pick<Queryable, 'query'>, options
       ${versionTableColumns}
     )`);
     await applyPending(client, CONTROL_MIGRATIONS, 'control.schema_migrations', 'control schema', log);
+    // Before the refusal: a killed recovery restore leaves the state `restore` beside the marker of the first failure.
+    await options.resolveDeadOwner?.();
     await refuseAfterFailedRestore(client, options.restoreFailedMarker);
     await client.query('CREATE SCHEMA IF NOT EXISTS logs');
     await client.query(`CREATE TABLE IF NOT EXISTS logs.schema_migrations (
@@ -379,14 +387,19 @@ export async function migrateAtStartup(client: Pick<Queryable, 'query'>, options
     )`);
     await applyPending(client, LOG_MIGRATIONS, 'logs.schema_migrations', 'log store', log);
     for (;;) {
+      let state: string | undefined;
       await client.query(`SELECT pg_advisory_lock_shared${lockKey('writes')}`);
       try {
-        const state = (await client.query('SELECT state FROM control.operation WHERE id = 1')).rows[0] as { state: string } | undefined;
-        if (state?.state === 'idle') return { applied: await applyAppMigrations(client, log) };
+        state = ((await client.query('SELECT state FROM control.operation WHERE id = 1')).rows[0] as { state: string } | undefined)?.state;
+        if (state === 'idle') return { applied: await applyAppMigrations(client, log) };
       } finally {
         await client.query(`SELECT pg_advisory_unlock_shared${lockKey('writes')}`);
       }
+      // The restore this process waited for failed, here or in another process: refuse instead of waiting forever.
+      if (state === 'restore_failed') await refuseAfterFailedRestore(client, options.restoreFailedMarker);
       await sleep(1000);
+      // The owner may have died since the last look.
+      await options.resolveDeadOwner?.();
     }
   } finally {
     await client.query(migrationUnlock).catch(() => undefined);
@@ -403,12 +416,15 @@ async function refuseAfterFailedRestore(client: Pick<Queryable, 'query'>, marker
   const failedState = row?.state === 'restore_failed';
   const markerExists = marker !== undefined && existsSync(marker);
   if (!failedState && !markerExists) return;
-  const backup = row?.pre_restore_backup ? `the pre-restore backup ${row.pre_restore_backup}` : 'the pre-restore backup named in the marker file';
+  // Without a recorded pre-restore backup the restore stopped before it had written one (BAK-4 step 3).
+  const recover = row?.pre_restore_backup
+    ? `Restore the pre-restore backup ${row.pre_restore_backup} by hand, then clear the failed state.`
+    : 'No pre-restore backup is recorded, so the restore stopped before it changed the data unless a recovery restore was tried since. Check the data, then clear the failed state.';
   if (failedState && markerExists) {
-    throw new StartupCheckError(`A restore failed and could not be rolled back. Restore ${backup} by hand, then clear the failed state. ${recoveryHelp}`);
+    throw new StartupCheckError(`A restore was interrupted, or failed and could not be rolled back. ${recover} ${recoveryHelp}`);
   }
   if (failedState) {
-    throw new StartupCheckError(`The database records a failed restore (control.operation is restore_failed), but the marker file ${marker ?? 'restore-failed.json'} is missing. Restore ${backup} by hand, then clear the failed state. ${recoveryHelp}`);
+    throw new StartupCheckError(`The database records a failed restore (control.operation is restore_failed), but the marker file ${marker ?? 'restore-failed.json'} is missing. ${recover} ${recoveryHelp}`);
   }
   throw new StartupCheckError(`The marker file ${marker} records a failed restore, but control.operation is not restore_failed. Check that the data directory and database belong together, restore the data by hand, then delete the marker file. ${recoveryHelp}`);
 }
