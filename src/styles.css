@@ -506,6 +506,16 @@ a.button:not(.button-icon) { display: inline-block; }
 .rich-editor-shell .mdxeditor-toolbar { position: static; }
 .editor-page[data-pinned] .editor-toolbar { position: sticky; top: var(--site-header-height); z-index: 20; }
 .editor-page[data-pinned] .rich-editor-shell .mdxeditor-toolbar { position: sticky; top: calc(var(--site-header-height) + var(--editor-bar-height)); }
+/*
+ * 3.1.0: on short screens (a phone in landscape) the site header scrolls away instead of taking a third of the
+ * window. Headings need only a small margin then, the Contents sidebar sticks at the top, and the editor's pinned
+ * bars pin to the top (EditorPage measures the header as 0 while it is not sticky).
+ */
+@media (max-height: 500px) {
+  .site-header { position: static; }
+  .article-page h1[tabindex], .markdown-content h1, .markdown-content h2, .markdown-content h3, .markdown-content h4 { scroll-margin-top: 1rem; }
+  .toc { top: 1rem; max-height: calc(100vh - 2rem); }
+}
 /* My images (spec UPL-5): the member's own uploads, previews scaled by the browser. */
 .my-images-page { min-width: 0; overflow-wrap: anywhere; }
 .my-images-page .settings-header { position: static; }

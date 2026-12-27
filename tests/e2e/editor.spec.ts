@@ -562,8 +562,8 @@ test.describe('pinned toolbars while writing (#80)', () => {
   });
 
   test('leaves the window to the text where the header and the bar would take too much of it', async ({ page }) => {
-    // 300 px with 2× text: the header alone is a large part of the window. A short window: the same.
-    for (const { width, height, scale } of [{ width: 300, height: 800, scale: '2' }, { width: 760, height: 360, scale: '1' }]) {
+    // 300 px with 2× text: the header alone is a large part of the window.
+    for (const { width, height, scale } of [{ width: 300, height: 800, scale: '2' }]) {
       await page.setViewportSize({ width, height });
       await preferences(page, { fontScale: scale });
       await page.goto('/?view=new');
@@ -574,5 +574,22 @@ test.describe('pinned toolbars while writing (#80)', () => {
       await expect(page.locator('.mdxeditor-toolbar')).toHaveCSS('position', 'static');
       await expectNoHorizontalScroll(page, `editor at ${width}×${height}, ${scale}× text`);
     }
+  });
+  test('pins the bars to the top of a short window, where the site header scrolls away (3.1.0)', async ({ page }) => {
+    await page.setViewportSize({ width: 760, height: 360 });
+    await page.goto('/?view=new');
+    await page.getByRole('textbox', { name: /markdown source/i }).fill(long);
+    await expect(page.locator('.site-header')).toHaveCSS('position', 'static');
+    await expect(page.locator('.editor-page')).toHaveAttribute('data-pinned', 'true');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    await expect(page.locator('.rich-editor-content[contenteditable="true"]')).toContainText('Line 60');
+    await scrollToEditorEnd(page);
+    await expect(page.locator('.site-header')).not.toBeInViewport();
+    const bar = await box(page.locator('.editor-toolbar'));
+    const toolbar = await box(page.locator('.mdxeditor-toolbar'));
+    expect(bar.y, 'the bar sits at the top of the window').toBeLessThan(2);
+    expect(Math.abs(toolbar.y - (bar.y + bar.height)), 'the editor toolbar sits right below the bar').toBeLessThan(2);
+    await expect(page.getByRole('button', { name: 'Save article' })).toBeInViewport();
+    await expectNoHorizontalScroll(page, 'editor at 760×360');
   });
 });

@@ -131,7 +131,7 @@ heading, in every layout:
 
 The sidebar choice is remembered in `src/lib/preferences.ts` (FE-3). Focus stays on the toggle. The PDF is unaffected.
 
-**Short screens.** At `max-height: 500px` the site header scrolls away instead of sticking. In the same media query:
+**Short screens (done).** At `max-height: 500px` the site header scrolls away instead of sticking. In the same media query:
 `scroll-margin-top` of the title and headings (#78, #85) drops to a small margin, the Contents sidebar sticks at the
 top, and the editor's pinned toolbar (#80) pins to the top of the screen.
 

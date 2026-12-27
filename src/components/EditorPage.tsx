@@ -448,7 +448,9 @@ function useStickyOffsets() {
   useLayoutEffect(() => {
     const header = document.querySelector<HTMLElement>('.site-header');
     if (!bar) return undefined;
-    const measure = () => setOffsets({ header: header?.offsetHeight ?? 0, bar: bar.offsetHeight, window: window.innerHeight });
+    // On short screens the header scrolls away (styles.css), so it takes no room above the pinned bars.
+    const stuck = () => !!header && getComputedStyle(header).position === 'sticky';
+    const measure = () => setOffsets({ header: stuck() ? header!.offsetHeight : 0, bar: bar.offsetHeight, window: window.innerHeight });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(bar);

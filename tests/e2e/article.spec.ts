@@ -252,6 +252,25 @@ test.describe('the Contents toggle (3.1.0)', () => {
     await expectNoHorizontalScroll(page, 'Contents on a phone');
   });
 
+  test('lets the site header scroll away on a short screen, with headings and the sidebar at the top (3.1.0)', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Short screen guide', body);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const toggle = await open(page, article.id);
+    await expect(page.locator('.site-header')).toHaveCSS('position', 'static');
+    await toggle.click();
+    await page.locator('#toc-list').getByRole('link', { name: 'Last steps' }).click();
+    const heading = page.getByRole('heading', { level: 2, name: 'Last steps' });
+    await expect(heading).toBeInViewport();
+    expect((await heading.boundingBox())!.y, 'only a small margin above the heading').toBeLessThan(40);
+    await expect(page.locator('.site-header')).not.toBeInViewport();
+    const sidebar = (await page.getByRole('complementary', { name: 'Contents' }).boundingBox())!;
+    expect(sidebar.y, 'the sidebar sticks at the top').toBeLessThan(40);
+
+    // A taller window keeps the sticky header.
+    await page.setViewportSize({ width: 844, height: 800 });
+    await expect(page.locator('.site-header')).toHaveCSS('position', 'sticky');
+  });
+
   test('starts closed as a sidebar on a short landscape screen', async ({ browser, page }) => {
     const article = await newArticle(browser, 'Contents landscape guide', body);
     await page.setViewportSize({ width: 844, height: 390 });

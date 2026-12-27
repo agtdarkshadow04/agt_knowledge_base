@@ -56,6 +56,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **Short screens:** on windows at most 500 px tall, such as a phone in landscape, the site header scrolls away
+  instead of staying on screen. Headings reached from Contents and the Contents sidebar sit near the top, and the
+  editor's Save bar and visual toolbar pin to the top of the window while writing.
 - **A shorter article header:** who created and last edited the article, and when, is one muted line instead of
   four columns (four rows on a phone), and the status chips sit beside the tags under the title.
 - **Article actions in labelled groups:** the article page's buttons sit in three groups, **Article** (Share,
