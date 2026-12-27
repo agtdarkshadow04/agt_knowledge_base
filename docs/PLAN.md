@@ -78,18 +78,23 @@ PRs, in order:
    upgrade notes, the uploaded-files checklist in `docs/RELEASING.md`, and the remaining TEST-4 tests. Done.
 6. **SEC-9 field code** (`not_allowed` with the deprecated reason, open question 1). Done.
 
-### Step 2: article thumbnails
+### Step 2: article thumbnails (done)
 
 - **Data:** `articles.thumbnail_image_id` and the same column on `article_revisions`, so history, restores and
   the revision diff cover it. A thumbnail is a use (UPL-2) of its article and of each revision that names it.
-  Deleting the image empties the column on the article and on every revision that names it, in the same
-  transaction (the revision columns `ON DELETE SET NULL`), and changes the article's `version` (UPL-4). Restoring such
-  a revision gives the article no thumbnail.
+  *Changed while building it:* deleting the image leaves the ID in the columns, as it leaves a deleted image's
+  path in Markdown (UPL-4), and responses read it as `thumbnail: null`; the article's `version` stays. A foreign
+  key with `ON DELETE SET NULL` would have locked article rows after the image row, the reverse of a save's order
+  (article, then images), so a delete and a save could deadlock, and a save racing the expiry job would fail with a
+  foreign-key error instead of `not_allowed`. Changing the `version` would need a revision that no member made.
+  A stale editor that sends the deleted ID is accepted (an earlier version named it) and shows no thumbnail.
+  Restoring a revision whose thumbnail is gone gives the article none.
 - **Rules:** the same reference check as images in content (SEC-9; the KB's stricter rule). Readable by whoever may
   read the article, through the existing image route.
 - **API:** `thumbnail` (image URL or `null`) in member and public article responses, `thumbnailImageId` in the
-  create and update bodies (additive, VER-4).
-- **Editor:** a **Thumbnail** field next to tags: **Choose from this article's images**, **Upload**, **Remove**.
+  create and update bodies (additive, VER-4); left out, an update keeps the current thumbnail, so a 3.0.0 client
+  never removes one.
+- **Editor:** a **Thumbnail** field below the tags and visibility: **Choose from this article's images**, **Upload**, **Remove**.
   The browser crops and scales the image to a fixed size (e.g. 640×360 WebP) with `<canvas>` before uploading; the
   server checks it like any image (SEC-9) and makes no thumbnails itself (STACK-1).
 - **Cards:** decorative (`alt=""`; the title link names the article), `loading="lazy"`, fixed `width`/`height` so

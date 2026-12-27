@@ -65,6 +65,8 @@ export interface ArticleWrite {
   content: string;
   tagIds: string[];
   visibility?: ArticleVisibility;
+  /** The thumbnail's upload (3.1.0): left out keeps none on create; `null` removes it. */
+  thumbnailImageId?: string | null;
   version?: number;
 }
 
@@ -160,6 +162,8 @@ export interface ArticleSummary {
   modifiedBy: string;
   modifiedByName: string;
   version: number;
+  /** The thumbnail's URL path (`/api/images/<id>`), or null: none, or its image was deleted (3.1.0). */
+  thumbnail: string | null;
 }
 
 export interface Article extends ArticleSummary {
@@ -179,6 +183,8 @@ export interface ArticleRevision {
   revisedBy: string;
   revisedByName: string;
   version: number;
+  /** The thumbnail of this revision, as `ArticleSummary.thumbnail`. */
+  thumbnail: string | null;
 }
 
 /** `relevance` (#82) only with a search term: the best match first. */

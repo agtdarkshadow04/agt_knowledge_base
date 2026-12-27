@@ -267,6 +267,94 @@ describe('uploading and reading images (#74)', () => {
     assert.equal(added.statusCode, 400, added.body);
   });
 
+  it('takes a thumbnail under the same rules as an image in the content, and readers of the article read it (3.1.0)', async () => {
+    const { target, scribe, reader, other } = await server();
+    const thumbnail = await uploaded(target, scribe);
+    const write = (member: string, body: Record<string, unknown>, id?: string) => target.app.inject({
+      method: id ? 'PUT' : 'POST', url: id ? `/api/articles/${id}` : '/api/articles', headers: { ...csrf, cookie: member },
+      payload: { title: 'Portal glyphs', content: showing('/api/images/none').replace('![Glyph chart](/api/images/none)', 'No image here yet.'), tagIds: [], visibility: 'Public', ...body },
+    });
+    const fields = (reply: { body: string }) => JSON.parse(reply.body).fields.map((field: { field: string; code: string; params?: object }) => [field.field, field.code, field.params]);
+
+    // Another member's pending upload, an unknown image and an image of another article are refused on thumbnailImageId.
+    const stolen = await write(other, { thumbnailImageId: thumbnail.id });
+    assert.equal(stolen.statusCode, 400, stolen.body);
+    assert.deepEqual(fields(stolen), [['thumbnailImageId', 'not_allowed', { reason: 'image_unavailable' }]]);
+    const unknown = await write(scribe, { thumbnailImageId: '0b6c2f1e-7d4a-4c1e-9a52-3f0e8d2b6a71' });
+    assert.deepEqual(fields(unknown), [['thumbnailImageId', 'not_allowed', { reason: 'image_unavailable' }]]);
+    const malformed = await write(scribe, { thumbnailImageId: 'not-an-id' });
+    assert.equal(malformed.statusCode, 400, malformed.body);
+
+    // The uploader's own upload: a use of the article, in the response in member and public reads, and in the list.
+    const created = await write(scribe, { thumbnailImageId: thumbnail.id.toUpperCase() });
+    assert.equal(created.statusCode, 201, created.body);
+    const article = JSON.parse(created.body) as { id: string; version: number; thumbnail: string | null; content: string };
+    assert.equal(article.thumbnail, thumbnail.url);
+    assert.deepEqual(await imageState(target, thumbnail.id), { unused: false, uses: [article.id] });
+    const publicRead = JSON.parse((await target.app.inject({ method: 'GET', url: `/api/articles/${article.id}` })).body) as { thumbnail: string };
+    assert.equal(publicRead.thumbnail, thumbnail.url);
+    const list = JSON.parse((await target.app.inject({ method: 'GET', url: '/api/articles' })).body) as { items: Array<{ id: string; thumbnail: string | null }> };
+    assert.equal(list.items.find((item) => item.id === article.id)?.thumbnail, thumbnail.url);
+    for (const cookie of [null, reader, other]) assert.equal((await readImage(target, thumbnail.id, cookie)).statusCode, 200);
+    // Another article cannot take it, so it never shows at a lower level.
+    assert.deepEqual(fields(await write(scribe, { thumbnailImageId: thumbnail.id })), [['thumbnailImageId', 'not_allowed', { reason: 'image_unavailable' }]]);
+    // A level-3 article's thumbnail is read at its level only (SEC-9).
+    const secret = await uploaded(target, scribe);
+    assert.equal((await write(scribe, { visibility: 3, thumbnailImageId: secret.id })).statusCode, 201);
+    assert.equal((await readImage(target, secret.id, other)).statusCode, 200);
+    for (const cookie of [null, reader]) assert.equal((await readImage(target, secret.id, cookie)).statusCode, 404);
+
+    // Left out, an update keeps it (a 3.0.0 client never removes it); a change of the thumbnail alone is a change.
+    const kept = await write(scribe, { content: `${article.content}\nOne more line.`, version: article.version }, article.id);
+    assert.equal(kept.statusCode, 200, kept.body);
+    const keptArticle = JSON.parse(kept.body) as { version: number; content: string; thumbnail: string | null };
+    assert.equal(keptArticle.thumbnail, thumbnail.url);
+    const removed = await write(scribe, { content: keptArticle.content, thumbnailImageId: null, version: keptArticle.version }, article.id);
+    assert.equal(removed.statusCode, 200, removed.body);
+    const removedArticle = JSON.parse(removed.body) as { version: number; thumbnail: string | null };
+    assert.equal(removedArticle.thumbnail, null);
+    // Removed from the article, the image stays its use while a revision names it (UPL-2), and readers still read it.
+    assert.deepEqual(await imageState(target, thumbnail.id), { unused: false, uses: [article.id] });
+    assert.equal((await readImage(target, thumbnail.id, reader)).statusCode, 200);
+
+    // Revisions carry it, and restoring one brings it back.
+    const revisions = JSON.parse((await target.app.inject({ method: 'GET', url: `/api/member/articles/${article.id}/revisions`, headers: { cookie: scribe } })).body) as { items: Array<{ version: number; thumbnail: string | null }> };
+    assert.deepEqual(revisions.items.map((revision) => [revision.version, revision.thumbnail]), [[3, null], [2, thumbnail.url], [1, thumbnail.url]]);
+    const restored = await target.app.inject({
+      method: 'POST', url: `/api/articles/${article.id}/revisions/1/restore`, headers: { ...csrf, cookie: scribe }, payload: { currentVersion: removedArticle.version },
+    });
+    assert.equal(restored.statusCode, 200, restored.body);
+    assert.equal((JSON.parse(restored.body) as { thumbnail: string }).thumbnail, thumbnail.url);
+  });
+
+  it('reads a deleted thumbnail as none, keeps its ID for a save, and never lets a save add a missing one (UPL-4)', async () => {
+    const { target, scribe, admin } = await server();
+    const thumbnail = await uploaded(target, scribe);
+    const created = await target.app.inject({
+      method: 'POST', url: '/api/articles', headers: { ...csrf, cookie: scribe },
+      payload: { title: 'Portal glyphs', content: 'Notes about the portal and its glyphs.', tagIds: [], visibility: 'Public', thumbnailImageId: thumbnail.id },
+    });
+    assert.equal(created.statusCode, 201, created.body);
+    const article = JSON.parse(created.body) as { id: string; version: number };
+    assert.equal((await adminDelete(target, admin, thumbnail.id)).statusCode, 204);
+    // The version is unchanged (no revision records the delete); the thumbnail reads as none everywhere.
+    const read = JSON.parse((await target.app.inject({ method: 'GET', url: `/api/articles/${article.id}`, headers: { cookie: scribe } })).body) as { version: number; thumbnail: string | null };
+    assert.deepEqual([read.version, read.thumbnail], [article.version, null]);
+    // An editor opened before the delete may still send its ID: an earlier version named it, so the save keeps it.
+    const stale = await target.app.inject({
+      method: 'PUT', url: `/api/articles/${article.id}`, headers: { ...csrf, cookie: scribe },
+      payload: { title: 'Portal glyphs', content: 'Notes about the portal and its glyphs, updated.', tagIds: [], visibility: 'Public', thumbnailImageId: thumbnail.id, version: article.version },
+    });
+    assert.equal(stale.statusCode, 200, stale.body);
+    assert.equal((JSON.parse(stale.body) as { thumbnail: string | null }).thumbnail, null);
+    // Another article cannot take the deleted ID.
+    const other = await target.app.inject({
+      method: 'POST', url: '/api/articles', headers: { ...csrf, cookie: scribe },
+      payload: { title: 'Other glyphs', content: 'Notes about another portal and its glyphs.', tagIds: [], visibility: 'Public', thumbnailImageId: thumbnail.id },
+    });
+    assert.equal(other.statusCode, 400, other.body);
+  });
+
   it('keeps an image while any revision shows it, which with the complete history (#86) is until its article is deleted', async () => {
     const { target, scribe } = await server();
     const image = await uploaded(target, scribe);

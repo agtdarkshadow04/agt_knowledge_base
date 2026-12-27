@@ -11,6 +11,8 @@ export function ArticleCard({ article }: { article: ArticleSummary }) {
   const { t, date } = useI18n();
   return (
     <article className="article-card">
+      {/* Decorative: the title's link names the article. Fixed size, so nothing moves when it loads (3.1.0). */}
+      {article.thumbnail && <img className="article-card-thumbnail" src={article.thumbnail} alt="" loading="lazy" width={640} height={360} />}
       <div className="article-card-heading">
         <div>
           <p className="eyebrow">{t.card.eyebrow}</p>

@@ -179,6 +179,11 @@ export function ArticleHistoryPage({ id }: { id: string }) {
         <dl className="revision-comparison-metadata">
           <div className={left.title === right.title ? '' : 'changed'}><dt>{t.history.fieldTitle}</dt><dd>{left.title}</dd><dd>{right.title}</dd></div>
           <div className={sameTags(left.tags, right.tags) ? '' : 'changed'}><dt>{t.history.fieldTags}</dt><dd>{tagList(left.tags, t)}</dd><dd>{tagList(right.tags, t)}</dd></div>
+          <div className={left.thumbnail === right.thumbnail ? '' : 'changed'}>
+            <dt>{t.fields.thumbnailImageId}</dt>
+            <dd>{left.thumbnail ? <img className="thumbnail-diff" src={left.thumbnail} alt={t.editor.thumbnail.label} width={160} height={90} /> : t.common.none}</dd>
+            <dd>{right.thumbnail ? <img className="thumbnail-diff" src={right.thumbnail} alt={t.editor.thumbnail.label} width={160} height={90} /> : t.common.none}</dd>
+          </div>
           <div className={left.visibility === right.visibility ? '' : 'changed'}>
             <dt>{t.history.fieldVisibility}</dt>
             <dd><VisibilityChip visibility={left.visibility} /></dd>

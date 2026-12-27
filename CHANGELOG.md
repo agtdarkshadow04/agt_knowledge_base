@@ -17,8 +17,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   files, but restoring it into 3.1.0 marks its unused images unused again from the restore, so they are deleted 24
   hours later unless their uploader shows them in an article by then. To keep one for good, download a backup before
   upgrading and copy its file out of the archive's `uploads/` folder.
-- Migrations `0024` and `0025` run at startup: they add the `upload_uses` table, the uploader and unused time of each
-  image, and the `uploads.membersManage` setting. Backups from 3.0.0 restore and are migrated as before.
+- Migrations `0024`, `0025` and `0026` run at startup: they add the `upload_uses` table, the uploader and unused time of each
+  image, the `uploads.membersManage` setting, and the article and revision thumbnail columns. Backups from 3.0.0 restore and are migrated as before.
 - **Members can delete their own images** from **My images** (`uploads.membersManage`, on by default). To keep
   deleting to the Admin, switch it off in **Settings** or set `uploads.membersManage: false` in `config.yaml`
   before members sign in.
@@ -27,6 +27,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- **Article thumbnails:** an article can have a thumbnail, shown on its card in lists (beside the title in the rows
+  layout on wide screens, above it otherwise). The editor's new **Thumbnail** field picks one of the images the
+  article shows, uploads a new one, which the browser crops to 16:9 and scales to 640×360 WebP first, or removes
+  it; the save review and the revision history show the change. Thumbnails follow the image rules (spec SEC-9,
+  UPL-2): only the article's own images or the member's own unused uploads, read by whoever may read the article.
+  The API adds `thumbnailImageId` to the article create and update bodies (left out, an update keeps the current
+  thumbnail) and `thumbnail` to article, list and revision responses.
 - **Admin Images tab (spec UPL-4, UPL-6, UI-8):** a new **Images** tab, between Data and Members, lists every
   uploaded image with a preview, its type, size, upload time and uploader, and the articles that use it, or when it
   expires if unused. It shows how many images there are and how much space they take, filters to unused images,

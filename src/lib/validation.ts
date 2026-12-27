@@ -72,6 +72,8 @@ const articleSchema = z.object({
   }),
   tagIds: tagIdsSchema,
   visibility: visibilitySchema.optional(),
+  /** Step 2 of the 3.1.0 plan: an uploaded image of the article or the member, or `null` for none. Lowercase. */
+  thumbnailImageId: uuidSchema.transform((value) => value.toLowerCase()).nullable().optional(),
   version: z.number().int().positive().optional(),
 }).strict();
 

@@ -85,6 +85,7 @@ const articleFields = {
   modifiedBy: Type.String(),
   modifiedByName: Type.String(),
   version: Type.Integer({ minimum: 1 }),
+  thumbnail: nullable(Type.String({ description: 'The thumbnail image\'s URL path, `/api/images/{id}`; null without one, or once its image was deleted.' })),
 };
 
 export const ArticleSummary = object({ ...articleFields, excerpt: Type.String() });
@@ -125,6 +126,7 @@ export const Revision = object({
   revisedBy: Type.String(),
   revisedByName: Type.String(),
   version: Type.Integer({ minimum: 1 }),
+  thumbnail: nullable(Type.String({ description: 'This revision\'s thumbnail, as on the article.' })),
 });
 
 export const TagOrphan = object({
@@ -519,6 +521,7 @@ export const ArticleWriteBody = object({
   content: text('Markdown, 20–250,000 characters; no raw HTML, JSX or MDX imports.'),
   tagIds: Type.Array(Id, { description: 'At most 12 distinct tag IDs.' }),
   visibility: Type.Optional(Visibility),
+  thumbnailImageId: Type.Optional(Type.Union([Id, Type.Null()], { description: 'The thumbnail: an image the article already uses or an unused upload of yours (SEC-9); null removes it. Left out, an update keeps the current one.' })),
   version: Type.Optional(Type.Integer({ description: 'The version being replaced (required on update).' })),
 });
 export const ProtectionBody = object({ isProtected: Type.Boolean(), version: Type.Integer() });

@@ -82,7 +82,9 @@ export class ArticleService {
       && existing.content === input.content
       && existing.visibility === visibility
       && existing.tags.length === input.tagIds.length
-      && existing.tags.every((tag, index) => tag.id === input.tagIds[index]);
+      && existing.tags.every((tag, index) => tag.id === input.tagIds[index])
+      // Left out, the thumbnail stays; `existing.thumbnail` is `/api/images/<id>` or null.
+      && (input.thumbnailImageId === undefined || (existing.thumbnail?.split('/').pop() ?? null) === input.thumbnailImageId);
     if (unchanged) throw new NoChangesError();
     const updated = await this.repository.update(id, { ...input, visibility, version: input.version }, actor);
     if (!updated) throw new ConflictError();

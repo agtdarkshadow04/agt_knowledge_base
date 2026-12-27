@@ -142,6 +142,7 @@ export interface ArticleRecord {
   modifiedBy: string;
   modifiedByName: string;
   version: number;
+  thumbnail: string | null;
 }
 
 export interface ArticleSummaryRecord extends Omit<ArticleRecord, 'content'> {
@@ -161,6 +162,7 @@ export interface ArticleRevisionRecord {
   revisedBy: string;
   revisedByName: string;
   version: number;
+  thumbnail: string | null;
 }
 
 

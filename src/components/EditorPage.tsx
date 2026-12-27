@@ -3,7 +3,7 @@ import { useAuth } from './AuthContext';
 import { Markdown } from './Markdown';
 import { ErrorState, LoadingState } from './States';
 import { TagPicker } from './TagPicker';
-import { createArticle, createTag, getArticle, listTags, updateArticle } from '../lib/memberApi';
+import { createArticle, createTag, getArticle, imageFileUrl, listTags, updateArticle } from '../lib/memberApi';
 import { ApiError } from '../lib/client';
 import { useAppSettings } from './AppSettingsContext';
 import type { ArticleVisibility, CanonicalTag } from '../lib/api';
@@ -22,6 +22,8 @@ import { useI18n } from './I18n';
 import { ConfirmDialog, Dialog } from './Dialog';
 import { CloseIcon, EyeIcon, EyeOffIcon, FilePenLineIcon, SaveIcon } from './Icons';
 import { MarkdownHelpDialog } from './MarkdownHelpDialog';
+import { ThumbnailField } from './ThumbnailField';
+import { thumbnailId } from '../lib/thumbnails';
 import { useBlocker, useNavigation } from './Navigation';
 
 type EditorMode = 'plain' | 'rich';
@@ -35,16 +37,19 @@ interface Draft {
   tagIds: string[];
   content: string;
   visibility: ArticleVisibility;
+  /** The thumbnail's upload ID (3.1.0), or null. */
+  thumbnailImageId: string | null;
 }
 
-const emptyDraft: Draft = { title: '', tagIds: [], content: '', visibility: 'Internal' };
+const emptyDraft: Draft = { title: '', tagIds: [], content: '', visibility: 'Internal', thumbnailImageId: null };
 
 function serializeDraft(draft: Draft) {
   return JSON.stringify(draft);
 }
 
 /** The editor's field ids, for the error summary's links (#120). */
-const fieldIds = { title: 'article-title', tags: 'article-tags', content: 'article-content' } as const;
+const fieldIds = { title: 'article-title', tags: 'article-tags', thumbnail: 'article-thumbnail', content: 'article-content' } as const;
+type FieldName = keyof typeof fieldIds;
 
 function MarkdownGuideIcon() {
   return (
@@ -144,7 +149,7 @@ export function EditorPage({ id }: { id?: string }) {
           setLoadError(t.editor.protectedOnly);
           return;
         }
-        const loaded = { title: article.title, tagIds: article.tags.map((tag) => tag.id), content: article.content, visibility: article.visibility };
+        const loaded = { title: article.title, tagIds: article.tags.map((tag) => tag.id), content: article.content, visibility: article.visibility, thumbnailImageId: thumbnailId(article.thumbnail) };
         rememberTags(article.tags);
         setDraft(loaded);
         setBaseline(serializeDraft(loaded));
@@ -174,9 +179,9 @@ export function EditorPage({ id }: { id?: string }) {
     if (summaryRequest) errorSummary.current?.focus();
   }, [summaryRequest]);
 
-  const summaryItems = (['title', 'tags', 'content'] as const).filter((field) => errors[field]);
+  const summaryItems = (['title', 'tags', 'thumbnail', 'content'] as const).filter((field) => errors[field]);
 
-  function focusField(field: 'title' | 'tags' | 'content') {
+  function focusField(field: FieldName) {
     const target = field === 'content' && mode === 'rich'
       ? document.querySelector<HTMLElement>('.rich-editor-content[contenteditable="true"]')
       : document.getElementById(fieldIds[field]);
@@ -189,7 +194,8 @@ export function EditorPage({ id }: { id?: string }) {
     tagIds: draft.tagIds,
     content: draft.content,
     visibility: draft.visibility,
-  }), [draft.content, draft.tagIds, draft.title, draft.visibility]);
+    thumbnailImageId: draft.thumbnailImageId,
+  }), [draft.content, draft.tagIds, draft.thumbnailImageId, draft.title, draft.visibility]);
   const knownTagsById = useMemo(() => new Map(knownTags.map((tag) => [tag.id, tag])), [knownTags]);
   const invalidTagIds = useMemo(() => {
     if (!tagsReady) return [];
@@ -199,6 +205,10 @@ export function EditorPage({ id }: { id?: string }) {
 
   function tagNames(tagIds: string[]) {
     return tagIds.map((tagId) => knownTagsById.get(tagId)?.name ?? t.tagPicker.unavailableTag).join(', ');
+  }
+
+  function thumbnailCell(id: string | null) {
+    return id ? <img className="thumbnail-diff" src={imageFileUrl(id)} alt={t.editor.thumbnail.label} width={160} height={90} /> : t.common.none;
   }
 
   function sameTagIds(left: string[], right: string[]) {
@@ -237,11 +247,11 @@ export function EditorPage({ id }: { id?: string }) {
     setSaving(true);
     setSaveError('');
     try {
-      const input = { title: draft.title.trim(), content: draft.content, tagIds: draft.tagIds, visibility: draft.visibility, version };
+      const input = { title: draft.title.trim(), content: draft.content, tagIds: draft.tagIds, visibility: draft.visibility, thumbnailImageId: draft.thumbnailImageId, version };
       const saved = isNew
         ? await createArticle(input)
         : await updateArticle(id, input);
-      const savedDraft = { title: saved.title, tagIds: saved.tags.map((tag) => tag.id), content: saved.content, visibility: saved.visibility };
+      const savedDraft = { title: saved.title, tagIds: saved.tags.map((tag) => tag.id), content: saved.content, visibility: saved.visibility, thumbnailImageId: thumbnailId(saved.thumbnail) };
       setBaseline(serializeDraft(savedDraft));
       navigate(routeHref({ page: 'article', id: saved.id }), { replace: true, force: true, notice: isNew ? t.editor.createdNotice : t.editor.savedNotice });
     } catch (cause) {
@@ -250,10 +260,14 @@ export function EditorPage({ id }: { id?: string }) {
       } else if (cause instanceof ApiError && cause.status === 400 && (cause.fields.some((field) => field.field.startsWith('tagIds')) || /tag/i.test(cause.message))) {
         setSaveError(t.editor.tagsInvalid);
         await refreshTagCatalog();
-      } else if (cause instanceof ApiError && cause.status === 400 && cause.fields.some((field) => ['title', 'content'].includes(field.field))) {
+      } else if (cause instanceof ApiError && cause.status === 400 && cause.fields.some((field) => ['title', 'content', 'thumbnailImageId'].includes(field.field))) {
         // #120: the server's field errors go on their fields, with the summary, as the browser's own check does.
         const server = formErrors(cause, t).fields;
-        setErrors({ ...(server.title ? { title: server.title } : {}), ...(server.content ? { content: server.content } : {}) });
+        setErrors({
+          ...(server.title ? { title: server.title } : {}),
+          ...(server.content ? { content: server.content } : {}),
+          ...(server.thumbnailImageId ? { thumbnail: server.thumbnailImageId } : {}),
+        });
       } else {
         setSaveError(describe(cause));
       }
@@ -328,6 +342,16 @@ export function EditorPage({ id }: { id?: string }) {
               </optgroup>
             </select>
           </label>
+          <ThumbnailField
+            value={draft.thumbnailImageId}
+            content={draft.content}
+            inputId={fieldIds.thumbnail}
+            error={errors.thumbnail}
+            onChange={(thumbnailImageId) => {
+              setDraft((current) => ({ ...current, thumbnailImageId }));
+              setErrors((current) => ({ ...current, thumbnail: '' }));
+            }}
+          />
         </div>
 
         <div ref={stickyOffsets.barRef} className="editor-toolbar" aria-label={t.editor.options}>
@@ -384,6 +408,7 @@ export function EditorPage({ id }: { id?: string }) {
           <dl className="revision-comparison-metadata save-diff-metadata">
             <div className={currentRevision.title === proposedRevision.title ? '' : 'changed'}><dt>{t.fields.title}</dt><dd>{currentRevision.title || t.common.notSet}</dd><dd>{proposedRevision.title || t.common.notSet}</dd></div>
             <div className={sameTagIds(currentRevision.tagIds, proposedRevision.tagIds) ? '' : 'changed'}><dt>{t.fields.tagIds}</dt><dd>{tagNames(currentRevision.tagIds) || t.common.none}</dd><dd>{tagNames(proposedRevision.tagIds) || t.common.none}</dd></div>
+            <div className={currentRevision.thumbnailImageId === proposedRevision.thumbnailImageId ? '' : 'changed'}><dt>{t.fields.thumbnailImageId}</dt><dd>{thumbnailCell(currentRevision.thumbnailImageId)}</dd><dd>{thumbnailCell(proposedRevision.thumbnailImageId)}</dd></div>
             <div className={currentRevision.visibility === proposedRevision.visibility ? '' : 'changed'}><dt>{t.fields.visibility}</dt><dd>{t.visibility[visibilityClassName(currentRevision.visibility)]}</dd><dd>{t.visibility[visibilityClassName(proposedRevision.visibility)]}</dd></div>
           </dl>
           <div className={`revision-content-grid save-diff-content ${currentRevision.content === proposedRevision.content ? '' : 'changed'}`}>

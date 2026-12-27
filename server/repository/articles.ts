@@ -54,6 +54,7 @@ interface ArticleRow {
   modified_by: string;
   modified_by_name: string;
   version: number;
+  thumbnail_image_id: string | null;
 }
 
 interface ArticleRevisionRow {
@@ -70,6 +71,7 @@ interface ArticleRevisionRow {
   revised_by: string;
   revised_by_name: string;
   version: number;
+  thumbnail_image_id: string | null;
 }
 
 function resolvedTags(ownerAlias: string) {
@@ -83,19 +85,30 @@ function resolvedTags(ownerAlias: string) {
   ), '[]'::jsonb)`;
 }
 
+/**
+ * The thumbnail's upload ID while its image exists (3.1.0): a deleted image's
+ * ID stays in the column (UPL-4, migration 0026) and reads as none.
+ */
+function liveThumbnail(alias: string) {
+  return `(SELECT ti.id FROM article_images ti WHERE ti.id = ${alias}.thumbnail_image_id) AS thumbnail_image_id`;
+}
+
+/** The URL path an image is read at, as `imageUrl()` in `server/images.ts` gives it. */
+const thumbnailUrl = (id: string | null) => (id ? `/api/images/${id}` : null);
+
 const baseSelect = `
   a.id, a.title, a.content, a.tag_ids, ${resolvedTags('a')} AS tags,
   a.visibility, a.is_pinned, a.is_protected, a.is_verified,
   a.created_at, a.created_by, creator.display_name AS created_by_name,
   a.updated_at, a.modified_by, editor.display_name AS modified_by_name,
-  a.version
+  a.version, ${liveThumbnail('a')}
 `;
 
 const revisionSelect = `
   r.article_id, r.title, r.content, r.tag_ids, ${resolvedTags('r')} AS tags,
   r.visibility, r.is_pinned, r.is_protected, r.is_verified,
   r.revised_at, r.revised_by, editor.display_name AS revised_by_name,
-  r.version
+  r.version, ${liveThumbnail('r')}
 `;
 
 function iso(value: Date | string) {
@@ -119,6 +132,7 @@ function toArticle(row: ArticleRow): ArticleRecord {
     modifiedBy: row.modified_by,
     modifiedByName: row.modified_by_name,
     version: row.version,
+    thumbnail: thumbnailUrl(row.thumbnail_image_id),
   };
 }
 
@@ -136,6 +150,7 @@ function toRevision(row: ArticleRevisionRow): ArticleRevisionRecord {
     revisedBy: row.revised_by,
     revisedByName: row.revised_by_name,
     version: row.version,
+    thumbnail: thumbnailUrl(row.thumbnail_image_id),
   };
 }
 
@@ -165,9 +180,11 @@ export async function upsertActor(client: Pick<pg.PoolClient, 'query'>, actor: A
 async function recordRevision(client: pg.PoolClient, id: string) {
   await client.query(
     `INSERT INTO article_revisions (
-       article_id, version, title, content, tag_ids, visibility, is_pinned, is_protected, is_verified, revised_at, revised_by
+       article_id, version, title, content, tag_ids, visibility, is_pinned, is_protected, is_verified, revised_at, revised_by,
+       thumbnail_image_id
      )
-     SELECT id, version, title, content, tag_ids, visibility, is_pinned, is_protected, is_verified, updated_at, modified_by
+     SELECT id, version, title, content, tag_ids, visibility, is_pinned, is_protected, is_verified, updated_at, modified_by,
+       thumbnail_image_id
      FROM articles
      WHERE id = $1`,
     [id],
@@ -279,7 +296,7 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
            a.visibility, a.is_pinned, a.is_protected, a.is_verified,
            a.created_at, a.created_by, creator.display_name AS created_by_name,
            a.updated_at, a.modified_by, editor.display_name AS modified_by_name,
-           a.version, ${sortKeys[query.sort]} AS sort_key
+           a.version, ${liveThumbnail('a')}, ${sortKeys[query.sort]} AS sort_key
          FROM articles a
          JOIN app_users creator ON creator.user_id = a.created_by
          JOIN app_users editor ON editor.user_id = a.modified_by
@@ -309,6 +326,7 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
         modifiedBy: row.modified_by,
         modifiedByName: row.modified_by_name,
         version: row.version,
+        thumbnail: thumbnailUrl(row.thumbnail_image_id),
       })),
       next: dataResult.rows.length > query.limit && last ? { isPinned: last.is_pinned, value: last.sort_key, id: last.id } : null,
       total: Number(countResult.rows[0]?.count ?? 0),
@@ -368,10 +386,10 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
       await upsertActor(client, actor);
       await lockTagIds(client, input.tagIds);
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO articles (id, title, content, tag_ids, visibility, created_by, modified_by)
-         VALUES ($6, $1, $2, $3::uuid[], $4::jsonb, $5, $5)
+        `INSERT INTO articles (id, title, content, tag_ids, visibility, created_by, modified_by, thumbnail_image_id)
+         VALUES ($6, $1, $2, $3::uuid[], $4::jsonb, $5, $5, $7::uuid)
          RETURNING id`,
-        [input.title, input.content, input.tagIds, JSON.stringify(input.visibility ?? 'Internal'), actor.sub, randomUUID()],
+        [input.title, input.content, input.tagIds, JSON.stringify(input.visibility ?? 'Internal'), actor.sub, randomUUID(), input.thumbnailImageId ?? null],
       );
       await recordRevision(client, inserted.rows[0].id);
       await client.query('COMMIT');
@@ -399,14 +417,17 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
              visibility = $4::jsonb,
              modified_by = $5,
              updated_at = now(),
-             version = version + 1
+             version = version + 1,
+             -- Left out, the thumbnail stays: a client that predates it never removes it.
+             thumbnail_image_id = CASE WHEN $10::boolean THEN $11::uuid ELSE thumbnail_image_id END
          WHERE id = $6
            AND version = $7
            AND (NOT is_protected OR $8::boolean)
            AND ${visibilityLevelSql('$4::jsonb')} <= $9::integer
            AND ${visibilityLevelSql('visibility')} <= $9::integer
          RETURNING id`,
-        [input.title, input.content, tagIds, JSON.stringify(input.visibility ?? 'Internal'), actor.sub, id, input.version, actor.role === 'Moderator', actor.securityLevel],
+        [input.title, input.content, tagIds, JSON.stringify(input.visibility ?? 'Internal'), actor.sub, id, input.version, actor.role === 'Moderator', actor.securityLevel,
+          input.thumbnailImageId !== undefined, input.thumbnailImageId ?? null],
       );
       if (updated.rows[0]) await recordRevision(client, updated.rows[0].id);
       await client.query('COMMIT');
@@ -511,6 +532,7 @@ export class PostgresArticleRepository implements ArticleRepository, TagReposito
              is_pinned = r.is_pinned,
              is_protected = r.is_protected,
              is_verified = r.is_verified,
+             thumbnail_image_id = r.thumbnail_image_id,
              modified_by = $4,
              updated_at = now(),
              version = a.version + 1
