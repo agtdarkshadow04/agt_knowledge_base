@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
+## [3.1.1] - Unreleased
+
+### Fixed
+
+- **Starting after the server was killed during a backup or restore:** if the process, container or machine went down
+  while a backup or restore ran, every later start waited forever without a message, in every version since 2.0.0. The
+  server now notices that nobody runs the operation any more (spec BAK-12). After a backup, which changes nothing, it
+  starts normally. After a restore, the data may be half restored, so it refuses to start, writes
+  `restore-failed.json` and names the pre-restore backup to put back (BAK-11). A process that waits for another one's
+  restore refuses too when that restore fails, instead of waiting forever.
+- **README, *Recovering from a failed restore*:** the steps now also put back the images, which a restore replaces
+  together with the database, give the commands for Docker Compose and for a local installation, and clear the state
+  an older version left behind.
+
 ## [3.1.0] - 2026-12-27
 
 ### Upgrade notes
