@@ -135,9 +135,9 @@ The sidebar choice is remembered in `src/lib/preferences.ts` (FE-3). Focus stays
 `scroll-margin-top` of the title and headings (#78, #85) drops to a small margin, the Contents sidebar sticks at the
 top, and the editor's pinned toolbar (#80) pins to the top of the screen.
 
-**Front page filters.** Search, **Tag** and **Sort** stay visible. Visibility, pinned, protection and verification
+**Front page filters (done).** Search, **Tag** and **Sort** stay visible. Visibility, pinned, protection and verification
 move into a native `<details>` whose summary reads **Filters (n)** with the number of active filters; it opens by
-itself when one is set, and **Clear filters** sits next to it (as `LogSearch.tsx` in the HTF Operations Log).
+itself when one is set, and **Clear filters** sits at the end of its fields (as `LogSearch.tsx` in the HTF Operations Log).
 
 **Site header.** Browse, New article, Tags and Settings show their labels on wide screens (the breakpoint
 is chosen so the header never wraps at 2× text) and stay icon buttons with `aria-label`s on narrow ones. The

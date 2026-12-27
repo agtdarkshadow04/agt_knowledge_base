@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { auth, editor, moderator } from './fixtures';
+import { auth, editor, expectAccessible, expectNoHorizontalScroll, moderator, preferences } from './fixtures';
 
 /**
  * The public knowledge base (TEST-6): the article list's filters and cursor
@@ -20,11 +20,53 @@ test.describe('article list', () => {
 
   test('defaults the verification filter to all articles, and loads a numeric AGT visibility filter', async ({ page }) => {
     await page.goto('/');
+    // With no filter set, the filters wait in the closed Filters disclosure (3.1.0).
+    await page.getByText('Filters', { exact: true }).click();
     await expect(page.getByRole('combobox', { name: 'Verified' })).toHaveValue('all');
     const request = page.waitForRequest((candidate) => new URL(candidate.url()).pathname === '/api/articles');
     await page.goto('/?visibility=0');
     expect(new URL((await request).url()).searchParams.get('visibility')).toBe('0');
     await expect(page.getByRole('combobox', { name: 'Visibility' })).toHaveValue('0');
+  });
+
+  test('keeps the less used filters in a Filters disclosure that counts them and clears them (3.1.0)', async ({ page }) => {
+    await page.goto('/?search=Waypoint');
+    const details = page.locator('details.filter-details');
+    const summary = details.locator('summary');
+    await expect(summary).toHaveText('Filters');
+    await expect(details).not.toHaveAttribute('open');
+    await expect(page.getByRole('combobox', { name: 'Pin status' })).toBeHidden();
+    // Search, Tag and Sort stay in view.
+    for (const name of ['Search title and content', 'Tag', 'Sort by']) await expect(page.getByRole(name === 'Search title and content' ? 'textbox' : 'combobox', { name })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
+
+    // Setting one counts it, from the keyboard too.
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('combobox', { name: 'Verified' }).selectOption('verified');
+    await expect(summary).toHaveText('Filters (1)');
+    await page.getByRole('combobox', { name: 'Pin status' }).selectOption('pinned');
+    await expect(summary).toHaveText('Filters (2)');
+    await expectAccessible(page, 'open Filters');
+
+    // A link with filters opens the disclosure by itself.
+    await page.goto('/?search=Waypoint&protection=protected');
+    await expect(details).toHaveAttribute('open', '');
+    await expect(summary).toHaveText('Filters (1)');
+
+    // Clear filters keeps the search.
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(summary).toHaveText('Filters');
+    await expect(page).toHaveURL(/\?search=Waypoint$/);
+    await expect(page.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
+  });
+
+  test('fits the Filters disclosure at 300 px with the 2× text size', async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 800 });
+    await preferences(page, { fontScale: '2' });
+    await page.goto('/?pinned=pinned&verification=verified');
+    await expect(page.locator('details.filter-details summary')).toHaveText('Filters (2)');
+    await expectNoHorizontalScroll(page, 'Filters at 300 px and 2× text');
   });
 
   test('shows the total, and loads the next page with the cursor (API-8)', async ({ page }) => {

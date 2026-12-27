@@ -61,9 +61,15 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .input-with-icon { position: relative; display: block; }
 .input-with-icon svg { position: absolute; top: 50%; left: 0.8rem; width: 1rem; transform: translateY(-50%); color: var(--agt-orange); pointer-events: none; }
 .input-with-icon input { padding-left: 2.4rem; }
-.sort-row { display: flex; align-items: end; justify-content: flex-end; gap: 0.75rem; margin-top: 1rem; }
-.sort-row label { display: grid; gap: 0.3rem; color: #918a82; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.11em; text-transform: uppercase; }
-.sort-row select { min-width: min(10rem, 100%); min-height: 2.35rem; padding-block: 0.45rem; }
+.filter-bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem; margin-top: 1rem; }
+.filter-details { flex: 1 1 18rem; min-width: 0; }
+.filter-details summary { width: fit-content; max-width: 100%; min-height: 2.35rem; padding: 0.5rem 0.9rem; border: 1px solid rgba(255, 180, 81, 0.25); border-radius: 0.55rem; color: var(--agt-orange); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.11em; text-transform: uppercase; cursor: pointer; overflow-wrap: anywhere; }
+.filter-details summary:hover { border-color: rgba(255, 180, 81, 0.45); }
+.filter-details summary:focus-visible { outline: 2px solid var(--agt-orange); outline-offset: 2px; }
+.filter-details-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin-top: 0.75rem; }
+.sort-row { display: flex; align-items: end; justify-content: flex-end; gap: 0.75rem; margin-left: auto; }
+.sort-row label, .filter-details-fields label { display: grid; gap: 0.3rem; color: #918a82; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.11em; text-transform: uppercase; }
+.sort-row select, .filter-details-fields select { min-width: min(10rem, 100%); min-height: 2.35rem; padding-block: 0.45rem; }
 .results-section { margin-top: clamp(3rem, 7vw, 6rem); }
 .results-heading { margin-bottom: 1.25rem; }
 .results-heading h2 { margin: 0; font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 400; }
@@ -397,8 +403,10 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
   .page { padding-block: 2.5rem; }
   .hero-heading, .article-title-row, .editor-header, .results-heading { align-items: flex-start; flex-direction: column; }
   .filter-form { grid-template-columns: 1fr; }
-  .sort-row { align-items: stretch; flex-direction: column; }
-  .sort-row select { width: 100%; }
+  .sort-row { align-items: stretch; flex-direction: column; width: 100%; margin-left: 0; }
+  .sort-row select, .filter-details-fields select { width: 100%; }
+  .filter-details { flex-basis: 100%; }
+  .filter-details-fields { align-items: stretch; flex-direction: column; }
   .article-grid { grid-template-columns: minmax(0, 1fr); }
   .article-card { overflow-wrap: anywhere; }
   .article-card { min-height: 15rem; }

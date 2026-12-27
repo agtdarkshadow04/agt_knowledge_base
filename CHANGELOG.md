@@ -56,6 +56,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **Fewer controls on the front page:** search, **Tag** and **Sort by** stay in view; the visibility, pin,
+  protection and verification filters move into a **Filters** disclosure whose label counts the ones set
+  (**Filters (2)**). It opens by itself when a filter is set, including from a link, and **Clear filters** resets
+  them, keeping the search and tag.
 - **Short screens:** on windows at most 500 px tall, such as a phone in landscape, the site header scrolls away
   instead of staying on screen. Headings reached from Contents and the Contents sidebar sit near the top, and the
   editor's Save bar and visual toolbar pin to the top of the window while writing.

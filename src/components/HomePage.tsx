@@ -126,6 +126,18 @@ export function HomePage() {
     setSearchParams(searchParamsWith(searchParams, String(data.get('search') ?? '')));
   }
 
+  // The filters in the Filters disclosure (3.1.0); search and tag are counted only by hasFilters.
+  const activeFilters = [params.visibility, params.pinned, params.protection, params.verification].filter((value) => value !== 'all').length;
+  const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
+  useEffect(() => {
+    if (activeFilters > 0) setFiltersOpen(true);
+  }, [activeFilters]);
+  function clearFilters() {
+    const next = new URLSearchParams(searchParams);
+    for (const key of ['visibility', 'pinned', 'protection', 'verification']) next.delete(key);
+    next.delete('page');
+    setSearchParams(next);
+  }
   const hasFilters = Boolean(params.search || params.tagId || params.visibility !== 'all' || params.pinned !== 'all' || params.protection !== 'all' || params.verification !== 'all');
   const selectedTagMissing = Boolean(params.tagId && !tags.some((tag) => tag.id === params.tagId));
 
@@ -176,56 +188,65 @@ export function HomePage() {
           </label>
           <button className="button button-primary" type="submit">{t.home.submit}</button>
         </form>
-        <div className="sort-row">
-          <label>{t.home.visibility}
-            <select value={params.visibility} onChange={(event) => updateParam('visibility', event.target.value)}>
-              <option value="all">{t.home.allVisible}</option>
-              <optgroup label={t.visibility.agtGroup}>
-                {agtVisibilityOptions.map((option) => <option key={option.value} value={visibilityFilterValue(option.value)}>{t.visibility[option.className]}</option>)}
-              </optgroup>
-              <optgroup label={t.visibility.legacyGroup}>
-                {legacyVisibilityOptions.map((option) => <option key={option.value} value={visibilityFilterValue(option.value)}>{t.visibility[option.className]}</option>)}
-              </optgroup>
-            </select>
-          </label>
-          <label>{t.home.pinStatus}
-            <select value={params.pinned} onChange={(event) => updateParam('pinned', event.target.value)}>
-              <option value="all">{t.home.allArticles}</option>
-              <option value="pinned">{t.home.pinnedOnly}</option>
-            </select>
-          </label>
-          <label>{t.home.protection}
-            <select value={params.protection} onChange={(event) => updateParam('protection', event.target.value)}>
-              <option value="all">{t.home.allArticles}</option>
-              <option value="unprotected">{t.home.unprotected}</option>
-              <option value="protected">{t.home.protected}</option>
-            </select>
-          </label>
-          <label>{t.home.verified}
-            <select value={params.verification} onChange={(event) => updateParam('verification', event.target.value)}>
-              <option value="all">{t.home.all}</option>
-              <option value="verified">{t.home.verifiedOnly}</option>
-              <option value="unverified">{t.home.unverifiedOnly}</option>
-            </select>
-          </label>
-          <label>{t.home.sortBy}
-            <select value={params.sort} onChange={(event) => updateParam('sort', event.target.value)}>
-              <option value="modifiedAt">{t.home.sortModified}</option>
-              <option value="createdAt">{t.home.sortCreated}</option>
-              <option value="title">{t.home.sortTitle}</option>
-              {params.search && <option value="relevance">{t.home.sortRelevance}</option>}
-            </select>
-          </label>
-          {/* Relevance always lists the best match first, so it has no direction (#82). */}
-          {params.sort !== 'relevance' && <button
-            className="button button-ghost compact"
-            type="button"
-            onClick={() => updateParam('direction', params.direction === 'asc' ? 'desc' : 'asc')}
-            title={params.direction === 'asc' ? t.home.sortDescending : t.home.sortAscending}
-          >
-            {params.direction === 'asc' ? <ArrowUpIcon aria-hidden="true" /> : <ArrowDownIcon aria-hidden="true" />}
-            {params.direction === 'asc' ? t.home.ascending : t.home.descending}
-          </button>}
+        {/* 3.1.0: Search, Tag and Sort stay in view; the other filters wait in a disclosure that opens when one is set. */}
+        <div className="filter-bar">
+          <details className="filter-details" open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}>
+            <summary>{activeFilters ? formatTranslation(t.home.filtersActive, { count: number(activeFilters) }) : t.home.filters}</summary>
+            <div className="filter-details-fields">
+              <label>{t.home.visibility}
+                <select value={params.visibility} onChange={(event) => updateParam('visibility', event.target.value)}>
+                  <option value="all">{t.home.allVisible}</option>
+                  <optgroup label={t.visibility.agtGroup}>
+                    {agtVisibilityOptions.map((option) => <option key={option.value} value={visibilityFilterValue(option.value)}>{t.visibility[option.className]}</option>)}
+                  </optgroup>
+                  <optgroup label={t.visibility.legacyGroup}>
+                    {legacyVisibilityOptions.map((option) => <option key={option.value} value={visibilityFilterValue(option.value)}>{t.visibility[option.className]}</option>)}
+                  </optgroup>
+                </select>
+              </label>
+              <label>{t.home.pinStatus}
+                <select value={params.pinned} onChange={(event) => updateParam('pinned', event.target.value)}>
+                  <option value="all">{t.home.allArticles}</option>
+                  <option value="pinned">{t.home.pinnedOnly}</option>
+                </select>
+              </label>
+              <label>{t.home.protection}
+                <select value={params.protection} onChange={(event) => updateParam('protection', event.target.value)}>
+                  <option value="all">{t.home.allArticles}</option>
+                  <option value="unprotected">{t.home.unprotected}</option>
+                  <option value="protected">{t.home.protected}</option>
+                </select>
+              </label>
+              <label>{t.home.verified}
+                <select value={params.verification} onChange={(event) => updateParam('verification', event.target.value)}>
+                  <option value="all">{t.home.all}</option>
+                  <option value="verified">{t.home.verifiedOnly}</option>
+                  <option value="unverified">{t.home.unverifiedOnly}</option>
+                </select>
+              </label>
+              {activeFilters > 0 && <button className="button button-ghost compact" type="button" onClick={clearFilters}>{t.home.clearFilters}</button>}
+            </div>
+          </details>
+          <div className="sort-row">
+            <label>{t.home.sortBy}
+              <select value={params.sort} onChange={(event) => updateParam('sort', event.target.value)}>
+                <option value="modifiedAt">{t.home.sortModified}</option>
+                <option value="createdAt">{t.home.sortCreated}</option>
+                <option value="title">{t.home.sortTitle}</option>
+                {params.search && <option value="relevance">{t.home.sortRelevance}</option>}
+              </select>
+            </label>
+            {/* Relevance always lists the best match first, so it has no direction (#82). */}
+            {params.sort !== 'relevance' && <button
+              className="button button-ghost compact"
+              type="button"
+              onClick={() => updateParam('direction', params.direction === 'asc' ? 'desc' : 'asc')}
+              title={params.direction === 'asc' ? t.home.sortDescending : t.home.sortAscending}
+            >
+              {params.direction === 'asc' ? <ArrowUpIcon aria-hidden="true" /> : <ArrowDownIcon aria-hidden="true" />}
+              {params.direction === 'asc' ? t.home.ascending : t.home.descending}
+            </button>}
+          </div>
         </div>
       </section>
 
