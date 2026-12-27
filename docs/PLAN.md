@@ -12,9 +12,10 @@ step 1 of 3.1.0, v8.0.0 after it.
 
 | Release | Content | Why |
 | --- | --- | --- |
-| **3.1.0** (minor) | Spec 8.0.0, thumbnails, the UX items, article feedback (#88), member routes under `/api/member/` | All additive (VER-4). Its *Deprecated* section also lists, again, everything 3.0.0 deprecated |
-| **4.0.0** (major) | Only the removals | VER-10 lets a major remove an item only after an earlier **minor** release listed it as deprecated. 3.0.0 is a major, so it does not count: 4.0.0 must come after 3.1.0 |
-| 3.2.0 or later | Comments on articles (#89) | A large feature with nine open design points; it also builds on 3.1.0's upload uses (UPL-2) if comments may hold images |
+| **3.1.0** (minor) | Spec 8.0.0, thumbnails, the UX items, the editor fixes (#120, #121, #122, #124), article feedback (#88), member routes under `/api/member/` | All additive (VER-4). Its *Deprecated* section also lists, again, everything 3.0.0 deprecated |
+| **4.0.0** (major) | The removals, then comments on articles (#89) and saved drafts (#123) | VER-10 lets a major remove an item only after an earlier **minor** release listed it as deprecated. 3.0.0 is a major, so it does not count: 4.0.0 must come after 3.1.0. The two features are additive, but each still has open design points, and 3.1.0 is the only minor before 4.0.0: in 3.1.0 they would delay the deprecations, and so 4.0.0 too |
+
+There is no 3.2.0: every 3.x item is in 3.1.0 or 4.0.0 (decided 2026-12-27).
 
 ## Decisions (2026-12-07)
 
@@ -27,10 +28,19 @@ step 1 of 3.1.0, v8.0.0 after it.
 | **Tag filter stays visible** | Members browse by tag; only the rarer filters collapse |
 | **Thumbnails on cards only** | Not on the article page. Chosen explicitly by the editor; no first-image fallback |
 | **#88: "Was this helpful? Yes / No"** (option b) | It finds articles that need work. The question ends the article; the counts are on a Moderators-only **Feedback** page, built like Tags |
-| **#89 moves to 3.2.0** | Its open points are settled on the issue first |
+| ~~**#89 moves to 3.2.0**~~ | Replaced on 2026-12-27: #89 is in 4.0.0 |
 | **Header buttons get visible labels on wide screens** | Icon-only, with their `aria-label`, on narrow screens as now |
 | **The site header stops sticking on short screens** | `max-height: 500px`, i.e. phones in landscape |
 | **Member-only routes move under `/api/member/` in 3.1.0** (MEM-6) | 3.1.0 is the only minor release before 4.0.0, so it is the only chance to deprecate the old paths for 4.0.0 to remove (VER-10). Otherwise they would stay until 5.0.0 |
+
+## Decisions (2026-12-27)
+
+| Decision | What follows |
+| --- | --- |
+| **No 3.2.0; 3.x does not fold into 4.0.0** | 3.1.0 ships as planned, then 4.0.0. Every 3.x item is in one of them |
+| **The editor fixes (#120, #121, #122, #124) in 3.1.0** | Fixes and small changes members meet every day, all additive: step 3b |
+| **Comments (#89) and saved drafts (#123) in 4.0.0** | Additive features with open design points; 4.0.0 removes first, then adds them, each a PR of its own |
+| **SEC-9 field code (open question 1): `not_allowed`, with `image_unavailable` as a deprecated reason** | 3.1.0 sends field code `not_allowed` with `params.reason: 'image_unavailable'` and lists the old code under *Deprecated*; 4.0.0 drops the reason |
 
 ## 3.1.0
 
@@ -126,6 +136,23 @@ itself when one is set, and **Clear filters** sits next to it (as `LogSearch.tsx
 is chosen so the header never wraps at 2× text) and stay icon buttons with `aria-label`s on narrow ones. The
 separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
 
+### Step 3b: editor fixes
+
+- **#124 Underline:** the visual editor offers **Bold** and **Italic** only
+  (`<BoldItalicUnderlineToggles options={['Bold', 'Italic']} />`). Markdown has no underline, and the `<u>` tags
+  MDXEditor wrote are shown as text (SEC-12). Stored articles are not rewritten.
+- **#121 Error context:** content refused for raw HTML, JSX or an MDX `import`/`export` gets its own field code
+  (`html_not_allowed`, `mdx_not_allowed`) with `params` naming the first offending tag or statement and its line,
+  instead of the generic `invalid_format`; the editor says what to remove and where. Additive (new field codes and
+  params), in all 10 locales.
+- **#120 Save feedback:** a refused save shows an error summary at the top of the editor (`role="alert"`, focused),
+  listing each error with a link to its field, next to the field errors; a successful save announces itself in the
+  status region before the article opens. The Save button shows that it is busy and never fails silently.
+- **#122 Markdown guide:** the toolbar's guide opens in an in-app **Markdown help** dialog (A11Y-2) instead of an
+  external page, so following it can never leave the editor (on Android Chrome the external link opened in the same
+  tab and the edits were lost). It covers what the renderer shows (SEC-12), works offline, and has a link to the full
+  guide for reading after saving.
+
 ### Step 4: article feedback (#88, option b)
 
 - **Question:** "Was this helpful?" at the end of the article, next to **Back to top**: **Yes** and **No** buttons
@@ -178,7 +205,7 @@ path under `/api/member/` that behaves exactly the same, and the old path stays 
 
 ## 4.0.0
 
-Only the removals that 3.1.0 lists as deprecated, closing the last *To fix* row of `AGENTS.md`:
+First the removals that 3.1.0 lists as deprecated, closing the last *To fix* row of `AGENTS.md`:
 
 - the 2.x `/api/admin/users` routes (their MEM-7 replacements are `/api/admin/members`) and `sub` beside `id`;
 - `PATCH /api/articles/{id}/protection`, `/pinning`, `/verification` (replaced by `POST`, API-2);
@@ -186,14 +213,20 @@ Only the removals that 3.1.0 lists as deprecated, closing the last *To fix* row 
 - `createdBy`/`modifiedBy` in public article responses (API-3);
 - the member-only routes outside `/api/member/` that step 5 replaced (MEM-6);
 - their `replacedBy` route entries, `legacyCode`s that end with them, tests, OpenAPI entries and `docs/API.md`
-  sections; upgrade notes with every removal and its replacement.
+  sections; upgrade notes with every removal and its replacement;
+- `params.reason: 'image_unavailable'` beside SEC-9's `not_allowed`.
+
+Then two features, each a PR of its own, once its open points are settled on its issue:
+
+- **Comments on articles (#89).** The nine design points on the issue come first. If comments may show images, each
+  comment is an upload use (UPL-2) with the same reference check as articles (SEC-9).
+- **Saved drafts (#123).** Proposed: server-side drafts, private to their author, under `/api/member/drafts`. A draft
+  is an upload use (UPL-2, as spec TEST-4 counts drafts), so its images do not expire after 24 hours; a draft kept
+  only in browser storage could not hold them, and would be lost with the browser. Drafts are in backups.
 
 ## Open questions
 
-1. **SEC-9 field code.** Spec 8.0.0 refuses a reference to an unreadable upload with field code `not_allowed`; the
-   KB sends `image_unavailable`. Proposed: 3.1.0 sends `not_allowed` and lists `image_unavailable` under
-   *Deprecated*, keeping it in `params.reason` so the UI can still say why; 4.0.0 drops the reason. Alternative:
-   switch at once, since only the KB's own UI reads it.
+1. ~~**SEC-9 field code.**~~ Decided 2026-12-27: `not_allowed` with a deprecated `params.reason` (see *Decisions*).
 2. **Header breakpoint for labels:** settled during step 3 by measuring at 2× text.
 
 ## Tests (every step)
