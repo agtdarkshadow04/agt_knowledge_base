@@ -84,7 +84,7 @@ export function auditHook(logs: Pick<LogSink, 'audit' | 'ipHash'>) {
       actor,
       ipHash: logs.ipHash(request.ip),
       client: request.headers['x-agt-client'] === 'web' ? 'web' : 'api',
-      action: route.operationId,
+      action: route.auditAction ?? route.operationId,
       method: route.method,
       route: request.routeOptions.url ?? route.path,
       targetType: target.targetType ?? null,

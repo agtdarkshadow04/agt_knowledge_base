@@ -71,7 +71,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   have paths under `/api/member/`, for example `POST /api/member/articles` and `POST /api/member/images`. They behave
   exactly as before, with the same session, CSRF header, rate limits and answers; the member UI uses them. The
   OpenAPI document gives them new operation IDs (`createMemberArticle`, `uploadMemberImage`, …), and the old paths
-  keep theirs.
+  keep theirs. The audit log keeps one action per operation: both paths log the old name (`createArticle`,
+  `uploadImage`, …), and the entry's `route` shows which path was called.
 - **Site header:** **Browse articles**, **New article**, **Manage tags**, **Sign in** and **Settings** show their
   labels wherever the header has room for them on one line, in the reader's language and text size, and are icon
   buttons otherwise. The separate **Sign out** icon is gone: Sign out is in the account dialog (spec MEM-8).

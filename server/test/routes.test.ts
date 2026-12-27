@@ -227,6 +227,9 @@ describe('route table', () => {
       for (const key of ['auth', 'writesData', 'rateLimit', 'maxBodyBytes', 'multipart', 'csrf', 'tag', 'params', 'querystring', 'body', 'response'] as const) {
         assert.deepEqual(entry[key], replacement[key], `${entry.routeKey}: ${key}`);
       }
+      // Both paths log the old path's action, so the audit log's action filter finds the operation on either (LOG-10).
+      assert.equal(replacement.auditAction, entry.operationId, `${replacement.routeKey}: auditAction`);
+      assert.equal(entry.auditAction, undefined, entry.routeKey);
     }
   });
 

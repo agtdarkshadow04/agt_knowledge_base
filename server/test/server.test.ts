@@ -745,6 +745,16 @@ describe('audit log (LOG-10, LOG-11, LOG-14)', () => {
     assert.doesNotMatch(JSON.stringify(logs.written[0]), /Enough Markdown content/);
   });
 
+  it('audits a moved member route with the action its deprecated path logs, and the path it was called on (MEM-6)', async () => {
+    for (const path of ['/api/member/articles', '/api/articles']) {
+      mocks.handleRequest.mock.mockImplementationOnce(async () => ({ statusCode: 201, headers: {}, body: '{}' }));
+      await send('POST', path, { headers: moderatorToken, body: JSON.stringify(article) });
+    }
+    await eventually(() => logs.written.length === 2);
+    assertMatches(logs.written[0], { action: 'createArticle', route: '/api/member/articles', outcome: 'success' });
+    assertMatches(logs.written[1], { action: 'createArticle', route: '/api/articles', outcome: 'success' });
+  });
+
   it('audits failures with the error code and failed field names, never the values', async () => {
     await send('PUT', '/api/articles/00000000-0000-4000-8000-000000000001', { headers: moderatorToken, body: JSON.stringify({ title: 1 }) });
     await eventually(() => logs.written.length === 1);
