@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import type { FeedbackList } from '../lib/api';
+import { appendFeedbackPage } from '../lib/feedback';
 import { listArticleFeedback } from '../lib/memberApi';
 import { routeHref } from '../lib/routes';
 import { useI18n } from './I18n';
@@ -36,7 +37,7 @@ export function FeedbackPage() {
     setError('');
     try {
       const next = await listArticleFeedback(started.nextCursor);
-      setList((current) => (current === started ? { ...next, items: [...started.items, ...next.items] } : current));
+      setList((current) => (current === started ? appendFeedbackPage(started, next) : current));
     } catch (cause) {
       setError(describe(cause));
     } finally {
