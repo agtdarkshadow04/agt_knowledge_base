@@ -56,6 +56,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **Site header:** **Browse articles**, **New article**, **Manage tags**, **Sign in** and **Settings** show their
+  labels wherever the header has room for them on one line, in the reader's language and text size, and are icon
+  buttons otherwise. The separate **Sign out** icon is gone: Sign out is in the account dialog (spec MEM-8).
 - **Fewer controls on the front page:** search, **Tag** and **Sort by** stay in view; the visibility, pin,
   protection and verification filters move into a **Filters** disclosure whose label counts the ones set
   (**Filters (2)**). It opens by itself when a filter is set, including from a link, and **Clear filters** resets

@@ -148,8 +148,9 @@ test.describe('moderation', () => {
     await page.goto(`/?article=${article.id}`);
     const groups = page.locator('.article-actions [role="group"]');
     await expect(groups).toHaveCount(3);
-    const names = await Promise.all((await groups.all()).map(async (group) => (await group.getAttribute('aria-labelledby'))!));
-    expect(await Promise.all(names.map((id) => page.locator(`#${id}`).textContent()))).toEqual(['Article', 'Download', 'Moderation']);
+    // Each group is named by its eyebrow heading.
+    await expect(page.locator('.article-actions .action-group > .eyebrow')).toHaveText(['Article', 'Download', 'Moderation']);
+    for (const id of ['actions-article', 'actions-download', 'actions-moderation']) await expect(page.locator(`[aria-labelledby="${id}"]`)).toHaveAttribute('role', 'group');
     await expect(page.getByRole('group', { name: 'Article' }).getByRole('link')).toHaveText(['Revision history', 'Edit article']);
     await expect(page.getByRole('group', { name: 'Download' }).getByRole('button')).toHaveText(['Markdown', 'PDF']);
     await expect(page.getByRole('group', { name: 'Moderation' }).getByRole('button')).toHaveText(['Pinned', 'Verified', 'Protected', 'Delete']);

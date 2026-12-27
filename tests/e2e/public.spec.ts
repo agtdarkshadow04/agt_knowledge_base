@@ -259,8 +259,9 @@ test.describe('member sign-in (FE-3)', () => {
     expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key !== 'agt_knowledge_base_settings'))).toEqual([]);
     // The session is the HttpOnly cookie, which survives a reload.
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    // Sign out is in the account dialog (MEM-8).
+    await page.getByRole('button', { name: `${editor.username} · Editor` }).click();
+    await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
@@ -290,8 +291,59 @@ test.describe('member sign-in (FE-3)', () => {
     const page = await context.newPage();
     await page.route('**/api/member/logout', (route) => route.abort());
     await page.goto('/');
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await page.getByRole('button', { name: `${editor.username} · Editor` }).click();
+    await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await context.close();
+  });
+});
+
+test.describe('site header (3.1.0)', () => {
+  test.use({ storageState: auth.moderator });
+
+  /** Whether the header's controls sit on the brand's line, in one row. */
+  async function headerOnOneLine(page: import('@playwright/test').Page) {
+    return page.evaluate(() => {
+      const brand = document.querySelector<HTMLElement>('.brand')!;
+      const nav = document.querySelector<HTMLElement>('.header-actions')!;
+      const tallest = Math.max(...[...nav.children].map((child) => (child as HTMLElement).offsetHeight));
+      return nav.offsetTop <= brand.offsetTop + brand.offsetHeight / 2 && nav.offsetHeight <= tallest * 1.5;
+    });
+  }
+
+  test('labels the buttons where they fit, keeps icons where they do not, and never wraps', async ({ page }) => {
+    const header = page.locator('.site-header');
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto('/');
+    await expect(header.getByRole('link', { name: 'Browse articles' })).toHaveText('Browse articles');
+    await expect(header.getByRole('link', { name: 'Manage tags' })).toHaveText('Manage tags');
+    await expect(header.getByRole('button', { name: 'Settings', exact: true })).toHaveText('Settings');
+    // Sign out is in the account dialog only (MEM-8).
+    await expect(header.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+    expect(await headerOnOneLine(page)).toBe(true);
+    await expectAccessible(page, 'labelled header');
+
+    await page.setViewportSize({ width: 900, height: 900 });
+    await expect(header.getByRole('link', { name: 'Browse articles' })).toHaveText('');
+    await expect(header.getByRole('link', { name: 'Browse articles' })).toHaveAttribute('title', 'Browse articles');
+    expect(await headerOnOneLine(page)).toBe(true);
+    // Labels come back once the window is wider again.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await expect(header.getByRole('link', { name: 'Browse articles' })).toHaveText('Browse articles');
+
+    for (const { language, fontScale } of [{ language: 'en', fontScale: '2' }, { language: 'fr', fontScale: '1' }, { language: 'fr', fontScale: '2' }]) {
+      await preferences(page, { language, fontScale });
+      for (const width of [1600, 1280, 1024, 800]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/');
+        await expect(page.locator('.header-actions > *').first()).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        // Once the fonts have loaded, labels never make the header wrap. (At 2× text even the icons need two lines
+        // below about 1,350 px, as before 3.1.0.)
+        await expect.poll(async () => await page.locator('.header-nav-button').count() === 0 || await headerOnOneLine(page),
+          `${language} at ${fontScale}× text, ${width} px`).toBe(true);
+        if (fontScale === '1' && width === 1600) await expect(page.locator('.header-nav-button').first(), 'labels where they fit').toBeVisible();
+      }
+    }
   });
 });

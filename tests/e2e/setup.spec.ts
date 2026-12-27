@@ -42,7 +42,8 @@ for (const [name, member] of [['moderator', moderator], ['editor', editor]] as c
     await page.getByLabel('Username or email').fill(member.username);
     await page.getByLabel('Password', { exact: true }).fill(member.password);
     await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+    // MEM-8: signed in, the header shows the account button with the username and role.
+    await expect(page.getByRole('button', { name: new RegExp(`^${member.username} · `) })).toBeVisible();
     await page.context().storageState({ path: auth[name] });
   });
 }

@@ -139,8 +139,9 @@ top, and the editor's pinned toolbar (#80) pins to the top of the screen.
 move into a native `<details>` whose summary reads **Filters (n)** with the number of active filters; it opens by
 itself when one is set, and **Clear filters** sits at the end of its fields (as `LogSearch.tsx` in the HTF Operations Log).
 
-**Site header.** Browse, New article, Tags and Settings show their labels on wide screens (the breakpoint
-is chosen so the header never wraps at 2× text) and stay icon buttons with `aria-label`s on narrow ones. The
+**Site header (done).** Browse, New article, Tags and Settings show their labels on wide screens (*changed while
+building it:* no fixed breakpoint; the header measures whether the labels fit on one line, as the longest locale needs
+about 78rem at 1× text and media queries ignore the text size, so labels never make it wrap) and stay icon buttons with `aria-label`s on narrow ones. The
 separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
 
 ### Step 3b: editor fixes

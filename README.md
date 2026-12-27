@@ -445,7 +445,7 @@ A Moderator at a low security level moderates only the articles that level lets 
 Editors and Moderators are member accounts that sign in from the sign-in button in the header (`/?view=login`). Once
 signed in, the account button in the header shows their username and role; it opens the **Account** dialog with their
 details, **Sign out**, **Sign out on all devices** (after a confirmation, it ends every session of theirs on every device and browser, for example after losing a phone) and, for local members, **Change password** (the current password is needed, and every other
-session of theirs is signed out). Members who sign in with their AGT account change their password at AGT IAM, which
+session of theirs is signed out); the header has no Sign out button of its own. The header's buttons (Browse articles, New article, Manage tags, Settings) show their labels where the header has room for them on one line, and are icon buttons otherwise. Members who sign in with their AGT account change their password at AGT IAM, which
 the dialog links to. The
 **Admin** is not a member role: it is the single installation account, which signs in only at `/admin` and manages
 member accounts, settings, statistics, and backups. It cannot sign in to the knowledge base or write articles; use a
