@@ -146,11 +146,46 @@ test.describe('as an editor', () => {
     expect(written).not.toContain('\\');
   });
 
+  test('opens the Markdown guide in the editor, keeping unsaved work (#122)', async ({ page }) => {
+    await page.goto('/?view=new');
+    await page.getByLabel('Title').fill('Unsaved guide check');
+    const guideButton = page.getByRole('button', { name: 'Markdown guide' });
+    await guideButton.click();
+    const dialog = page.getByRole('dialog', { name: 'Markdown guide' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('rowheader', { name: 'Bold text' })).toBeVisible();
+    await expect(dialog.getByRole('row', { name: /Bold text/ })).toContainText('A **bold** word');
+    await expect(dialog.getByRole('row', { name: /A block of code/ }).locator('pre')).toHaveText('```\nseveral lines\nof code\n```');
+    const full = dialog.getByRole('link', { name: 'markdownguide.org' });
+    await expect(full).toHaveAttribute('target', '_blank');
+    await expect(full).toHaveAttribute('rel', 'noopener noreferrer');
+    await expectAccessible(page, 'Markdown guide dialog');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expectDialogBehaviour(page, guideButton, 'Markdown guide');
+    // Still the editor, with the unsaved title.
+    await expect(page).toHaveURL(/view=new/);
+    await expect(page.getByLabel('Title')).toHaveValue('Unsaved guide check');
+  });
+
+  test('fits the Markdown guide into 300 px with 2× text (#122)', async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 700 });
+    await preferences(page, { fontScale: '2' });
+    await page.goto('/?view=new');
+    await page.getByRole('button', { name: 'Markdown guide' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Markdown guide' });
+    await expect(dialog).toBeVisible();
+    await expectNoHorizontalScroll(page, 'Markdown guide at 300 px, 2× text');
+    expect(await dialog.locator('table').evaluate((table) => table.scrollWidth - table.clientWidth), 'the table wraps').toBeLessThanOrEqual(0);
+    for (const part of ['.modal-scroll-region', '.modal-header', '']) {
+      const element = part ? dialog.locator(part) : dialog;
+      expect(await element.evaluate((node) => node.scrollWidth - node.clientWidth), `${part || 'the dialog'} does not scroll sideways`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('provides the toolbar actions as icon-only controls in the required order', async ({ page }) => {
     await page.goto('/?view=new');
-    const guide = page.getByRole('link', { name: 'Markdown guide' });
-    await expect(guide).toHaveAttribute('href', 'https://www.markdownguide.org/basic-syntax/');
-    await expect(guide).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('button', { name: 'Markdown guide' })).toBeVisible();
     expect(await page.locator('.editor-toolbar-actions > *').evaluateAll((controls) => controls.map((control) => control.getAttribute('title'))))
       .toEqual(['Markdown guide', 'Exit without saving', 'Save article', 'Show preview']);
     await expect(page.locator('[data-icon="eye"]')).toHaveCount(1);

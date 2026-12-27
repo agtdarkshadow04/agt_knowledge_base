@@ -89,6 +89,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   an MDX `import` or `export` statement `mdx_not_allowed` (`params.statement`, `params.line`), instead of
   `invalid_format`. The editor shows, for example, "Content contains raw HTML on line 3: <u>." What is refused is
   unchanged.
+- **The Markdown guide stays in the editor
+  ([#122](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/122)):** the editor's Markdown guide button
+  now opens a dialog that shows what to write for headings, emphasis, links, images, lists, quotes, code and tables,
+  and what the server refuses. Before, it linked to an external page, which Chrome on Android opened in the same tab,
+  losing unsaved edits. The dialog works offline and links to the full guide for later.
 - **Underline in the visual editor ([#124](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/124)):**
   Markdown has no underline, so underlined text was stored as `<u>` tags and the save was refused as raw HTML
   (SEC-12). The toolbar now offers Bold and Italic only, and underlining is taken off text however it gets there

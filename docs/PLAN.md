@@ -152,7 +152,7 @@ separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
   (focused, so it is read out and scrolled to), listing each error with a link to its field, next to the field errors; a browser test
   saves another member's image and sees SEC-9's text from `params.reason`; a successful save announces itself in the
   status region before the article opens. The Save button shows that it is busy and never fails silently.
-- **#122 Markdown guide:** the toolbar's guide opens in an in-app **Markdown help** dialog (A11Y-2) instead of an
+- **#122 Markdown guide** (done): the toolbar's guide opens in an in-app **Markdown guide** dialog (A11Y-2) instead of an
   external page, so following it can never leave the editor (on Android Chrome the external link opened in the same
   tab and the edits were lost). It covers what the renderer shows (SEC-12), works offline, and has a link to the full
   guide for reading after saving.

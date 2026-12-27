@@ -234,6 +234,15 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #ff6c6
 .error-summary p, .error-summary ul { margin: 0.4rem 0 0; }
 .error-summary ul { padding-left: 1.2rem; }
 .error-summary a { color: var(--agt-orange); overflow-wrap: anywhere; }
+/* #122: the editor's Markdown help. The table wraps its text rather than scrolling, down to 300px at 2× text. */
+.markdown-help-table table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
+.markdown-help-table th, .markdown-help-table td { padding: 0.45rem 0.4rem; overflow-wrap: anywhere; hyphens: auto; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.markdown-help-table thead th { color: var(--muted); font-size: 0.8rem; }
+.markdown-help-table tbody th { width: 40%; font-weight: 600; }
+.markdown-help-table code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.markdown-help-table pre { margin: 0; white-space: pre-wrap; }
+.markdown-help-dialog .modal-header > div { flex: 1; min-width: 0; }
+.markdown-help-dialog .modal-header h2 { overflow-wrap: break-word; }
 .save-state { padding: 0.35rem 0.6rem; border: 1px solid rgba(82, 196, 122, 0.35); border-radius: 999px; color: #8be5ab; font-size: 0.65rem; font-weight: 800; text-transform: uppercase; }
 .save-state.dirty { border-color: rgba(255, 180, 81, 0.4); color: var(--agt-orange); }
 .editor-fields { display: grid; grid-template-columns: 2fr 1fr; align-items: start; gap: 0.75rem 1rem; }
