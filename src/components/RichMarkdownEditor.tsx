@@ -4,6 +4,7 @@ import {
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
   CreateLink,
+  createRootEditorSubscription$,
   headingsPlugin,
   imagePlugin,
   InsertImage,
@@ -15,10 +16,12 @@ import {
   MDXEditor,
   type MDXEditorMethods,
   quotePlugin,
+  realmPlugin,
   thematicBreakPlugin,
   toolbarPlugin,
   UndoRedo,
 } from '@mdxeditor/editor';
+import { TextNode } from 'lexical';
 import { editorTranslation } from '../lib/editorTranslation';
 import { pastedMarkdown } from '../lib/markdownPaste';
 import { ImageDialog } from './ImageDialog';
@@ -87,6 +90,19 @@ function useMarkdownPaste(shell: RefObject<HTMLDivElement | null>, editor: RefOb
   }, [editor, shell]);
 }
 
+/**
+ * #124: Markdown has no underline, so MDXEditor would store underlined text as `<u>…</u>`, which the API refuses as
+ * raw HTML (SEC-12). The toolbar offers Bold and Italic only, and this transform takes underlining off any text
+ * however it got there: the Ctrl+U shortcut, or text pasted with formatting.
+ */
+const noUnderlinePlugin = realmPlugin({
+  init(realm) {
+    realm.pub(createRootEditorSubscription$, (theEditor) => theEditor.registerNodeTransform(TextNode, (node) => {
+      if (node.hasFormat('underline')) node.toggleFormat('underline');
+    }));
+  },
+});
+
 export function RichMarkdownEditor({ value, onChange }: RichMarkdownEditorProps) {
   const shell = useRef<HTMLDivElement>(null);
   const editor = useRef<MDXEditorMethods>(null);
@@ -116,12 +132,13 @@ export function RichMarkdownEditor({ value, onChange }: RichMarkdownEditorProps)
           // #81: Markdown typed in the visual editor (a link, `code`, **bold**, # heading, - list) becomes what it
           // stands for instead of literal text, which would be saved with backslashes. After the plugins it uses.
           markdownShortcutPlugin(),
+          noUnderlinePlugin(),
           toolbarPlugin({
             toolbarContents: () => (
               <>
                 <UndoRedo />
                 <BlockTypeSelect />
-                <BoldItalicUnderlineToggles />
+                <BoldItalicUnderlineToggles options={['Bold', 'Italic']} />
                 <ListsToggle />
                 <CreateLink />
                 <InsertImage />

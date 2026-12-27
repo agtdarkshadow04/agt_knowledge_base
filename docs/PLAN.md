@@ -139,7 +139,7 @@ separate **Sign out** icon goes: Sign out is in the account dialog (MEM-8).
 
 ### Step 3b: editor fixes
 
-- **#124 Underline:** the visual editor offers **Bold** and **Italic** only
+- **#124 Underline** (done): the visual editor offers **Bold** and **Italic** only
   (`<BoldItalicUnderlineToggles options={['Bold', 'Italic']} />`). Markdown has no underline, and the `<u>` tags
   MDXEditor wrote are shown as text (SEC-12). Stored articles are not rewritten.
 - **#121 Error context:** content refused for raw HTML, JSX or an MDX `import`/`export` gets its own field code

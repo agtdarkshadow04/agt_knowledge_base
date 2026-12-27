@@ -77,6 +77,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- **Underline in the visual editor ([#124](https://github.com/agtdarkshadow04/agt_knowledge_base/issues/124)):**
+  Markdown has no underline, so underlined text was stored as `<u>` tags and the save was refused as raw HTML
+  (SEC-12). The toolbar now offers Bold and Italic only, and underlining is taken off text however it gets there
+  (Ctrl+U, or text pasted with formatting). The editor declares `lexical`, which MDXEditor already uses, as its own
+  dependency for this.
 - **Images:** an image whose address is written with uppercase letters is now read like any other, instead of only
   by its uploader.
 

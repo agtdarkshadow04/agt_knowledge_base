@@ -20,6 +20,33 @@ test.describe('as an editor', () => {
     await expect(visibility.getByRole('option', { name: 'Top Secret' })).toHaveCount(0);
   });
 
+  test('never underlines text, which Markdown cannot store (#124)', async ({ context, page }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/?view=new');
+    await page.getByRole('button', { name: 'Visual Markdown' }).click();
+    const toolbar = page.getByRole('toolbar');
+    await expect(toolbar.getByRole('button', { name: 'Bold' }).or(toolbar.getByRole('radio', { name: 'Bold' })).first()).toBeVisible();
+    await expect(toolbar.getByRole('button', { name: 'Italic' }).or(toolbar.getByRole('radio', { name: 'Italic' })).first()).toBeVisible();
+    await expect(page.getByTitle('Underline')).toHaveCount(0);
+
+    const rich = page.locator('.rich-editor-content[contenteditable="true"]');
+    await rich.click();
+    await page.keyboard.type('Plain ');
+    await page.keyboard.press('ControlOrMeta+U');
+    await page.keyboard.type('marked');
+    await page.keyboard.type(' end. ');
+    await page.evaluate(() => navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob(['<p>Pasted <u>under</u> and <strong>bold</strong> text</p>'], { type: 'text/html' }),
+      'text/plain': new Blob(['Pasted under and bold text'], { type: 'text/plain' }),
+    })]));
+    await page.keyboard.press('ControlOrMeta+V');
+    await expect(rich.locator('u')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Plain Markdown' }).click();
+    const source = page.getByRole('textbox', { name: /markdown source/i });
+    await expect(source).toHaveValue(/Plain marked end\. Pasted under and \*\*bold\*\* text/);
+    await expect(source).not.toHaveValue(/<u>/);
+  });
+
   test('switches editing modes without losing unsaved Markdown', async ({ page }) => {
     await page.goto('/?view=new');
     const plain = page.getByRole('textbox', { name: /markdown source/i });
