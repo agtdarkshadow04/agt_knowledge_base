@@ -85,7 +85,7 @@ test.describe('both entries (SEC-1)', () => {
     await expect(page.locator('.article-header h1')).toHaveText('Quality Guide');
     expect(await violations(page)).toEqual([]);
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download PDF' }).click();
+    await page.getByRole('button', { name: 'PDF', exact: true }).click();
     expect((await download).suggestedFilename()).toBe('Quality Guide.pdf');
     for (const violation of await violations(page)) {
       const probe = (violation.directive.startsWith('style-src') && violation.blocked === 'inline') || (violation.directive === 'img-src' && violation.blocked === 'data');

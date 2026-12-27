@@ -102,12 +102,13 @@ PRs, in order:
 
 ### Step 3: user experience (in parallel with steps 1 and 2)
 
-**Article page: action buttons.** Today one row holds up to nine buttons of equal weight: Share, Download Markdown
+**Article page: action buttons (done).** Before, one row held up to nine buttons of equal weight: Share, Download Markdown
 source, Download PDF, Revision history, Edit, Pin/Unpin, Verify/Unverify, Protect/Unprotect, Delete.
 
-- Two labelled groups (`role="group"`, `aria-labelledby` a small eyebrow heading), every button still visible:
-  - **Article:** Share, History, Markdown, PDF, then **Edit article** (primary). In a group headed by
-    *Download*, the download buttons say only **Markdown** and **PDF**.
+- Labelled groups (`role="group"`, `aria-labelledby` a small eyebrow heading), every button still visible:
+  - **Article:** Share, Revision history, then **Edit article** (primary).
+  - **Download** (when the reader's preference offers downloads): **Markdown** and **PDF**. A group of its own,
+    so its heading names what the short labels do.
   - **Moderation** (Moderators only): **Pinned**, **Verified**, **Protected** as toggle buttons with a fixed label
     and `aria-pressed` (the pressed style does not rely on colour alone), then **Delete** (danger, on its own at the
     end, with its confirmation dialog).

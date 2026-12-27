@@ -14,7 +14,7 @@ import { preferencesChangedEvent, readPreferences } from '../lib/preferences';
 import { routeHref } from '../lib/routes';
 import { formatTranslation } from '../translations';
 import { useI18n } from './I18n';
-import { ArrowUpIcon, BadgeCheckIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShareIcon, ShieldCheckIcon, TrashIcon, UnlockKeyholeIcon, UserRoundIcon } from './Icons';
+import { ArrowUpIcon, BadgeCheckIcon, CheckIcon, ClockIcon, DownloadIcon, EditIcon, FileTextIcon, HistoryIcon, LockKeyholeIcon, PinIcon, ShareIcon, TrashIcon, UserRoundIcon } from './Icons';
 
 function downloadFilename(title: string, extension: 'md' | 'pdf') {
   const basename = title
@@ -276,39 +276,39 @@ export function ArticlePage({ id }: { id: string }) {
           <div><dt><ClockIcon />{t.article.modified}</dt><dd><time dateTime={article.modifiedAt}>{dateTime(article.modifiedAt)}</time></dd></div>
         </dl>
         <div className="article-actions">
-          {/* #78: for visitors too; a public article's link is worth sharing. */}
-          <button className="button button-secondary" type="button" aria-haspopup="dialog" aria-expanded={sharing} onClick={() => setSharing(true)}><ShareIcon />{t.article.share}</button>
-          {user && (<>
-            {allowDownloads && (
-              <>
-                <button className="button button-secondary" onClick={downloadMarkdown}>
-                  <DownloadIcon /> {t.article.downloadMarkdown}
+          {/* Labelled groups, every action a visible button (3.1.0): the article's, its downloads, and moderation. */}
+          <div className="action-group" role="group" aria-labelledby="actions-article">
+            <p className="eyebrow" id="actions-article">{t.article.actionsArticle}</p>
+            <div className="action-buttons">
+              {/* #78: for visitors too; a public article's link is worth sharing. */}
+              <button className="button button-secondary" type="button" aria-haspopup="dialog" aria-expanded={sharing} onClick={() => setSharing(true)}><ShareIcon />{t.article.share}</button>
+              {user && <Link className="button button-secondary" to={routeHref({ page: 'history', id: article.id })}><HistoryIcon />{t.article.history}</Link>}
+              {user && canEdit && <Link className="button button-primary" to={routeHref({ page: 'edit', id: article.id })}><EditIcon />{t.article.edit}</Link>}
+            </div>
+          </div>
+          {user && allowDownloads && (
+            <div className="action-group" role="group" aria-labelledby="actions-download">
+              <p className="eyebrow" id="actions-download">{t.article.actionsDownload}</p>
+              <div className="action-buttons">
+                <button className="button button-secondary" type="button" onClick={downloadMarkdown}><DownloadIcon />{t.article.markdown}</button>
+                <button className="button button-secondary" type="button" disabled={pdfBusy} onClick={() => void downloadPdf()}>
+                  <FileTextIcon />{pdfBusy ? t.article.creatingPdf : t.article.pdf}
                 </button>
-                <button className="button button-secondary" disabled={pdfBusy} onClick={() => void downloadPdf()}>
-                  <FileTextIcon />{pdfBusy ? t.article.creatingPdf : t.article.downloadPdf}
-                </button>
-              </>
-            )}
-            <Link className="button button-secondary" to={routeHref({ page: 'history', id: article.id })}><HistoryIcon />{t.article.history}</Link>
-            {canEdit && <Link className="button button-primary" to={routeHref({ page: 'edit', id: article.id })}><EditIcon />{t.article.edit}</Link>}
-            {isModerator && (
-              <button className="button button-secondary" disabled={actionBusy} onClick={() => void togglePinned()}>
-                <PinIcon />{article.isPinned ? t.article.unpin : t.article.pin}
-              </button>
-            )}
-            {isModerator && (
-              <button className="button button-secondary" disabled={actionBusy} onClick={() => void toggleVerified()}>
-                <BadgeCheckIcon />{article.isVerified ? t.article.unverify : t.article.verify}
-              </button>
-            )}
-            {isModerator && (
-              <button className="button button-secondary" disabled={actionBusy} onClick={() => void toggleProtection()}>
-                {article.isProtected ? <UnlockKeyholeIcon aria-hidden="true" /> : <ShieldCheckIcon aria-hidden="true" />}
-                {article.isProtected ? t.article.unprotect : t.article.protect}
-              </button>
-            )}
-            {isModerator && <button className="button button-danger" disabled={actionBusy} aria-haspopup="dialog" aria-expanded={confirmDelete} onClick={() => setConfirmDelete(true)}><TrashIcon />{t.article.delete}</button>}
-          </>)}
+              </div>
+            </div>
+          )}
+          {user && isModerator && (
+            <div className="action-group" role="group" aria-labelledby="actions-moderation">
+              <p className="eyebrow" id="actions-moderation">{t.article.actionsModeration}</p>
+              <div className="action-buttons">
+                {/* Toggles with a fixed label: aria-pressed says the state, and the pressed style adds a check mark. */}
+                <button className="button button-secondary toggle-button" type="button" aria-pressed={article.isPinned} disabled={actionBusy} onClick={() => void togglePinned()}><PinIcon />{t.status.pinned}{article.isPinned && <CheckIcon className="toggle-check" />}</button>
+                <button className="button button-secondary toggle-button" type="button" aria-pressed={article.isVerified} disabled={actionBusy} onClick={() => void toggleVerified()}><BadgeCheckIcon />{t.status.verified}{article.isVerified && <CheckIcon className="toggle-check" />}</button>
+                <button className="button button-secondary toggle-button" type="button" aria-pressed={article.isProtected} disabled={actionBusy} onClick={() => void toggleProtection()}><LockKeyholeIcon />{t.status.protected}{article.isProtected && <CheckIcon className="toggle-check" />}</button>
+                <button className="button button-danger action-delete" type="button" disabled={actionBusy} aria-haspopup="dialog" aria-expanded={confirmDelete} onClick={() => setConfirmDelete(true)}><TrashIcon />{t.article.delete}</button>
+              </div>
+            </div>
+          )}
         </div>
       </header>
 

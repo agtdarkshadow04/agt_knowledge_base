@@ -24,14 +24,14 @@ test.describe('downloads', () => {
     const page = await context.newPage();
     await page.goto(`/?article=${article.id}`);
     await expect(page.getByText('Created by')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Download Markdown source' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Markdown', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'PDF', exact: true })).toHaveCount(0);
     // A preference change applies without reloading the article.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('combobox', { name: 'Article downloads' }).selectOption('true');
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Download Markdown source' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Markdown', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'PDF', exact: true })).toBeVisible();
     await context.close();
   });
 
@@ -40,8 +40,8 @@ test.describe('downloads', () => {
     await preferences(page, { allowDownloads: true });
     await page.goto(`/?article=${article.id}`);
     await expect(page.getByText('Created by')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Download Markdown source' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Markdown', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'PDF', exact: true })).toHaveCount(0);
   });
 
   test('download the unmodified Markdown source, and the PDF at 1× even with a larger text size', async ({ browser }) => {
@@ -52,20 +52,20 @@ test.describe('downloads', () => {
     await page.goto(`/?article=${article.id}`);
 
     const markdown = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download Markdown source' }).click();
+    await page.getByRole('button', { name: 'Markdown', exact: true }).click();
     const file = await markdown;
     expect(file.suggestedFilename()).toBe('Portal Guide Export.md');
     expect(readFileSync(await file.path(), 'utf8')).toBe(content);
 
     const pdf = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download PDF' }).click();
+    await page.getByRole('button', { name: 'PDF', exact: true }).click();
     const exported = await pdf;
     expect(exported.suggestedFilename()).toBe('Portal Guide Export.pdf');
     expect(readFileSync(await exported.path()).subarray(0, 5).toString()).toBe('%PDF-');
     // The PDF source is built off the page and removed again; the page keeps its own text size.
     await expect(page.locator('.pdf-export')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-font-scale', '2');
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'PDF', exact: true })).toBeEnabled();
     await context.close();
   });
 
@@ -81,7 +81,7 @@ test.describe('downloads', () => {
     await preferences(page, { allowDownloads: true });
     await page.goto(`/?article=${article.id}`);
     const pdf = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download PDF' }).click();
+    await page.getByRole('button', { name: 'PDF', exact: true }).click();
     const bytes = readFileSync(await (await pdf).path());
 
     // html2pdf puts each page in the PDF as one JPEG image of the page's text area.
@@ -123,15 +123,46 @@ test.describe('moderation', () => {
     const article = await newArticle(browser, 'Moderated Guide');
     await page.goto(`/?article=${article.id}`);
     await expect(page.locator('.article-header').getByText('Public')).toHaveClass(/visibility-public/);
-    await page.getByRole('button', { name: 'Pin', exact: true }).click();
-    await expect(page.getByText('Pinned', { exact: true })).toHaveClass(/pinned/);
-    await expect(page.getByRole('button', { name: 'Unpin' })).toBeVisible();
-    await page.getByRole('button', { name: 'Verify', exact: true }).click();
-    await expect(page.getByText('Verified', { exact: true })).toHaveClass(/verified/);
-    await expect(page.getByRole('button', { name: 'Unverify' })).toBeVisible();
+    const moderation = page.getByRole('group', { name: 'Moderation' });
+    const pinned = moderation.getByRole('button', { name: 'Pinned' });
+    await expect(pinned).toHaveAttribute('aria-pressed', 'false');
+    await pinned.click();
+    await expect(page.locator('.article-status').getByText('Pinned', { exact: true })).toHaveClass(/pinned/);
+    await expect(pinned).toHaveAttribute('aria-pressed', 'true');
+    const verified = moderation.getByRole('button', { name: 'Verified' });
+    await verified.click();
+    await expect(page.locator('.article-status').getByText('Verified', { exact: true })).toHaveClass(/verified/);
+    await expect(verified).toHaveAttribute('aria-pressed', 'true');
     // The changes are stored, with the version advanced each time (optimistic concurrency).
     const stored = await (await page.request.get(`/api/member/articles/${article.id}`)).json() as { isPinned: boolean; isVerified: boolean; version: number };
     expect(stored).toMatchObject({ isPinned: true, isVerified: true, version: article.version + 2 });
+    // A second press undoes it, and the label stays the same.
+    await pinned.click();
+    await expect(pinned).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.article-status').getByText('Pinned', { exact: true })).toHaveCount(0);
+  });
+
+  test('groups the actions under labels, every one visible, in two even columns on a phone (3.1.0)', async ({ browser, page }) => {
+    const article = await newArticle(browser, 'Grouped actions guide');
+    await preferences(page, { allowDownloads: true });
+    await page.goto(`/?article=${article.id}`);
+    const groups = page.locator('.article-actions [role="group"]');
+    await expect(groups).toHaveCount(3);
+    const names = await Promise.all((await groups.all()).map(async (group) => (await group.getAttribute('aria-labelledby'))!));
+    expect(await Promise.all(names.map((id) => page.locator(`#${id}`).textContent()))).toEqual(['Article', 'Download', 'Moderation']);
+    await expect(page.getByRole('group', { name: 'Article' }).getByRole('link')).toHaveText(['Revision history', 'Edit article']);
+    await expect(page.getByRole('group', { name: 'Download' }).getByRole('button')).toHaveText(['Markdown', 'PDF']);
+    await expect(page.getByRole('group', { name: 'Moderation' }).getByRole('button')).toHaveText(['Pinned', 'Verified', 'Protected', 'Delete']);
+    await expectAccessible(page, 'article actions');
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const buttons = page.getByRole('group', { name: 'Moderation' }).getByRole('button');
+    const boxes = await Promise.all((await buttons.all()).map((button) => button.boundingBox()));
+    for (const box of boxes) expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(boxes[0]!.width - boxes[1]!.width)).toBeLessThan(1);
+    expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(1);
+    expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y);
+    await expectNoHorizontalScroll(page, 'article actions at 375 px');
   });
 });
 

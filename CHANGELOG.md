@@ -52,6 +52,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **Article actions in labelled groups:** the article page's buttons sit in three groups, **Article** (Share,
+  Revision history, Edit article), **Download** (Markdown, PDF) and **Moderation** (Moderators only), every one
+  still a visible, labelled button. Pin, Verify and Protect became the toggle buttons **Pinned**, **Verified** and
+  **Protected**, which keep their label and show a check mark while on (`aria-pressed`); Delete comes last. On
+  phones each group is two even columns of full-size buttons.
 - **Spec:** the app follows AGT Web Application Specification **8.1.0** (tag `v8.1.0`). 8.0.0 standardizes uploaded
   files (§7.4: the admin **Images** tab, members' **My images**, unused uploads expiring 24 hours after they were last
   used, and who may read an upload, SEC-9); the app does not meet it yet and lists it as a deviation that the rest of
