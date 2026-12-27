@@ -227,7 +227,8 @@ test.describe('review fixes (#131)', () => {
     await page.getByRole('textbox', { name: /markdown source/i }).fill('Text without any image, long enough to save.');
     await page.getByRole('button', { name: 'Save article' }).click();
     const review = page.getByRole('dialog', { name: 'Review changes' });
-    if (await review.isVisible().catch(() => false)) await review.getByRole('button', { name: 'Confirm save' }).click();
+    // Every valid save opens the review first.
+    await review.getByRole('button', { name: 'Confirm save' }).click();
     const summary = page.locator('.error-summary');
     await expect(summary).toBeFocused();
     await summary.getByRole('link', { name: /Thumbnail/ }).click();
